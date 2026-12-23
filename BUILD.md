@@ -1,6 +1,6 @@
 # MinutesApp の組み立て
 
-Apple シリコンの Mac と、初期設定済みの Xcode 27.0（27A266a、Swift 6.4、macOS SDK 27.0）を使います。Xcode が標準以外の場所にある場合は DEVELOPER_DIR を設定してください。ネットワークを使うのは、最初に依存を取得する `scripts/fetch_assets.py` だけです。組み立て中は何も取得しません。
+Apple シリコンの Mac と、Swift 6.2 以降の6系を使います。基準の環境は初期設定済みの Xcode 27.0（27A266a、Swift 6.4、macOS SDK 27.0）です。Xcode 16.2 と Swift 6.2.4 でも動作を確かめています（[手順](#xcode-16-で組み立てる)）。最低の macOS は Sonoma（14.2）です。Xcode が標準以外の場所にある場合は DEVELOPER_DIR を設定してください。ネットワークを使うのは、最初に依存を取得する `scripts/fetch_assets.py` だけです。組み立て中は何も取得しません。
 
 ## 固定した依存
 
@@ -26,7 +26,21 @@ scripts/fetch_assets.py
 
 `scripts/verify_build.sh` は、Xcode の版と依存を照合し、テスト、Release ビルド、簡易署名、同梱ヘルパーの起動検査を行います。固定署名鍵と専用モデルは要りません。最後に「検証用」と表示された `dist/local/candidate.*/` に `MinutesApp.app` と `bin/minutes` ができます。検証用の候補は配布しないでください。
 
-開発中は `scripts/build.sh release` で再コンパイルできます。異なる環境では Swift 6.2 以降の 6 系が最低条件で、互換性は未検証です。
+開発中は `scripts/build.sh release` で再コンパイルできます。`verify_build.sh` は、基準と違う環境では注意を表示して続けます。
+
+### Xcode 16 で組み立てる
+
+Xcode 16 に付属する Swift は古いため、[swift.org](https://www.swift.org/install/macos/) の Swift 6.2 以降を入れ、`TOOLCHAINS` で指定します。識別子は、入れたツールチェーンの `Info.plist` で確かめます。
+
+```bash
+plutil -extract CFBundleIdentifier raw /Library/Developer/Toolchains/swift-latest.xctoolchain/Info.plist
+```
+
+表示された値を、どのスクリプトにも同じように付けます。
+
+```bash
+TOOLCHAINS=org.swift.624202602241a scripts/setup_signing.sh
+```
 
 普段使うアプリは、最初に `scripts/setup_signing.sh` で自分用の署名鍵を用意して作ります。2回目からは `MINUTES_REQUIRE_SIGNING=1 scripts/make_app.sh release` で作り直せます。前の版は `dist/local/previous.*/` に残ります。会議を処理するには、専用モデル v2（約5.6 GiB）と録音の許可も必要です。モデルは設定画面か `dist/local/bin/minutes install-models <フォルダ>` で取り込みます。
 

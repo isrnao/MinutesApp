@@ -120,6 +120,7 @@ struct MenuContent: View {
     @ViewBuilder private var attention: some View {
         if let problem = model.permissionProblem {
             Text(problem)
+            if let hint = model.relaunchHint { Text(hint) }
             Button("権限を確認…") { showSettings(.general) }
         }
         ForEach(model.problems, id: \.self) { problem in

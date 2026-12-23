@@ -138,6 +138,20 @@ class Fetch(unittest.TestCase):
         self.assertEqual([p.name for p in placed.rglob("*")], ["Info.plist"])
 
 
+class Assets(unittest.TestCase):
+    def test_finder_metadata_is_ignored_but_extra_files_are_not(self):
+        from asset_check import check_files
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "a").write_bytes(b"a")
+            files = {"a": checksum(folder / "a")}
+            (folder / ".DS_Store").touch()
+            check_files(folder, files)
+            (folder / "extra").touch()
+            with self.assertRaises(ValueError):
+                check_files(folder, files)
+
+
 class Distribution(unittest.TestCase):
     def test_identity_must_be_developer_id(self):
         from package_release import check_identity

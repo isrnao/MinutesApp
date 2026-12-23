@@ -38,7 +38,7 @@ public struct GlossaryEntry: Sendable, Equatable, Codable {
             return nil
         }
         func sound(_ c: Substring) -> String { c == "c" ? "k" : String(c) }
-        return sound(match.1) + match.2 + sound(match.3) + sound(match.3)
+        return sound(match.1) + String(match.2) + sound(match.3) + sound(match.3)
             + (match.3 == "t" || match.3 == "d" ? "o" : "u")
     }
 

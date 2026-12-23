@@ -2,8 +2,9 @@
 # 鍵と専用モデルを必要としない再現性検査。通常の出力先には配置しない。
 set -euo pipefail
 cd "$(dirname "$0")/.."
-unset TOOLCHAINS SDKROOT MINUTES_LLAMA_DIR MINUTES_LOGIC_ONLY MINUTES_TEST_SIGNED_APP MINUTES_TEST_PACK MINUTES_TEST_ECHO_MODEL
+unset SDKROOT MINUTES_LLAMA_DIR MINUTES_LOGIC_ONLY MINUTES_TEST_SIGNED_APP MINUTES_TEST_PACK MINUTES_TEST_ECHO_MODEL
 source scripts/env.sh
+minutes_check_toolchain
 /usr/bin/python3 -B - <<'PY'
 import json, platform, subprocess, re
 
@@ -18,7 +19,7 @@ actual = dict(xcode=version[0].split()[-1], build=version[1].split()[-1],
               arch=platform.machine())
 print("ビルド環境", actual)
 if actual != expected:
-    raise SystemExit(f"検証済みの構成と異なります。必要な環境　{expected}")
+    print(f"注意　基準の環境と異なります。組み立てと検査は続けます。基準　{expected}")
 PY
 /usr/bin/python3 -B scripts/prepare_local.py --llama >/dev/null
 /usr/bin/python3 -B scripts/test_build.py

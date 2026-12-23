@@ -18,7 +18,7 @@ def verify(contents):
     for file in sorted(files):
         if file.is_symlink() or not file.is_file():
             raise ValueError(f"バンドルに実体がありません　{file}")
-        subprocess.run(["lipo", "-verify_arch", "arm64", file], check=True)
+        subprocess.run(["lipo", file, "-verify_arch", "arm64"], check=True)
         commands = subprocess.check_output(["otool", "-arch", "arm64", "-l", file], text=True)
         # dylib 自身の識別子（LC_ID_DYLIB）はロード対象に含めない。
         dependencies = re.findall(

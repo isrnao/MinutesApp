@@ -202,7 +202,8 @@ def speech_ready():
 def place_models():
     for name, item in model_sources().items():
         download(MODELS / name, *item)
-    shutil.copytree(ROOT / "Models" / VOICE, MODELS / VOICE, dirs_exist_ok=True)
+    shutil.copytree(ROOT / "Models" / VOICE, MODELS / VOICE, dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns(".DS_Store"))
     from package_release import manifest
     check_files(MODELS, manifest(), exact=False)
 

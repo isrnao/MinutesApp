@@ -69,6 +69,7 @@ private struct GeneralSettingsPane: View {
     let model: AppModel
     let settings: AppSettings
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
+    @State private var relaunchFailed = false
     @State private var launchProblem: String?
 
     var body: some View {
@@ -101,6 +102,16 @@ private struct GeneralSettingsPane: View {
                 PermissionRow(
                     title: "画面収録", note: "会議アプリの音声を録るために使います。", state: model.screenRecordingPermission,
                     request: model.requestScreenRecordingPermission)
+                if let hint = model.relaunchHint {
+                    LabeledContent {
+                        Button("開き直す") { relaunchFailed = !model.relaunch() }
+                            .disabled(!model.canRelaunch)
+                    } label: {
+                        Text(hint)
+                        if !model.canRelaunch { Text("録音や処理が終わると押せます。") }
+                    }
+                    if relaunchFailed { SettingProblem("開き直せませんでした。メニューの「終了」で終えてから、開いてください。") }
+                }
             }
             Section {
                 Toggle("ログイン時に起動", isOn: launchBinding)

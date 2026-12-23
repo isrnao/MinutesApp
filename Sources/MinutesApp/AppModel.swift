@@ -467,6 +467,26 @@ final class AppModel {
         missingPermissions.isEmpty ? nil : missingPermissions.joined(separator: "と") + "の許可が必要です"
     }
 
+    /// 画面収録は、許可しても開き直すまで反映されないことがある。
+    var relaunchHint: String? {
+        screenRecordingPermission == .denied ? "画面収録を許可したあと、\(AppIdentity.displayName) を開き直してください" : nil
+    }
+
+    /// 録音中（止めたあとの保存を含む）、処理中、モデルの作業中は開き直さない。
+    var canRelaunch: Bool { session == nil && activity == nil && !monitor.busy && !modelSettings.working }
+
+    /// 開き直しを始められなければ false。
+    func relaunch() -> Bool {
+        guard canRelaunch else { return false }
+        do {
+            try AppRelauncher.schedule(app: Bundle.main.bundleURL)
+        } catch {
+            return false
+        }
+        NSApplication.shared.terminate(nil)
+        return true
+    }
+
     func checkPermissions() {
         let microphone: PermissionState =
             switch AVCaptureDevice.authorizationStatus(for: .audio) {

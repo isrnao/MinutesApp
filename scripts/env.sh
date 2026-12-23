@@ -18,6 +18,7 @@ minutes_check_toolchain() {
     version="$(xcrun swift --version 2>&1)"
     if [ "$(uname -m)" != arm64 ] || ! printf '%s\n' "$version" | grep -Eq 'Swift version 6\.([2-9]|[1-9][0-9]+)(\.| |$)'; then
         echo "Apple シリコンと Swift 6.2 以降の 6 系が必要です　$version" >&2
+        echo "Xcode 16 では swift.org の Swift 6.2 以降を入れ、TOOLCHAINS にその識別子を指定してください（BUILD.md）" >&2
         return 1
     fi
     /usr/bin/python3 -B "$MINUTES_ROOT/scripts/prepare_local.py"

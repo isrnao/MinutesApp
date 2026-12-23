@@ -6,7 +6,8 @@ def check_files(directory, files, *, exact=True, extra=frozenset()):
     if directory.is_symlink():
         raise ValueError('リンクは使用できません')
     if exact:
-        paths = list(directory.rglob('*'))
+        # Finder がフォルダを開いただけで作る .DS_Store は、余分なファイルに数えない。
+        paths = [p for p in directory.rglob('*') if p.name != '.DS_Store']
         if any(p.is_symlink() for p in paths) or {
             str(p.relative_to(directory)) for p in paths if p.is_file()
         } != set(files) | extra:
