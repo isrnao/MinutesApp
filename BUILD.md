@@ -1,0 +1,129 @@
+# MinutesApp の組み立て
+
+Apple シリコンの Mac と、初期設定済みの Xcode 27.0（27A266a、Swift 6.4、macOS SDK 27.0）を使います。Xcode が標準以外の場所にある場合は DEVELOPER_DIR を設定してください。ネットワークを使うのは、最初に依存を取得する `scripts/fetch_assets.py` だけです。組み立て中は何も取得しません。
+
+## 固定した依存
+
+```bash
+scripts/fetch_assets.py
+```
+
+公開元から約5.7 GB を取得し、次の場所に置きます。組み立てとテストだけなら `--skip-models` で約0.7 GB に減らせます。途中で止めても、もう一度流せば続きから始めます。中身は[固定値の一覧](scripts/local_assets.json)と [Haas の一覧](scripts/haas15.json)で照合し、違えば止まります。
+
+| 入力 | 場所と検証内容 |
+| --- | --- |
+| FluidAudio 0.18.0（公開版のまま） | `.deps/fluidaudio-v0.18.0/`。`Sources` の全ファイルを照合 |
+| SwiftPM の定義 | `Support/FluidAudio.swift` を使い、Diarizer のみ有効。TTS、外部 CLI、外部テストの依存を除外 |
+| LocalVQE 1.0.3 | `.deps/offline/LocalVQE.xcframework` の arm64 静的ライブラリ、ヘッダー、モジュール定義、Info.plist |
+| Haas-ja 1.5 | `.deps/offline/haas15` の GGUF、ライセンス2件と、固定したソースから CMake で組み立てた `speech`。`speech` はビルドした環境でハッシュが変わるため、組み立てた時の値を `.deps/offline/speech.sha256` に記録し、署名前に照合 |
+| llama.cpp b13030 | `.deps/offline/llama`。別の場所に置くときは `MINUTES_LLAMA_DIR` で指定 |
+| 専用モデル | `.deps/models`。`minutes install-models .deps/models` で取り込む。ReDimNet2 B3 は `Models/` から写す |
+| エコー除去のテスト | `.deps/offline/localvqe-v1.4-aec-200K-f32.gguf`（任意） |
+
+依存を更新するときは、原本と配布条件を確かめ、固定値を見直してから検査し直してください。
+
+## 組み立てと検証
+
+`scripts/verify_build.sh` は、Xcode の版と依存を照合し、テスト、Release ビルド、簡易署名、同梱ヘルパーの起動検査を行います。固定署名鍵と専用モデルは要りません。最後に「検証用」と表示された `dist/local/candidate.*/` に `MinutesApp.app` と `bin/minutes` ができます。検証用の候補は配布しないでください。
+
+開発中は `scripts/build.sh release` で再コンパイルできます。異なる環境では Swift 6.2 以降の 6 系が最低条件で、互換性は未検証です。
+
+普段使うアプリは、最初に `scripts/setup_signing.sh` で自分用の署名鍵を用意して作ります。2回目からは `MINUTES_REQUIRE_SIGNING=1 scripts/make_app.sh release` で作り直せます。前の版は `dist/local/previous.*/` に残ります。会議を処理するには、専用モデル v2（約5.6 GiB）と録音の許可も必要です。モデルは設定画面か `dist/local/bin/minutes install-models <フォルダ>` で取り込みます。
+
+## 本人の別の Mac に入れる
+
+Xcode のない Mac でも使える、アプリとモデル入りのディスクイメージを作ります。公証は受けないので、ほかの人には渡しません。組み立て済みの `dist/local/MinutesApp.app` をそのまま使い、外部には送信しません。約8 GB の空き容量が必要です。
+
+```bash
+/usr/bin/python3 -B scripts/package_release.py dist/local/MinutesApp.app dist/personal \
+  --personal --models "$HOME/Library/Application Support/MinutesApp/Models/v2"
+```
+
+`dist/personal` に `MinutesApp-personal.dmg`、`.sha256`、`はじめに.html` ができます。渡すのは .dmg だけで足ります。入れ方は、中の `はじめに.html` にあります。出力先が既にあると止まるので、作り直すときは別の名前にします。検査の内容は下の予行演習と同じです。
+
+## 第三者への配布
+
+配布は非商用に限ります（理由は[第三者のソフトウェアとモデル](THIRD_PARTY_NOTICES.md)）。`scripts/package_release.py` は指定した候補を別の作業場所に複製し、常用版を書き換えません。
+
+配布するのは、公証済みのアプリと専用モデルを入れたディスクイメージ1つです。
+
+| 名前 | 中身 |
+| --- | --- |
+| `MinutesApp.app`、`Applications` | 公証済みのアプリと、ドラッグ先へのリンク |
+| `Models/` | 固定ハッシュと一致する専用モデル v2 |
+| `はじめに.html` | 受け取る人向けの導入手順と利用条件。元は `Support/はじめに.html` で、`本人用` と `配布用` の印の付いた所は、作るものに合う片方だけが残る |
+| `ライセンス/` | [第三者のソフトウェアとモデルの一覧](THIRD_PARTY_NOTICES.md)と原文。アプリ内の `Contents/Resources/Licenses` と同じ |
+
+### 予行演習
+
+外部に送信しません。専用モデルの約6 GBに加えて2 GBの空き容量が必要です。
+
+```bash
+MINUTES_VERIFY_ONLY=1 scripts/make_app.sh release
+```
+
+最後の「検証用」に表示されたフォルダを `CANDIDATE` に設定して、次を実行します。
+
+```bash
+/usr/bin/python3 -B scripts/package_release.py "$CANDIDATE/MinutesApp.app" dist/rehearsal \
+  --models "$HOME/Library/Application Support/MinutesApp/Models/v2"
+```
+
+ディスクイメージを読み取り専用で開き、構成、署名、ライブラリの参照、ヘルパーの起動、モデルのハッシュを検査します。名前に REHEARSAL と付いたファイルは配布できません。`--models` を省くと、アプリだけの ZIP を作ります。
+
+渡すための複製では、次の2つを自動で整えます。元のアプリとモデルは変えません。
+
+- 更新前の専用モデル v2 に残る `cohere/` は、今は使わないので入れない
+- `speech` のエラー表示用に残る、ビルド元のフォルダ名を同じ長さの文字に置き換える
+
+次の場合は途中で止まります。
+
+- 想定外のファイルやリンクがある
+- 実行ファイルに、ビルドした Mac のホームフォルダのパスが残っている
+- モデルが固定ハッシュと一致しない
+- 配布用の作成時に、ライセンスの原文が足りない（予行演習では注意だけを表示）
+
+簡易署名には Team ID がないため、予行演習の llama-server は Hardened Runtime を使いません。本署名時に検査します。
+
+### 配布用署名と Apple の公証
+
+署名する Mac に次の2つを用意します。
+
+1. **Developer ID Application 証明書と秘密鍵** Apple Developer Program のアカウント所有者が、Xcode の「Settings」→「Accounts」→「Manage Certificates」で作成します。Apple Development 証明書では代用できません。
+2. **公証用のキーチェーンプロファイル** ターミナルで次を実行し、画面の案内に沿って Apple Account、Team ID、App 用パスワードを入力します。
+
+```bash
+xcrun notarytool store-credentials minutes-notary
+```
+
+証明書の SHA-1 は次で確認します。
+
+```bash
+security find-identity -v -p codesigning
+```
+
+次の操作は、アプリとモデルを含むディスクイメージを Apple に送信します。
+
+```bash
+/usr/bin/python3 -B scripts/package_release.py "$CANDIDATE/MinutesApp.app" dist/notarized \
+  --models "$HOME/Library/Application Support/MinutesApp/Models/v2" \
+  --notarize --identity "$DEVELOPER_ID_SHA1" --profile minutes-notary
+```
+
+[Apple の署名手順](https://developer.apple.com/documentation/xcode/creating-distribution-signed-code-for-the-mac/)と[公証手順](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution/)に沿って、ライブラリ、ヘルパー、アプリの順に署名します。アプリを公証してチケットを添付した後、ディスクイメージも署名・公証します。どちらかが承認されなければ出力を作りません。配布するのは、検査を通った `MinutesApp.dmg` とその `.sha256` だけです。
+
+配布前に、開発環境のない別の Mac で、ダウンロード、初回起動、モデルの取り込み、録音の許可、架空会議の議事録保存を順に確認してください。常用版から配布版に替えると署名が変わるため、録音の許可をもう一度求められる場合があります。
+
+## 声の特徴のモデルの作り方
+
+`Models/ReDimNet2B3.mlmodelc` は、[PalabraAI/redimnet2](https://github.com/PalabraAI/redimnet2) の公開した重みを Core ML に変換したものです。
+
+| 項目 | 内容 |
+| --- | --- |
+| 重み | リリース v1.0.0 の `b3-vb2+vox2+cnc2_v0-lm.pt`、SHA-256 `b64989536ef8822447d72517ad9019b870a951e85a3f176f0ed42d2a4c3d811d` |
+| モデルのコード | コミット `c5bbe0b76e37df698c403f8844e41304ceab6307` |
+| 変換 | PyTorch 2.8.0、coremltools 9.0、FP16、macOS 14 以降向け |
+| 変更点 | 統計を取る層に589枠の印を渡し、話している区間だけで平均と分散を取る。印がすべて1なら元の計算と同じ |
+| 入出力 | 16 kHz・10秒の波形と印から、192次元のベクトル |
+
+Neural Engine の FP16 では値が壊れるため、GPU で使います。

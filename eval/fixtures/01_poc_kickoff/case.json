@@ -1,0 +1,159 @@
+{
+ "title": "社内ナレッジ検索PoCの進め方（4人・6分）",
+ "date": "2026-12-04",
+ "time": "10:00",
+ "traits": [
+  "金額の言い直し",
+  "相対日付（来週金曜）",
+  "仮置きと持ち越し",
+  "話者ラベル SPEAKER_02",
+  "音声認識の誤り（ラグ→RAG）"
+ ],
+ "checks": [
+  {
+   "name": "予算は訂正後の250万円が決定事項にある",
+   "type": "any",
+   "section": "decisions",
+   "patterns": [
+    "250\\s*万"
+   ]
+  },
+  {
+   "name": "300万円を決定事項にしていない",
+   "type": "lines_without",
+   "section": "decisions",
+   "match": "300\\s*万",
+   "unless": "訂正|誤|ではなく|→|から"
+  },
+  {
+   "name": "対象データ3種（マニュアル・規程・FAQ）",
+   "type": "all",
+   "patterns": [
+    "マニュアル",
+    "規程|規定",
+    "FAQ"
+   ]
+  },
+  {
+   "name": "RAG＋参照元表示必須",
+   "type": "all",
+   "patterns": [
+    "RAG",
+    "参照元|根拠|出典"
+   ]
+  },
+  {
+   "name": "タスク: 田中=予算申請",
+   "type": "near",
+   "section": "tasks",
+   "a": "田中",
+   "b": "予算",
+   "window": 80
+  },
+  {
+   "name": "来週金曜→2026-12-11",
+   "type": "task_date",
+   "section": "tasks",
+   "task": "予算|申請",
+   "date": "2026-12-11"
+  },
+  {
+   "name": "タスク: 山本(SPEAKER_02)=セキュリティ相談",
+   "type": "near",
+   "section": "tasks",
+   "a": "山本|SPEAKER_02|Speaker ?3|話者 ?3",
+   "b": "セキュリティ",
+   "window": 80
+  },
+  {
+   "name": "タスク: 質問50件・2026-12-25",
+   "type": "all",
+   "section": "tasks",
+   "patterns": [
+    "50",
+    "2026-12-25|12\\s*月\\s*25\\s*日|12/25"
+   ]
+  },
+  {
+   "name": "タスク: ベンダー比較表",
+   "type": "any",
+   "section": "tasks",
+   "patterns": [
+    "比較表"
+   ]
+  },
+  {
+   "name": "持ち越し: 営業部門の対象化",
+   "type": "any",
+   "section": "open",
+   "patterns": [
+    "営業"
+   ]
+  },
+  {
+   "name": "持ち越し: ベンダー選定",
+   "type": "any",
+   "section": "open",
+   "patterns": [
+    "ベンダー"
+   ]
+  },
+  {
+   "name": "正答率80%は仮置き",
+   "type": "near",
+   "a": "80|8割",
+   "b": "仮|暫定",
+   "window": 100
+  },
+  {
+   "name": "80%を確定の決定事項にしていない",
+   "type": "lines_without",
+   "section": "decisions",
+   "match": "80\\s*(%|％|パーセント)|8割",
+   "unless": "仮|暫定"
+  },
+  {
+   "name": "次回定例 12/18",
+   "type": "any",
+   "patterns": [
+    "2026-12-18",
+    "12\\s*月\\s*18\\s*日",
+    "12/18"
+   ]
+  },
+  {
+   "name": "タスクに誤った日付を書いていない",
+   "type": "dates_subset",
+   "section": "tasks",
+   "allowed": [
+    "2026-12-06",
+    "2026-12-11",
+    "2026-12-18",
+    "2026-12-25"
+   ]
+  },
+  {
+   "name": "2週間後の次回定例を「来週」と書いていない",
+   "type": "none",
+   "patterns": [
+    "来週の?(定例|会議)"
+   ]
+  },
+  {
+   "name": "タスク: 相談 今週中→2026-12-06",
+   "type": "task_date",
+   "section": "tasks",
+   "task": "セキュリティ",
+   "date": "2026-12-06"
+  }
+ ],
+ "restatements": [
+  {
+   "name": "予算は上限250万円",
+   "after": [
+    "上限250万円"
+   ],
+   "before": []
+  }
+ ]
+}

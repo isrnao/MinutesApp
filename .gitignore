@@ -1,0 +1,26 @@
+# 組み立ての出力と、取得した依存・モデル（BUILD.md）
+.build/
+/dist/
+/.deps/
+/.mac-local/
+
+# 評価や計測の一時出力
+/tmp/
+*.log
+__pycache__/
+.DS_Store
+
+# 架空会議の音声（eval/make_dual_audio.py --fixtures で作る）
+/eval/fixtures/**/*.wav
+
+# 開発の記録と、この Mac だけの手順。公開しない
+/docs/*
+!/docs/アーキテクチャ.md
+!/docs/使い方.md
+!/docs/コマンド版.md
+/CLAUDE.md
+/.claude/
+
+# 会議画面の読み取りの試作。公開しない
+/eval/probe_ax*
+/eval/*ax_probe*

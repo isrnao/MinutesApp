@@ -1,0 +1,91 @@
+import Foundation
+import Testing
+
+@testable import MinutesPipeline
+
+@Suite struct MeetingResultsTests {
+    private let transcript = "/tmp/架空/protocols/会議.txt"
+    private let minutes = "/tmp/架空/protocols/会議.md"
+    private let recordings = RecordingFiles(directory: URL(fileURLWithPath: "/tmp/架空/staging"), name: "会議")
+
+    private func report(
+        _ state: String = "done", transcript: String? = nil, minutes: String? = nil, warnings: [String] = []
+    ) -> JobReport {
+        JobReport(
+            jobID: UUID(), name: "会議", state: state, error: nil, warnings: warnings, transcriptPath: transcript,
+            protocolPath: minutes, echo: .notMeasured, viability: nil, stages: [:], peakFootprintBytes: nil)
+    }
+
+    private func finished(_ report: JobReport, exists: @escaping (URL) -> Bool = { _ in true }) -> FinishedMeeting {
+        FinishedMeeting(report: report, recordings: recordings, exists: exists)
+    }
+
+    @Test func successOffersTheMinutes() {
+        let meeting = finished(report(transcript: transcript, minutes: minutes))
+        #expect(meeting.outcome == .minutes(URL(fileURLWithPath: minutes)))
+        #expect(meeting.actionTitle == "議事録を開く")
+        #expect(meeting.message == nil)
+        #expect(!meeting.needsAttention)
+    }
+
+    @Test func warningsStayUntilOpened() {
+        let meeting = finished(report(transcript: transcript, minutes: minutes, warnings: ["a", "b"]))
+        #expect(meeting.message == "議事録を保存しました（警告2件）")
+        #expect(meeting.needsAttention)
+    }
+
+    @Test func failedMinutesOfferTheTranscript() {
+        let failed = finished(report(transcript: transcript, warnings: [JobRunner.minutesFailedWarning]))
+        #expect(failed.outcome == .transcriptOnly(URL(fileURLWithPath: transcript), reason: .generationFailed))
+        #expect(failed.message == "議事録の作成に失敗しました")
+        #expect(failed.actionTitle == "文字起こしを開く")
+        // 失敗そのものを、警告として二重に数えない。
+        #expect(failed.warningCount == 0)
+        // 使える発言が無くて作らなかったときは、失敗と言わない。
+        let skipped = finished(report(transcript: transcript))
+        #expect(skipped.outcome == .transcriptOnly(URL(fileURLWithPath: transcript), reason: .noUsableSpeech))
+        #expect(skipped.message == "議事録に使える発言がありませんでした")
+    }
+
+    @Test func recordingIsCalledSavedOnlyWhenItExists() {
+        let kept = finished(report("error"))
+        #expect(kept.outcome == .failed(recording: recordings.app))
+        #expect(kept.message == "会議の処理に失敗しました。録音は保存済みです")
+        let onlyMicrophone = finished(report("error")) { $0 == self.recordings.mic }
+        #expect(onlyMicrophone.outcome == .failed(recording: recordings.mic))
+        let lost = finished(report("error")) { _ in false }
+        #expect(lost.outcome == .failed(recording: nil))
+        #expect(lost.message == "会議の処理に失敗しました")
+    }
+
+    @Test func missingTranscriptIsNotOffered() {
+        let gone = finished(report(transcript: transcript, warnings: [JobRunner.minutesFailedWarning])) { _ in false }
+        #expect(gone.outcome == .failed(recording: nil))
+    }
+
+    @Test func successDoesNotHideAnEarlierFailure() {
+        var results = MeetingResults()
+        let failure = finished(report("error"))
+        let success = finished(report(transcript: transcript, minutes: minutes))
+        results.add(failure)
+        results.add(success)
+        #expect(results.attention == [failure])
+        #expect(results.latest == success)
+        // 次の処理が始まると、成功だけが消える。
+        results.processingStarted()
+        #expect(results.attention == [failure])
+        #expect(results.latest == nil)
+        results.resolve(failure.id)
+        #expect(results == MeetingResults())
+    }
+
+    @Test func resolvingOneFailureKeepsTheOthers() {
+        var results = MeetingResults()
+        let first = finished(report("error"))
+        let second = finished(report(transcript: transcript, warnings: [JobRunner.minutesFailedWarning]))
+        results.add(first)
+        results.add(second)
+        results.resolve(first.id)
+        #expect(results.attention == [second])
+    }
+}

@@ -1,0 +1,133 @@
+import AVFoundation
+import Foundation
+import MinutesCore
+import Testing
+import os
+
+@testable import MinutesAudio
+
+@Suite(.serialized) struct RecordingFilesTests {
+    private func temporaryURL() -> URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("minutes-wav-\(UUID().uuidString).wav")
+    }
+
+    @Test func writtenWAVIsReadableAndKeepsSamples() throws {
+        let url = temporaryURL()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let writer = try StreamingWAVWriter(url: url)
+        let samples = (0..<20_000).map { Float(sin(Double($0) * 0.01) * 0.5) }
+        try samples.withUnsafeBufferPointer { try writer.append($0) }
+        try writer.appendSilence(frames: 1_000)
+        try writer.close()
+        let read = try AudioFileReader.readModelAudio(url)
+        #expect(read.count == 21_000)
+        #expect(abs(read[100] - samples[100]) < 1e-3)
+        #expect(read[20_500] == 0)
+        let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+        #expect((attributes[.posixPermissions] as? Int) == 0o600)
+    }
+
+    @Test func bufferedWriterNeverWaitsAndPadsOverflowOnStop() throws {
+        let url = temporaryURL()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let writer = try StreamingWAVWriter(url: url)
+        let queue = DispatchQueue(label: "test.slow.disk")
+        let output = CaptureOutput(writer: writer, capacity: 1, queue: queue)
+        queue.suspend()
+        output.receive([0.5, 0.25], at: 0)
+        output.receive([0.75, 0.5], at: 2.0 / 16_000)
+        queue.resume()
+        #expect(!output.drain())
+        try writer.close()
+        let samples = try AudioFileReader.readModelAudio(url)
+        #expect(samples.count == 4)
+        #expect(samples.first ?? 0 > 0.49)
+        #expect(samples.suffix(2) == [0, 0])
+    }
+
+    @Test func bufferedWriterFlushesInOrderAndKeepsCheckpoints() throws {
+        let url = temporaryURL()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let writer = try StreamingWAVWriter(url: url)
+        let output = CaptureOutput(writer: writer)
+        output.receive(Array(repeating: 0, count: 80_000), at: 0)
+        output.receive([0.5], at: 6)
+        #expect(output.drain())
+        #expect(output.longestSilenceSeconds == 5)
+        #expect(try AudioFileReader.frameCount(url) == 80_000)
+        try writer.close()
+        let samples = try AudioFileReader.readModelAudio(url)
+        #expect(samples.count == 96_001)
+        #expect(samples.last ?? 0 > 0.49)
+    }
+
+    @Test func overlappingRebuildAndStopDiscardOldRetries() {
+        let control = DispatchQueue(label: "test.control")
+        let retry = CaptureRetry()
+        let calls = OSAllocatedUnfairLock(initialState: [Int]())
+        control.sync {
+            retry.start(
+                on: control, delays: [0],
+                build: {
+                    calls.withLock { $0.append(1) }
+                    throw CaptureError.noInputDevice
+                }, failed: { Issue.record("古い再試行が動いた") })
+            retry.start(on: control, build: { calls.withLock { $0.append(2) } }, failed: {})
+            retry.start(
+                on: control, delays: [0],
+                build: {
+                    calls.withLock { $0.append(3) }
+                    throw CaptureError.noInputDevice
+                }, failed: { Issue.record("停止後に再試行した") })
+            retry.cancel()
+        }
+        control.sync {}
+        #expect(calls.withLock { $0 } == [1, 2, 3])
+    }
+
+    @Test func repairFixesHeaderAfterCrash() throws {
+        let url = temporaryURL()
+        defer { try? FileManager.default.removeItem(at: url) }
+        // 落ちた状態を真似る: 見出しは 0 バイトのまま、中身だけが書かれている。
+        var data = StreamingWAVWriter.header(dataBytes: 0, sampleRate: 16_000)
+        data.append(Data(repeating: 0x10, count: 32_000))
+        try data.write(to: url)
+        #expect(try WAVRepair.repair(url))
+        #expect(try AudioFileReader.readModelAudio(url).count == 16_000)
+        #expect(try !WAVRepair.repair(url))  // もう直っている
+    }
+
+    @Test func mixMatchesCurrentAppRules() {
+        // 相手側が話している窓（RMS > 0.01）と、その後ろ 200ms のマイクは消える。
+        let app = [Float](repeating: 0.5, count: 320) + [Float](repeating: 0, count: 16_000)
+        let mic = [Float](repeating: 0.2, count: 16_320)
+        let mixed = AudioMixing.mix(app: app, mic: mic, sampleRate: 16_000, micDelay: 0)
+        #expect(mixed.count == 16_320)
+        #expect(mixed[0] == 0.25)  // (0.5 + 0) / 2: マイクは抑制された
+        #expect(mixed[320 * 10] == 0.0)  // 200ms 後まで抑制
+        #expect(mixed[320 * 12] == 0.1)  // 抑制の外: (0 + 0.2) / 2
+    }
+
+    @Test func mixShiftsLateMicAndKeepsLongerTail() {
+        let mixed = AudioMixing.mix(
+            app: [Float](repeating: 0, count: 1_000), mic: [Float](repeating: 0.4, count: 1_000), sampleRate: 16_000,
+            micDelay: 0.01)
+        // マイクの先頭に 160 標本の 0。相手側は無音なので抑制は無い。
+        #expect(mixed.count == 1_160)
+        #expect(mixed[100] == 0)
+        #expect(mixed[500] == 0.2)
+        #expect(mixed[1_100] == 0.4)
+    }
+
+    @Test func gapFillerPadsRestartsButNotJitterOrHugeGaps() {
+        var filler = TimelineGapFiller(sampleRate: 16_000)
+        #expect(filler.framesToPad(beforeBufferAt: 100.0, frames: 16_000) == 0)
+        #expect(filler.framesToPad(beforeBufferAt: 101.02, frames: 16_000) == 0)  // 20ms の揺れは埋めない
+        // 3 秒の空白のあと。先の 20ms の揺れの分も、ここでまとめて埋まる（3.02 秒 = 48,320 標本）。
+        #expect(filler.framesToPad(beforeBufferAt: 105.02, frames: 16_000) == 48_320)
+        #expect(filler.framesToPad(beforeBufferAt: 2_000.0, frames: 16_000) == 0)  // 600 秒を超える空白は埋めない
+        #expect(filler.framesToPad(beforeBufferAt: 2_001.0, frames: 16_000) == 0)
+        #expect(filler.framesToPad(beforeBufferAt: 2_003.0, frames: 16_000) == 16_000)
+        #expect(filler.startTime == 100.0)
+    }
+}

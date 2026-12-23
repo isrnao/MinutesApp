@@ -1,0 +1,114 @@
+import Foundation
+import MinutesCore
+import os
+
+extension JobRunner {
+    typealias TrackSegments = [Track: [TranscriptSegment]]
+
+    private struct Recognition: Sendable {
+        let batch: TranscriptionBatch
+        let microphone: PreparedMicrophone?
+        let overlap: Bool
+    }
+
+    private func recognize(_ tracks: [TrackAudio], delay: Double, removeEcho: Bool, overlap: Bool)
+        async throws -> Recognition
+    {
+        let engine = deps.transcriber
+        guard removeEcho, let canceller = deps.echoCanceller,
+            let remote = tracks.first(where: { $0.track == .remote }),
+            let mic = tracks.first(where: { $0.track == .local })
+        else {
+            let batch = try await engine.transcribeMeasured(tracks)
+            return Recognition(batch: batch, microphone: nil, overlap: false)
+        }
+
+        let prepare: MicrophonePreparation = {
+            try await Self.prepareMicrophone(mic, reference: remote, delay: delay, canceller: canceller)
+        }
+        if overlap, let staged = engine as? any MicrophonePreparingTranscriber {
+            let (batch, microphone) = try await staged.transcribe(remote: remote, prepare: prepare)
+            return Recognition(batch: batch, microphone: microphone, overlap: true)
+        }
+        let microphone = try await prepare()
+        let batch = try await engine.transcribeMeasured([remote, microphone.audio])
+        return Recognition(batch: batch, microphone: microphone, overlap: false)
+    }
+
+    func transcribe(
+        _ tracks: [TrackAudio], delay: Double, echo: inout EchoReport,
+        warnings: inout [String], stages: inout [String: Double], workerPeak: inout UInt64?
+    ) async throws(Failure) -> (TrackSegments, [TrackAudio]) {
+        guard !tracks.isEmpty else { throw .transcription("no audio") }
+        let removeEcho = echo.affected
+        var finalTracks = tracks
+        let results: [Track: Result<[TranscriptSegment], TranscriptionError>]
+        do {
+            let requested = ContinuousClock.now
+            let (wait, recognition) = try await deps.gate.withPermit(.transcriptionModel) {
+                let wait = ContinuousClock.now - requested
+                let canOverlap = removeEcho ? await deps.allowsOverlap() : false
+                try Task.checkCancellation()
+                let result = try await recognize(
+                    tracks, delay: delay, removeEcho: removeEcho, overlap: canOverlap)
+                return (wait, result)
+            }
+            try Task.checkCancellation()
+            let batch = recognition.batch
+            var recognitionTime = Self.seconds(since: requested)
+            if let mic = recognition.microphone {
+                finalTracks = tracks.map { $0.track == .local ? mic.audio : $0 }
+                echo.cancellation = mic.effect?.rawValue
+                echo.removed = mic.effect == .removed
+                if let warning = mic.warning { warnings.append(warning) }
+                stages[EchoReport.stageName] = mic.seconds
+                if recognition.overlap {
+                    let waiting = batch.timings?.microphoneWait?.inSeconds ?? 0
+                    stages["asrMicrophoneWait"] = waiting
+                    stages["echoOverlap"] = max(0, mic.seconds - waiting)
+                    recognitionTime -= waiting
+                } else {
+                    recognitionTime -= mic.seconds
+                }
+            }
+            stages["recognition"] = max(0, recognitionTime)
+            results = batch.results
+            stages["asrWait"] = wait.inSeconds
+            if let timings = batch.timings {
+                workerPeak = timings.workerPeakBytes
+                stages["asrLoad"] = timings.load.inSeconds
+                stages["asrInference"] = timings.inference.inSeconds
+                stages["asrPostprocess"] = timings.postprocessing.inSeconds
+            }
+        } catch TranscriptionError.cancelled {
+            throw .cancelled
+        } catch is CancellationError {
+            throw .cancelled
+        } catch {
+            throw .transcription(String(describing: error))
+        }
+        var segments: [Track: [TranscriptSegment]] = [:]
+        for track in tracks.map(\.track) {
+            switch results[track] {
+            case .success(let lines)?:
+                segments[track] = lines
+            case .failure(.cancelled)?:
+                throw .cancelled
+            case .failure?, nil:
+                // 片方が失敗したら、その音声だけを外して続ける。
+                warnings.append("Transcription of the \(track.rawValue) track failed")
+            }
+        }
+        guard !segments.isEmpty else { throw .transcription("all tracks failed") }
+        return (segments, finalTracks)
+    }
+
+    func merge(_ transcribed: [Track: [TranscriptSegment]], micDelay: Double, micLabel: String)
+        -> [TranscriptSegment]
+    {
+        if let single = transcribed[.single] { return single }
+        return SpeakerAssigner.mergeTracks(
+            remote: transcribed[.remote] ?? [], local: transcribed[.local] ?? [], micDelay: micDelay,
+            micLabel: micLabel)
+    }
+}

@@ -1,0 +1,13 @@
+{
+  "ReDimNet2B3.mlmodelc/analytics/coremldata.bin": "ceb80a4b904bf348c73dbb5e5da989814c36f1b59c59c36a9af6c002803a767e",
+  "ReDimNet2B3.mlmodelc/coremldata.bin": "ad2aa76734450e36f341ae219d49156ab39bd4404e182e06c72cb40a374699ef",
+  "ReDimNet2B3.mlmodelc/model.mil": "d6275af58bc8a9277166cb8a0fbeb4e98b772983622671f3da1f2bc768485df6",
+  "ReDimNet2B3.mlmodelc/weights/weight.bin": "f11e2dd6660e8842054929d8f28b9ed32e86f930f68cdce677b9112ffb97cae6",
+  "gemma-4-E4B-it-Q4_K_M.gguf": "85a896a047553e842f25297ee5b031d64ff30147d9c4af17b1e4b394cd1fab87",
+  "localvqe-v1.4-aec-200K-f32.gguf": "b6e43138588a83bfe903ab5e143b4020b91c1e1629f5a575ac5855ff0003c731",
+  "nemotron/learnable_sil_emb.bin": "d4417b3c0eabdf7c47032fac2b5b5a7ee83d819a6ddda8fd8eaf74e2b5cc4ac7",
+  "nemotron/monolithic/v2/Nemotron3Diarizer_fast128.mlmodelc/analytics/coremldata.bin": "a71e06616a3ae7bddef06ce5dfc7fe523a286e489f63a8da2fc4f1e940d560a4",
+  "nemotron/monolithic/v2/Nemotron3Diarizer_fast128.mlmodelc/coremldata.bin": "ebcca7245d8d774305752b9f2b79433ad1858f8a06df3b326e0ae6305d981d25",
+  "nemotron/monolithic/v2/Nemotron3Diarizer_fast128.mlmodelc/model.mil": "e7c029a46d9f327bec4c47fc34e5d32ee2cec9ce596950af0c403d05146b4ead",
+  "nemotron/monolithic/v2/Nemotron3Diarizer_fast128.mlmodelc/weights/weight.bin": "e8c90d2d0e16787a420de6805fd5b7a95c116fac0163208b5bc4d8a9ae459ca4"
+}

@@ -1,0 +1,111 @@
+import Foundation
+import MinutesCore
+import os
+
+extension JobRunner {
+    // MARK: - 名前付けの後
+
+    /// 名前で話者を当てて文字起こしを書き直し、声を覚え、議事録を作って保存する。
+    @concurrent package func finish(_ job: AnalyzedJob, decision: NamingDecision?) async -> JobReport {
+        let finishStart = ContinuousClock.now
+        let output = job.spec.settings.map { OutputFolder(root: $0.outputRoot) } ?? deps.output
+        var warnings = job.warnings
+        var stageSeconds = job.stageSeconds
+        let names = decision?.names ?? [:]
+
+        if let decision, decision.confirmedByUser, let combined = job.plan.combined {
+            await learnVoices(
+                decision, jobID: job.spec.id, combined: combined,
+                echoLabels: job.echo.affected ? job.plan.microphoneLabels(combined.embeddings.keys) : [],
+                warnings: &warnings)
+        }
+
+        let (transcript, canGenerate) = finalTranscript(
+            job, names: names, excluded: decision?.excluded ?? [], warnings: &warnings)
+        var report = JobReport(
+            jobID: job.spec.id, name: job.name, state: "done", error: nil, warnings: warnings,
+            transcriptPath: job.transcriptPath, protocolPath: nil, echo: job.echo, viability: job.viability,
+            stages: stageSeconds, peakFootprintBytes: nil)
+        do {
+            report.transcriptPath = try output.saveTranscript(transcript, name: job.name).path
+        } catch {
+            report.warnings.append("Transcript could not be rewritten with speaker names")
+        }
+
+        // 録音を出力の recordings/ へ移す（議事録を作る前）。
+        if let recordings = job.spec.recordings {
+            for source in recordings.all where FileManager.default.fileExists(atPath: source.path) {
+                do {
+                    _ = try output.moveRecording(source, as: source.lastPathComponent)
+                } catch {
+                    report.warnings.append("A recording file could not be moved to recordings/")
+                }
+            }
+        }
+
+        // 6. 議事録
+        if canGenerate, let writer = deps.writer {
+            let minutesStart = ContinuousClock.now
+            let signpost = signposter.beginInterval("generatingProtocol")
+            var generator = MinutesGenerator(
+                writer: writer, template: job.spec.settings?.customTemplate ?? deps.template,
+                gate: deps.gate, language: deps.language, timeZone: deps.timeZone, allowsOverlap: deps.allowsOverlap)
+            // 用語集は、仕上げのたびに読み直す（名前付けを待つ間に編集した分も効く）。文字起こしのファイルは原文のまま。
+            do {
+                generator.glossary = try await deps.glossary?.load() ?? []
+            } catch {
+                report.warnings.append("The glossary could not be read")
+            }
+            do {
+                let (minutes, corrections) = try await generator.generateReviewed(
+                    transcript: transcript, meetingStart: job.spec.meetingStart)
+                let count = corrections.reduce(0) { $0 + $1.count }
+                logger.info("glossary_corrections count=\(count, privacy: .public)")
+                stageSeconds.merge(minutes.stageSeconds) { _, value in value }
+                report.protocolPath = try output.saveMinutes(minutes.text, transcript: transcript, name: job.name).path
+            } catch {
+                // 議事録が作れなくても、文字起こしは残して完了にする。
+                report.warnings.append(Self.minutesFailedWarning)
+                logger.error("minutes_failed job=\(OutputNaming.shortID(job.spec.id), privacy: .public)")
+            }
+            signposter.endInterval("generatingProtocol", signpost)
+            stageSeconds[JobStage.generatingProtocol.rawValue] = Self.seconds(since: minutesStart)
+            await record(.generatingProtocol, spec: job.spec, seconds: stageSeconds, audio: 0)
+        }
+        stageSeconds["processingElapsed"] = (stageSeconds["analysisElapsed"] ?? 0) + Self.seconds(since: finishStart)
+        report.stages = stageSeconds
+        report.workerPeakBytes = job.workerPeakBytes
+        report.peakFootprintBytes = Self.peak(including: job.workerPeakBytes)
+        return report
+    }
+
+    private func finalTranscript(
+        _ job: AnalyzedJob, names: [String: String], excluded: Set<String>, warnings: inout [String]
+    ) -> (text: String, canGenerate: Bool) {
+        var segments = job.segments
+        let micLabel = job.spec.settings?.micLabel ?? deps.micLabel
+        var note = job.viability.transcriptNote
+        var omitted = false
+        if let topology = job.plan.topology {
+            // 旧版で両側が Remote の場合、片側だけの録音なら保存済みの判定から音源を復元できる。
+            if case .dual = job.spec.audio, micLabel == SpeakerAssigner.remoteLabel,
+                segments.contains(where: { $0.track == nil })
+            {
+                switch job.viability {
+                case .appOnly, .microphoneExcluded, .micOnly:
+                    let track: Track = job.viability.carriesApp ? .remote : .local
+                    for i in segments.indices where segments[i].track == nil { segments[i].track = track }
+                case .both, .neither:
+                    if !excluded.isEmpty {
+                        omitted = true
+                        warnings.append("Legacy transcript lines with ambiguous audio sources were omitted")
+                        note = "旧版の録音で音源を区別できないため、除外した話者を含む可能性のある行を省きました。元の録音から再処理してください。"
+                    }
+                }
+            }
+            segments = SpeakerAssigner.label(
+                segments, topology: topology, names: names, micLabel: micLabel, excluded: excluded)
+        }
+        return (segments.transcriptText(note: note), !omitted || !segments.isEmpty)
+    }
+}
