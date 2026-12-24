@@ -56,7 +56,8 @@ final class NamingWindowController {
 struct NamingView: View {
     let job: AnalyzedJob
     let player: SnippetPlayer
-    let loadKnownNames: () async -> [String]
+    // @MainActor を明示する。省くと Swift 6.2 の型の表記を macOS 14 が読めず、画面を出すときに落ちる。
+    let loadKnownNames: @MainActor () async -> [String]
     let onDone: ([String: String], Bool, Set<String>) -> Void
     @State private var names: [String: String] = [:]
     /// 覚えている人の名前（候補に無い人を「ほかの名前」から選ぶ）。
@@ -68,7 +69,7 @@ struct NamingView: View {
     @State private var excluded: Set<String> = []
 
     init(
-        job: AnalyzedJob, player: SnippetPlayer, loadKnownNames: @escaping () async -> [String],
+        job: AnalyzedJob, player: SnippetPlayer, loadKnownNames: @escaping @MainActor () async -> [String],
         onDone: @escaping ([String: String], Bool, Set<String>) -> Void
     ) {
         self.job = job

@@ -9,14 +9,15 @@ package struct MinutesGenerator: Sendable {
     package let gate: HeavyWorkGate
     let language: String
     let timeZone: TimeZone
-    let allowsOverlap: @Sendable () async -> Bool
+    /// @concurrent の理由は `PipelineDependencies.underMemoryPressure` と同じ。
+    let allowsOverlap: @concurrent @Sendable () async -> Bool
     /// 用語集。空なら、依頼文も LLM の呼び出しも今までと同じ。
     package var glossary: [GlossaryEntry] = []
 
     package init(
         writer: any MinutesWriting, template: String, gate: HeavyWorkGate,
         language: String = "Japanese", timeZone: TimeZone = .autoupdatingCurrent,
-        allowsOverlap: @escaping @Sendable () async -> Bool = { true }
+        allowsOverlap: @escaping @concurrent @Sendable () async -> Bool = { true }
     ) {
         self.writer = writer
         self.template = template

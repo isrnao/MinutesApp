@@ -44,6 +44,27 @@ class BuildKit(unittest.TestCase):
             source_hash(self.root)
 
 
+class OldMacOS(unittest.TestCase):
+    """macOS 14 で落ちるものを、新しい macOS での組み立て時に見つける。"""
+
+    def test_unreadable_types(self):
+        from verify_bundle import unreadable_types
+        # 順に、付け忘れ、@concurrent、@MainActor、型つきの throws（参照の中に 0 を含む）、Optional。
+        section = b"\0".join([
+            b"SbyYaYbYCc", b"SbyYaYbc", b"SaySSGyYaYbScMYcc", b"S2iYaYb\x01\0\0\x10\0YKYCc", b"ySiYaYCcSg", b""])
+        self.assertEqual(unreadable_types(section), ["S2iYaYb#YKYCc", "SbyYaYbYCc", "ySiYaYCcSg"])
+        self.assertEqual(unreadable_types(b"7MyYCclass_YaC\0SbyYaYbc\0"), [])
+
+    def test_minimum_version(self):
+        from verify_bundle import check_macos
+        file = Path("speech")  # Swift の節が無ければ、中身は読まない。
+        for minos in ("13.3", "14.0"):
+            check_macos(file, f"    minos {minos}\n", "14.0")
+        for commands in ("    minos 14.4\n", "    minos 26.0\n", ""):
+            with self.assertRaises(ValueError):
+                check_macos(file, commands, "14.0")
+
+
 class Fetch(unittest.TestCase):
     """取得したものの展開と照合。通信はしない。"""
 

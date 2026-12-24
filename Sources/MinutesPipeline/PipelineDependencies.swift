@@ -26,8 +26,9 @@ package struct PipelineDependencies: Sendable {
     /// ジョブのたびに読む設定（アプリで変えた設定が、次の会議から効くように）。
     package var jobOptions: @Sendable () -> JobOptions
     /// モデルの排他権を得てから、各工程の開始直前に確認する。
-    package var underMemoryPressure: @Sendable () async -> Bool = { false }
-    package var isRecording: @Sendable () async -> Bool = { false }
+    /// @concurrent を明示する。省くと Swift 6.2 では、macOS 14 が読めない型の表記がアプリに入る。
+    package var underMemoryPressure: @concurrent @Sendable () async -> Bool = { false }
+    package var isRecording: @concurrent @Sendable () async -> Bool = { false }
 
     package func allowsOverlap() async -> Bool {
         guard !Task.isCancelled, !(await underMemoryPressure()) else { return false }

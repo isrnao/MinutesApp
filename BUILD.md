@@ -24,7 +24,7 @@ scripts/fetch_assets.py
 
 ## 組み立てと検証
 
-`scripts/verify_build.sh` は、Xcode の版と依存を照合し、テスト、Release ビルド、簡易署名、同梱ヘルパーの起動検査を行います。固定署名鍵と専用モデルは要りません。最後に「検証用」と表示された `dist/local/candidate.*/` に `MinutesApp.app` と `bin/minutes` ができます。検証用の候補は配布しないでください。
+`scripts/verify_build.sh` は、Xcode の版と依存を照合し、テスト、Release ビルド、簡易署名、同梱ヘルパーの起動検査を行います。最低の macOS（Sonoma）で起動できない部品や、画面を出すときに落ちる型の表記が入っていれば、そこで止まります。固定署名鍵と専用モデルは要りません。最後に「検証用」と表示された `dist/local/candidate.*/` に `MinutesApp.app` と `bin/minutes` ができます。検証用の候補は配布しないでください。
 
 開発中は `scripts/build.sh release` で再コンパイルできます。`verify_build.sh` は、基準と違う環境では注意を表示して続けます。
 
