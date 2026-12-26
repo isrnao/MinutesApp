@@ -69,7 +69,7 @@ import Testing
         let helper = dir.appendingPathComponent("worker")
         let script = """
             #!/bin/sh
-            echo '{"type":"ready","protocol":4,"version":"0.19.0","model":{"name":"Haas-ja-v1.5","device":"MTL0","weight_type":"Q8_0"}}'
+            echo '{"type":"ready","protocol":4,"version":"0.20.1","model":{"name":"Haas-ja-v1.5","device":"MTL0","weight_type":"Q8_0"}}'
             read -r chunk
             read -r request
             echo '{"id":"first","type":"end","stop":"complete","text":"","tokens":[]}'

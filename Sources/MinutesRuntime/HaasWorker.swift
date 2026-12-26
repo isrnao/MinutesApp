@@ -107,7 +107,7 @@ final class HaasWorker {
     func ready() throws {
         defer { disarm() }
         let reply = try receive(Ready.self)
-        guard reply.type == "ready", reply.protocol == 4, reply.version == "0.19.0",
+        guard reply.type == "ready", reply.protocol == 4, reply.version == "0.20.1",
             reply.model.name == "Haas-ja-v1.5", reply.model.device == "MTL0", reply.model.weightType == "Q8_0"
         else { throw TranscriptionError.modelLoadFailed("HaasVersion") }
     }
