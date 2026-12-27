@@ -229,6 +229,16 @@ class Distribution(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "一致しません"):
                     release.notice_files(False)
 
+    def test_every_listed_license_is_bundled(self):
+        import re
+        import package_release as release
+        text = (release.ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+        rows = [line.split("|")[-2] for line in text.splitlines() if line.startswith("| [")]
+        listed = {name for cell in rows for name in re.findall(r"`([^`]+)`", cell)}
+        self.assertIn("speech-LICENSE.txt", listed)
+        bundled = {*release.NOTICES, *release.UPSTREAM_NOTICES, *release.haas_notices(Path("MinutesApp.app"))}
+        self.assertEqual(listed - bundled, set())
+
     def test_ui_licenses_follow_the_bundled_server(self):
         import collect_ui_licenses as ui
         import fetch_assets

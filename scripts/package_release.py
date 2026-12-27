@@ -80,6 +80,11 @@ def notice_files(distribution):
     return files
 
 
+def haas_notices(app):
+    """speech.cpp と ggml の原文。inventory で照合した候補の中から、ライセンスのフォルダにも写す。"""
+    return {name: app / "Contents/Resources" / name for name in HAAS if name.endswith("-LICENSE.txt")}
+
+
 def check_private_paths(app):
     """ビルドした Mac のユーザー名やフォルダ名を、受け取る人に渡さない。"""
     private = str(Path.home()).encode()
@@ -277,7 +282,7 @@ def package(args):
     elif args.identity or args.profile:
         raise ValueError("予行演習と本人用では証明書とプロファイルを指定しないでください")
     inventory(args.app)
-    notices = notice_files(real or personal)
+    notices = {**notice_files(real or personal), **haas_notices(args.app)}
     run("codesign", "--verify", "--strict", "--deep", args.app)
     destination.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=destination.parent) as temp:
