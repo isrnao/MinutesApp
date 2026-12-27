@@ -29,6 +29,15 @@ public struct KnownVoice: Sendable, Equatable {
         }
     }
 
+    /// 照合に使う声の次元（CAM++ の 192 ＋ WeSpeaker の 256）。
+    package static let currentDimension = 448
+    /// 専用モデル v2 の声の次元。照合にも学習にも使わず、登録し直すまでファイルに残す。
+    package static let retiredDimension = 192
+    /// 今の照合に使える声があるかどうか。
+    package var hasCurrentVoice: Bool {
+        embeddings.contains { $0.count == Self.currentDimension } || average?.vector.count == Self.currentDimension
+    }
+
     public var name: String
     /// 最近の声。`Tuning.maxRecentVoiceSamples` 件まで、古い順。
     public var embeddings: [[Float]]
@@ -50,6 +59,9 @@ public struct KnownVoice: Sendable, Equatable {
 
     /// 確かめた声を覚える。平均は、`seconds` が短い声では動かさない。
     mutating func remember(_ sample: [Float], seconds: Double, at date: Date) {
+        // 旧モデルの声は新しい声と混ぜない。名前と利用履歴は残す。
+        embeddings.removeAll { $0.count != sample.count }
+        if let old = average, old.vector.count != sample.count { average = nil }
         // 平均の無い古い項目は、覚えている声の平均から始める。
         average = average ?? Average(of: embeddings)
         if seconds >= Tuning.minSpeakingTimeForCentroid, !sample.isEmpty {

@@ -63,10 +63,10 @@ public enum Tuning {
 
     /// 同じ話者の続く行を 1 行にまとめる、行と行の間の上限（秒）。
     public static let mergeSameSpeakerGap = 2.0
-    /// 名前を当てる距離（1−cos）の上限。ReDimNet2 B3 で決めた値（WeSpeaker のときは 0.40）。
-    public static let speakerMatchThreshold: Float = 0.28
+    /// 名前を当てる距離（1−cos）の上限。補正後の CAM++ と WeSpeaker を 7 対 3 で合わせた声に使う。
+    public static let speakerMatchThreshold: Float = 0.545
     /// 1 番目と 2 番目の候補の距離の差の下限。
-    public static let speakerMatchMargin: Float = 0.10
+    public static let speakerMatchMargin: Float = 0.15
     /// 1 人あたり覚えておく声の数（新しいものから）。
     public static let maxRecentVoiceSamples = 3
     /// 声の平均を更新するのに要る、その会議で話した時間（秒）。

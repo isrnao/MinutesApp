@@ -20,6 +20,7 @@ from verify_bundle import verify as verify_frameworks
 APP = "MinutesApp.app"
 BUNDLE = "local.llm-minutes.app"
 NOTICES = {
+    "MinutesApp-LICENSE.txt": ROOT / "LICENSE",
     "THIRD_PARTY_NOTICES.md": ROOT / "THIRD_PARTY_NOTICES.md",
     "FluidAudio-LICENSE": FLUID / "LICENSE",
     "LocalVQE-LICENSE.txt": ROOT / "Support/LocalVQE-LICENSE.txt",
@@ -27,10 +28,10 @@ NOTICES = {
     "fastcluster-LICENSE.md": FLUID / "ThirdPartyLicenses/fastcluster-LICENSE.md",
     "vbx-LICENSE.md": FLUID / "ThirdPartyLicenses/vbx-LICENSE.md",
     "meeting-transcriber-LICENSE.txt": ROOT / "Support/meeting-transcriber-LICENSE.txt",
-    "ReDimNet2-LICENSE.txt": ROOT / "Support/ReDimNet2-LICENSE.txt",
 }
 # 上流から取り寄せて Support/ に置く原文。値は上流の Git の blob ID。そろうまで配布用の作成はできない。
 UPSTREAM_NOTICES = {
+    "CC-BY-4.0.txt": "176bb6930255c9859428728b4b5bdeb2ee40ae21",  # FluidInference/speaker-diarization-coreml LICENSE
     "cpp-httplib-LICENSE.txt": "3e5ed359a2bb16f52c383745c25f14bb7a81c9e4",  # llama.cpp b13030 vendor/cpp-httplib/LICENSE
     "nlohmann-json-LICENSE.txt": "b5a10275c1cdff6d2d1b4d84f51922d42499dec5",  # llama.cpp b13030 licenses/LICENSE-jsonhpp
     "BoringSSL-LICENSE.txt": "37a5b7439bf6d245179326da069fa561e20067ef",  # google/boringssl 0.20261105.0 LICENSE
@@ -135,7 +136,7 @@ def inventory(app, notices=()):
     if info.get("CFBundleIdentifier") != BUNDLE or info.get("CFBundleExecutable") != "MinutesApp":
         raise ValueError("アプリの識別子が一致しません")
     check_files(contents / "Resources", {k: h for k, h in HAAS.items() if k != "speech"}, exact=False)
-    if checksum(contents / "Resources/shared_models.json") != "1b17db747f05d2dbbc327afdff0f8c9476acd9fc8c23029f065ec552eee2eee8":
+    if checksum(contents / "Resources/shared_models.json") != "3dededc9904af62a1b6ce1818b174a7cd7d886f6cad432b85fb9670f70439b9e":
         raise ValueError("専用モデルの検査一覧が一致しません")
     if (contents / "Resources/ja_v4.md").read_bytes() != (ROOT / "Sources/MinutesRuntime/Resources/ja_v4.md").read_bytes():
         raise ValueError("テンプレートがソースと一致しません")
@@ -192,11 +193,6 @@ def manifest():
     return json.loads((ROOT / "Sources/MinutesRuntime/Resources/shared_models.json").read_bytes())
 
 
-def shared_models(hashes):
-    """更新前の v2 に残る cohere/ は、今は使わない。"""
-    return {k: h for k, h in hashes.items() if not k.startswith("cohere/")}
-
-
 def check_models(folder):
     expected = manifest()
     check_files(folder, expected, extra={"checksums.json"})
@@ -207,7 +203,7 @@ def check_models(folder):
 def copy_models(source, target):
     """使うモデルだけを写す。専用領域に旧モデルが残っていても、渡すものには入れない。"""
     expected = manifest()
-    if shared_models(json.loads((source / "checksums.json").read_text())) != expected:
+    if json.loads((source / "checksums.json").read_text()) != expected:
         raise ValueError("モデルのハッシュ一覧が固定版と一致しません")
     check_files(source, expected, exact=False)
     for name in expected:
@@ -333,7 +329,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("app", type=Path)
     parser.add_argument("destination", type=Path)
-    parser.add_argument("--models", type=Path, help="専用モデル v2 のフォルダ。指定するとモデル込みの .dmg を作る")
+    parser.add_argument("--models", type=Path, help="専用モデル v3 のフォルダ。指定するとモデル込みの .dmg を作る")
     parser.add_argument("--personal", action="store_true", help="公証なしで、本人の別の Mac に入れる .dmg を作る。--models が必要")
     parser.add_argument("--notarize", action="store_true", help="署名したアプリと .dmg を Apple へ送信して公証する")
     parser.add_argument("--identity", help="Developer ID Application 証明書の SHA-1 指紋")

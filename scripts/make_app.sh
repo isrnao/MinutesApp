@@ -50,7 +50,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$binary" "$APP/Contents/MacOS/MinutesApp"
 cp Sources/MinutesRuntime/Resources/ja_v4.md "$APP/Contents/Resources/ja_v4.md"
 
-# Haas 1.5 は本体に同梱し、配布後に取得しない。共通モデルの検査一覧は旧 v2 と共用。
+# Haas 1.5 は本体に同梱し、配布後に取得しない。共通モデルの検査一覧は v3 用。
 haas="$MINUTES_ROOT/.deps/offline/haas15"
 /usr/bin/python3 -B scripts/verify_haas.py "$haas"
 cp Sources/MinutesRuntime/Resources/shared_models.json "$APP/Contents/Resources/"
@@ -117,7 +117,7 @@ ln -s ../MinutesApp.app/Contents/Helpers "$stage/bin/Helpers"
 ln -s ../MinutesApp.app/Contents/Frameworks "$stage/bin/Frameworks"
 "$stage/bin/minutes" version
 
-if [ -d "$HOME/Library/Application Support/MinutesApp/Models/v2" ] && [ "${MINUTES_CANDIDATE_ONLY:-0}" != 1 ]; then
+if [ -d "$HOME/Library/Application Support/MinutesApp/Models/v3" ] && [ "${MINUTES_CANDIDATE_ONLY:-0}" != 1 ]; then
     "$stage/bin/minutes" doctor
 fi
 if [ "${MINUTES_CANDIDATE_ONLY:-0}" = 1 ]; then

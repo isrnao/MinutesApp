@@ -1,14 +1,14 @@
 # 第三者のソフトウェアとモデル
 
-MinutesApp のソースコードは [MIT License](LICENSE) です。この一覧は、ソースの元になったもの、リポジトリに含まれるもの、組み立てたアプリとモデルに含まれるものを示します。
+MinutesApp のソースコードは [MIT License](LICENSE) です。配布物には `MinutesApp-LICENSE.txt` として同梱します。
 
-| 置き場所 | 第三者のもの |
+| 置き場所 | 含まれるもの |
 | --- | --- |
-| このリポジトリ | meeting-transcriber を元にしたコード、`Models/ReDimNet2B3.mlmodelc`（変換済みのモデル）、ライセンスの原文 |
-| `scripts/fetch_assets.py` が公開元から取得するもの | 下の表の残り。リポジトリには入っていません |
-| 組み立てたアプリ、配布用のディスクイメージ | 下の表のすべて |
+| このリポジトリ | meeting-transcriber を元にしたコード、`Models/voice/calibration.bin`（声の補正係数）、ライセンスの原文 |
+| `scripts/fetch_assets.py` が公開元から取得するもの | 下の表のソフトウェアとモデルのうち、リポジトリに含まれていないもの |
+| 配布用ディスクイメージ | アプリ、専用モデル v3、ライセンスと出典の一覧 |
 
-組み立てたアプリとモデルを合わせた配布物は**非商用での利用**を前提にしています。話者の声を見分けるモデル ReDimNet2 B3 は、非商用の条件（CC BY-NC-SA 4.0）で公開されている VoxBlink2 を学習に使っているためです。この前提は、下の各ソフトウェアやモデルに元から付いているライセンスを変えるものではありません。
+専用モデル v3 には、商用利用を禁じる条件のあるモデルを採用していません。再配布する場合は、下記の著作権表示、出典、変更内容、ライセンスの原文を配布物に含めてください。
 
 ライセンスの原文は、組み立てたアプリではこのファイルと同じフォルダに、リポジトリでは `Support/` にあります。FluidAudio・fastcluster・VBx・speech.cpp・ggml の原文は、取得したソースと一緒に `.deps/` に入ります。
 
@@ -38,8 +38,11 @@ llama-server には、このアプリでは使わない Web 画面も組み込�
 | --- | --- | --- | --- |
 | [Haas-ja-v1.5](https://huggingface.co/third-intelligence/Haas-ja-v1.5) | 日本語の文字起こし。[sakasegawa による GGUF Q8_0 変換版](https://huggingface.co/sakasegawa/Haas-ja-v1.5-GGUF) を同梱 | Apache-2.0 | `FluidAudio-LICENSE` と同じ本文 |
 | [NVIDIA Nemotron 3 Diarizer](https://huggingface.co/FluidInference/nemotron-3-diarization-coreml)（Core ML） | 話者分離。FluidInference による変換版 | OpenMDW-1.1 | `OpenMDW-1.1.txt` |
-| [ReDimNet2 B3](https://github.com/PalabraAI/redimnet2)（`b3-vb2+vox2+cnc2_v0-lm`） | 声の特徴。PyTorch の重みを Core ML（FP16）に変換し、話している区間だけで集計するように変更 | MIT、Copyright (c) 2026 Palabra.ai | `ReDimNet2-LICENSE.txt` |
+| [CAM++](https://www.modelscope.cn/models/iic/speech_campplus_sv_zh-cn_16k-common)（Alibaba / 3D-Speaker） | 声の特徴。Fluid Inference が前処理とモデルを [Core ML v2](https://huggingface.co/FluidInference/campplus-coreml/tree/f316edbc70d9023a94aaf8965538aba4330dc28e) に変換。MinutesApp で帯域ごとに平均を引く | Apache-2.0（元モデルの配布ページの表示） | `FluidAudio-LICENSE` と同じ本文 |
+| [WeSpeaker VoxCeleb ResNet34-LM](https://huggingface.co/pyannote/wespeaker-voxceleb-resnet34-LM) | 声の特徴。WeSpeaker の重みを pyannote が組み込み、Fluid Inference が前処理を統合して Core ML に変換し、重みを8ビットに圧縮（[wespeaker_v2 の出典](https://huggingface.co/FluidInference/speaker-diarization-coreml/blob/7eab74f3463c736418d0eb10296261ae581146c9/NOTICE.md)） | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | `CC-BY-4.0.txt` |
 | [LocalVQE](https://huggingface.co/LocalAI-io/LocalVQE) v1.4 AEC 200K | エコー除去 | Apache-2.0 | `LocalVQE-LICENSE.txt` |
 | [Gemma 4 E4B](https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF)（Q4_K_M） | 議事録の生成。Google のモデルを unsloth が量子化したもの | Apache-2.0 | `FluidAudio-LICENSE` と同じ本文 |
 
-ReDimNet2 B3 の学習データは VoxBlink2（CC BY-NC-SA 4.0）、VoxCeleb2、CN-Celeb2 です。学習に使われた音声そのものは含まれていません。
+CAM++ は、元モデルの配布ページにある表示に従い、Apache-2.0 のモデルとして同梱します。Core ML 版も元モデルのライセンスに従います。
+
+声の補正係数は [Mozilla Common Voice](https://common-voice.github.io/common-voice-docs/en/datasets/) 17.0 日本語（[CC0](https://creativecommons.org/publicdomain/zero/1.0/)）の300人分から算出した平均と変換行列です。個々の音声、個人ごとの特徴、話者 ID は配布しません。両モデルの重みは変えていません。

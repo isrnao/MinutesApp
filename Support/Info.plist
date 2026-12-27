@@ -35,6 +35,6 @@
     <key>NSMicrophoneUsageDescription</key>
     <string>会議でのあなたの声を録音して、この Mac の中で議事録にするために使います。</string>
     <key>NSHumanReadableCopyright</key>
-    <string>ローカル専用の議事録アプリ</string>
+    <string>Copyright © 2026 MinutesApp contributors</string>
 </dict>
 </plist>

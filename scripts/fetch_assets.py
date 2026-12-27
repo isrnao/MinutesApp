@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 """組み立てに要る依存とモデルを取得し、固定したハッシュと照合して .deps/ に置く。
 
-  scripts/fetch_assets.py               # すべて（約5.7GB）
+  scripts/fetch_assets.py               # すべて（約6GB）
   scripts/fetch_assets.py --skip-models # 組み立てに要るものだけ（約0.7GB）
   scripts/fetch_assets.py --list        # 取得元と大きさを表示するだけ
 
@@ -23,14 +23,17 @@ from prepare_local import ASSETS, FLUID, LOCK, ROOT, VQE, WORK, checksum, llama_
 from verify_haas import BUILT, FILES as HAAS, PINNED
 
 DOWNLOADS = WORK / "downloads"
-MODELS = ROOT / ".deps/models"
+MODELS = ROOT / ".deps/models-v3"
 HAAS_DIR = ASSETS / "haas15"
 HAAS_MODEL = "Haas-629M-ja-v1.5-Q8_0.gguf"
 ECHO = "localvqe-v1.4-aec-200K-f32.gguf"
-VOICE = "ReDimNet2B3.mlmodelc"
+CALIBRATION = "voice/calibration.bin"
 GITHUB = "https://github.com/"
 HUB = "https://huggingface.co/"
 NEMOTRON = HUB + "FluidInference/nemotron-3-diarization-coreml/resolve/25a90f97f254428d4b30374b76af9c74fdee8327/"
+
+CAMP = HUB + "FluidInference/campplus-coreml/resolve/f316edbc70d9023a94aaf8965538aba4330dc28e/"
+WE = HUB + "FluidInference/speaker-diarization-coreml/resolve/7eab74f3463c736418d0eb10296261ae581146c9/"
 
 # 名前: (取得元, SHA-256, バイト数)。None は、展開した中身で照合する。
 ARCHIVES = {
@@ -53,7 +56,7 @@ HAAS_SOURCE = (HUB + "sakasegawa/Haas-ja-v1.5-GGUF/resolve/49b03ef0ac04da29405bb
 
 
 def model_sources():
-    """専用モデル（ReDimNet2 B3 はリポジトリの Models/ にある）。ハッシュはアプリの検査一覧と同じもの。"""
+    """専用モデル（声の補正係数はリポジトリの Models/ にある）。ハッシュはアプリの検査一覧と同じもの。"""
     from package_release import manifest
     hashes = manifest()
     urls = {
@@ -64,6 +67,9 @@ def model_sources():
     for name in hashes:
         if name.startswith("nemotron/"):
             urls[name] = (NEMOTRON + name.split("/", 1)[1], None)
+        elif name.startswith("voice/") and name != CALIBRATION:
+            path = name.removeprefix("voice/")
+            urls[name] = ((WE if path.startswith("wespeaker_v2.mlmodelc/") else CAMP) + path, None)
     return {name: (url, hashes[name], size) for name, (url, size) in urls.items()}
 
 
@@ -202,8 +208,7 @@ def speech_ready():
 def place_models():
     for name, item in model_sources().items():
         download(MODELS / name, *item)
-    shutil.copytree(ROOT / "Models" / VOICE, MODELS / VOICE, dirs_exist_ok=True,
-                    ignore=shutil.ignore_patterns(".DS_Store"))
+    shutil.copyfile(ROOT / "Models" / CALIBRATION, MODELS / CALIBRATION)
     from package_release import manifest
     check_files(MODELS, manifest(), exact=False)
 

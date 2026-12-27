@@ -25,9 +25,10 @@ import Testing
 
     @Test func rejectsAboveThreshold() {
         let stored = [KnownVoice(name: "田中", embeddings: [unit(0)])]
-        // 距離 0.30（> 0.28）
+        // 現在の照合しきい値を少し超える。
         let result = VoiceMatcher.match(
-            embeddings: ["SPEAKER_0": unit(distanceDegrees(0.30))], against: stored)
+            embeddings: ["SPEAKER_0": unit(distanceDegrees(Double(Tuning.speakerMatchThreshold) + 0.02))],
+            against: stored)
         #expect(result["SPEAKER_0"]?.assignedName == "SPEAKER_0")
         #expect(result["SPEAKER_0"]?.isMatched == false)
     }
@@ -37,7 +38,7 @@ import Testing
             KnownVoice(name: "田中", embeddings: [unit(0)]),
             KnownVoice(name: "佐藤", embeddings: [unit(30)]),
         ]
-        // 15 度: 両方とも距離 0.034。差が 0.10 未満なので当てない。
+        // 15 度: 両方とも距離 0.034。差が 0.15 未満なので当てない。
         let result = VoiceMatcher.match(embeddings: ["SPEAKER_0": unit(15)], against: stored)
         #expect(result["SPEAKER_0"]?.isMatched == false)
     }
@@ -57,6 +58,25 @@ import Testing
         #expect(result["SPEAKER_0"]?.assignedName == "田中")
     }
 
+    @Test func newVoiceReplacesOnlyLegacyFeatures() throws {
+        let old = [Float](repeating: 1, count: 192)
+        let new = [Float](repeating: 1, count: 448)
+        let record = KnownVoice(name: "登録済み", embeddings: [old], average: .init(old), useCount: 3)
+        let now = Date()
+        func update(_ saved: [KnownVoice], _ sample: [Float]) -> [KnownVoice] {
+            VoiceMemory.update(
+                saved, mapping: ["A": record.name], embeddings: ["A": sample],
+                speakingTimes: ["A": 5], now: now
+            ).speakers
+        }
+        let migrated = update([record], new)
+        let person = try #require(migrated.first)
+        #expect(person.name == record.name && person.useCount == 4)
+        #expect(person.average == .init(new))
+        #expect(person.embeddings == [new])
+        #expect(update(migrated, old) == migrated)
+    }
+
     @Test func skipsSyntheticAndDifferentDimension() {
         let stored = [
             KnownVoice(name: "試験", embeddings: [unit(0)], isSynthetic: true),
@@ -64,7 +84,7 @@ import Testing
         ]
         let result = VoiceMatcher.match(embeddings: ["SPEAKER_0": unit(0)], against: stored)
         #expect(result["SPEAKER_0"]?.isMatched == false)
-        #expect(result["SPEAKER_0"]?.topCandidates.map(\.name) == ["古い声"])
+        #expect(result["SPEAKER_0"]?.topCandidates.isEmpty == true)
         #expect(VoiceMatcher.cosineDistance([1, 0, 0], unit(0)) == 2)
         #expect(VoiceMatcher.cosineDistance([0, 0], [0, 0]) == 2)
     }

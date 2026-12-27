@@ -22,8 +22,8 @@ struct PackAsset: Sendable {
         model: .init(name: "NVIDIA Nemotron 3 Diarization", variant: "fast128", publishedOn: "2026年9月23日"),
         path: "nemotron")
     static let voice = Self(
-        model: .init(name: "ReDimNet2 B3", variant: "vb2+vox2+cnc2_v0-lm", publishedOn: "2026年7月6日"),
-        path: "ReDimNet2B3.mlmodelc")
+        model: .init(name: "CAM++ + WeSpeaker", variant: "Core ML v2 · 448次元", publishedOn: "2026年11月1日"),
+        path: "voice")
     static let generation = Self(
         model: .init(name: "Gemma 4 E4B IT", variant: "Q4_K_M", publishedOn: "2026年4月2日"),
         path: "gemma-4-E4B-it-Q4_K_M.gguf")

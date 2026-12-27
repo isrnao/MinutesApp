@@ -11,119 +11,170 @@ struct SpeakerActivity: Sendable {
     var onsetThreshold: Float
 }
 
-/// ReDimNet2 B3 で、話者ごとの声の特徴を計算する。actor（`SpeakerDiarizer`）の中でだけ使う。
-///
-/// 1. 枠ごとに、確率が onset 以上の話者がちょうど 1 人のときだけ、その話者の印を 1 にする（重なりを除く）。
-/// 2. 10 秒（16 万標本）ずつ進み、その区切りで印の合計が大きい 3 人まで計算する。
-/// 3. 印は最も近い枠で 589 枠に合わせる。短い区切りは、音声と印を繰り返して詰める。印の合計が 10 未満なら 0 のベクトル。
-/// 4. 区切りごとに L2 正規化し、話者ごとに平均して、もう一度 L2 正規化する。
+/// 同時に話していない部分を話者ごとに集め、CAM++ と WeSpeaker の両方に同じ波形を渡す。
+/// SpeakerDiarizer の actor 内で使う。ファイルの取得やキャッシュの書き換えは行わない。
 final class VoiceEmbedder {
     static let windowSamples = 160_000
-    static let embeddingDimension = 192
     static let speakersPerWindow = 3
     static let minimumActivity: Float = 10
-
-    private let model: MLModel
-    let maskFrameCount: Int
-    /// 読み込みからの内訳。複数の音声を処理したら足し合わせる。
+    private static let maskFrames = 589
+    private let preprocessor: MLModel
+    private let camp: MLModel
+    private let weSpeaker: MLModel
+    private let calibration: VoiceCalibration
     private(set) var measured = DiarizationBatch.Voice()
 
-    private init(model: MLModel, maskFrameCount: Int) {
-        self.model = model
-        self.maskFrameCount = maskFrameCount
+    private init(preprocessor: MLModel, camp: MLModel, weSpeaker: MLModel, calibration: VoiceCalibration) {
+        self.preprocessor = preprocessor
+        self.camp = camp
+        self.weSpeaker = weSpeaker
+        self.calibration = calibration
     }
 
-    /// GPU で読む。Neural Engine（fp16）では値が壊れる。
     static func load(from url: URL) async throws -> VoiceEmbedder {
         let start = ContinuousClock.now
-        let configuration = MLModelConfiguration()
-        configuration.computeUnits = .cpuAndGPU
-        let model = try await MLModel.load(contentsOf: url, configuration: configuration)
-        guard
-            let shape = model.modelDescription.inputDescriptionsByName["mask"]?.multiArrayConstraint?.shape,
-            shape.count == 2, shape[1].intValue > 0
-        else { throw VoiceEmbedderError.unexpectedModel }
-        let embedder = VoiceEmbedder(model: model, maskFrameCount: shape[1].intValue)
+        let calibration = try VoiceCalibration(
+            data: Data(contentsOf: url.appendingPathComponent(ModelLocations.calibration)))
+        func loadModel(_ name: String) async throws -> MLModel {
+            let configuration = MLModelConfiguration()
+            configuration.computeUnits = .cpuOnly
+            return try await MLModel.load(contentsOf: url.appendingPathComponent(name), configuration: configuration)
+        }
+        let embedder = try await VoiceEmbedder(
+            preprocessor: loadModel(ModelLocations.preprocessor),
+            camp: loadModel(ModelLocations.camp), weSpeaker: loadModel(ModelLocations.weSpeaker),
+            calibration: calibration)
         embedder.measured.load = ContinuousClock.now - start
         return embedder
     }
 
-    /// 話者（`SPEAKER_<番号>`）ごとの声の特徴。計算できなかった話者は入らない。
     func speakerEmbeddings(audio: [Float], activity: SpeakerActivity) throws -> [String: [Float]] {
         let start = ContinuousClock.now
         let inferred = measured.inference
-        // 推論以外を準備として数える。
         defer { measured.prepare += ContinuousClock.now - start - (measured.inference - inferred) }
         let masks = Self.overlapExcludedMasks(
             predictions: activity.predictions, speakerCount: activity.speakerCount, threshold: activity.onsetThreshold)
-        let frameCount = masks.first?.count ?? 0
-        guard frameCount > 0 else { return [:] }
-        // Float で計算した長さに合わせる（Float の枠の長さを Double にして割る。0.01 秒なら 1,000 枠）。
-        let framesPerWindow = max(1, Int(10.0 / Double(activity.frameSeconds)))
-
+        guard let frameCount = masks.first?.count, frameCount > 0, activity.frameSeconds > 0 else { return [:] }
+        let samplesPerFrame = max(1, Int((activity.frameSeconds * 16_000).rounded()))
+        let framesPerWindow = max(1, Self.windowSamples / samplesPerFrame)
+        var pending = Array(repeating: [Float](), count: masks.count)
+        var batch: [(slot: Int, samples: [Float])] = []
         var sums: [String: [Float]] = [:]
         var counts: [String: Int] = [:]
-        let sampleStarts = stride(from: 0, to: audio.count, by: Self.windowSamples)
-        let frameStarts = stride(from: 0, to: frameCount, by: framesPerWindow)
-        for (sampleStart, frameStart) in zip(sampleStarts, frameStarts) {
+
+        func flush() throws {
+            guard !batch.isEmpty else { return }
             try Task.checkCancellation()
-            let window = audio[sampleStart...].prefix(Self.windowSamples)
-            let windowMasks = masks.map { Array($0[frameStart...].prefix(framesPerWindow)) }
-            let slots = Self.mostActiveSlots(windowMasks, limit: Self.speakersPerWindow)
-            let windowInput = slots.map { Self.resampled(windowMasks[$0], to: maskFrameCount) }
-            let embeddings = try embeddings(audio: window, masks: windowInput)
-            measured.windows[windowInput.count(where: Self.isActive)] += 1
-            for (index, slot) in slots.enumerated() {
-                let embedding = embeddings[index]
-                guard !embedding.allSatisfy({ $0 == 0 }) else { continue }
-                let label = "SPEAKER_\(slot)"
-                sums[label] = sums[label].map { zip($0, embedding).map(+) } ?? embedding
-                counts[label, default: 0] += 1
+            let embeddings = try autoreleasepool { try predict(batch.map(\.samples)) }
+            for (item, vector) in zip(batch, embeddings) {
+                guard let vector else { continue }
+                let label = "SPEAKER_\(item.slot)"
+                // 短い端数が、十分な長さの発言と同じ重みにならないようにする。
+                let weighted = vector.map { $0 * Float(item.samples.count) }
+                sums[label] = sums[label].map { zip($0, weighted).map(+) } ?? weighted
+                counts[label, default: 0] += item.samples.count
             }
+            batch.removeAll(keepingCapacity: true)
         }
+
+        for start in stride(from: 0, to: frameCount, by: framesPerWindow) {
+            try Task.checkCancellation()
+            let end = min(start + framesPerWindow, frameCount)
+            let windowMasks = masks.map { Array($0[start..<end]) }
+            var active = 0
+            for slot in Self.mostActiveSlots(windowMasks, limit: Self.speakersPerWindow) {
+                let mask = windowMasks[slot]
+                guard Self.isActive(Self.resampled(mask, to: Self.maskFrames)) else { continue }
+                active += 1
+                for frame in start..<end where masks[slot][frame] > 0 {
+                    let offset = frame * samplesPerFrame
+                    guard offset < audio.count else { break }
+                    pending[slot].append(contentsOf: audio[offset...].prefix(samplesPerFrame))
+                }
+                if pending[slot].count >= Self.windowSamples {
+                    batch.append((slot, Array(pending[slot].prefix(Self.windowSamples))))
+                    pending[slot].removeFirst(Self.windowSamples)
+                    if batch.count == Self.speakersPerWindow { try flush() }
+                }
+            }
+            measured.windows[active] += 1
+        }
+        for slot in pending.indices where pending[slot].count >= 2_720 {
+            batch.append((slot, pending[slot]))
+            if batch.count == Self.speakersPerWindow { try flush() }
+        }
+        try flush()
         return Self.averaged(sums: sums, counts: counts)
     }
 
-    /// 1 つの区切りで、印ごとに 1 回モデルを呼ぶ。
-    private func embeddings(audio: ArraySlice<Float>, masks: [[Float]]) throws -> [[Float]] {
-        let zero = [Float](repeating: 0, count: Self.embeddingDimension)
-        guard !audio.isEmpty else { return masks.map { _ in zero } }
-        let n = Self.windowSamples
-        let waveform = try MLMultiArray(shape: [1, n as NSNumber], dataType: .float32)
-        let wave = Self.loopPadded(Array(audio.prefix(n)), to: n)
-        waveform.withUnsafeMutableBufferPointer(ofType: Float.self) { pointer, _ in
-            _ = pointer.initialize(from: wave)
-        }
-        // 音声が埋める印の枠の数を求め、その部分を繰り返して窓に詰める。
-        let filledFrames = min((maskFrameCount * min(audio.count, n) + n / 2) / n, maskFrameCount)
-        return try masks.map { mask in
-            guard Self.isActive(mask) else { return zero }
-            let frames = Self.loopPadded(Array(mask.prefix(filledFrames)), to: maskFrameCount)
-            let maskArray = try MLMultiArray(shape: [1, maskFrameCount as NSNumber], dataType: .float32)
-            maskArray.withUnsafeMutableBufferPointer(ofType: Float.self) { pointer, _ in
-                _ = pointer.initialize(from: frames)
-            }
-            return try predict(waveform: waveform, mask: maskArray) ?? zero
-        }
-    }
-
-    /// 1 回の推論。正規化できない値なら nil。
-    private func predict(waveform: MLMultiArray, mask: MLMultiArray) throws -> [Float]? {
+    /// WeSpeaker は 3 行固定。短い音声は繰り返して埋め、元の長さだけを集計する。
+    private func predict(_ clips: [[Float]]) throws -> [[Float]?] {
         let start = ContinuousClock.now
         defer {
             let elapsed = ContinuousClock.now - start
             measured.inference += elapsed
             if measured.firstInference == nil { measured.firstInference = elapsed }
         }
-        let output = try model.prediction(
-            from: MLDictionaryFeatureProvider(dictionary: [
-                "waveform": MLFeatureValue(multiArray: waveform),
-                "mask": MLFeatureValue(multiArray: mask),
-            ]))
-        guard let embedding = output.featureValue(for: "embedding")?.multiArrayValue else {
+        let n = Self.windowSamples
+        let frames = Self.maskFrames
+        var wave = [Float](repeating: 0, count: 3 * n)
+        var mask = [Float](repeating: 0, count: 3 * frames)
+        for (i, clip) in clips.enumerated() {
+            wave.replaceSubrange(i * n..<(i + 1) * n, with: Self.loopPadded(clip, to: n))
+            let filled = (frames * clip.count + n / 2) / n
+            for j in 0..<filled { mask[i * frames + j] = 1 }
+        }
+        let vectors = try Self.output(
+            weSpeaker,
+            [
+                "waveform": Self.array(wave, shape: [3, n]), "mask": Self.array(mask, shape: [3, frames]),
+            ])
+        guard vectors.count == 3 * 256 else { throw VoiceEmbedderError.unexpectedModel }
+        return try clips.enumerated().map { i, clip in
+            try Task.checkCancellation()
+            let features = try Self.output(
+                preprocessor,
+                [
+                    "waveform": Self.array(clip.map { $0 * 32768 }, shape: [1, clip.count])
+                ], name: "features")
+            let centered = try Self.centeredFeatures(features)
+            let vector = try Self.output(camp, ["feats": Self.array(centered, shape: [1, centered.count / 80, 80])])
+            return calibration.combine(camp: vector, weSpeaker: Array(vectors[(i * 256)..<((i + 1) * 256)]))
+        }
+    }
+
+    /// CAM++ v2 はメル帯域ごとの平均を引いた 32 枠以上の入力を取る。
+    static func centeredFeatures(_ features: [Float]) throws -> [Float] {
+        guard !features.isEmpty, features.count.isMultiple(of: 80) else { throw VoiceEmbedderError.unexpectedModel }
+        let frames = features.count / 80
+        var means = [Float](repeating: 0, count: 80)
+        for i in features.indices { means[i % 80] += features[i] }
+        return (0..<(max(32, frames) * 80)).map { i in
+            features[min(i / 80, frames - 1) * 80 + i % 80] - means[i % 80] / Float(frames)
+        }
+    }
+
+    private static func array(_ values: [Float], shape: [Int]) throws -> MLMultiArray {
+        let result = try MLMultiArray(shape: shape.map { NSNumber(value: $0) }, dataType: .float32)
+        result.withUnsafeMutableBufferPointer(ofType: Float.self) { pointer, _ in
+            _ = pointer.initialize(from: values)
+        }
+        return result
+    }
+
+    private static func output(_ model: MLModel, _ inputs: [String: MLMultiArray], name: String = "embedding") throws
+        -> [Float]
+    {
+        let output = try model.prediction(from: MLDictionaryFeatureProvider(dictionary: inputs))
+        guard let array = output.featureValue(for: name)?.multiArrayValue else {
             throw VoiceEmbedderError.unexpectedModel
         }
-        return Self.normalized(Self.floats(embedding))
+        if array.dataType == .float32, let first = array.shape.first, let stride = array.strides.first,
+            first.intValue * stride.intValue == array.count
+        {
+            return array.withUnsafeBufferPointer(ofType: Float.self) { Array($0.prefix(array.count)) }
+        }
+        return (0..<array.count).map { array[$0].floatValue }
     }
 
     // MARK: 計算の部品（モデルを使わない。テストする）
@@ -190,12 +241,6 @@ final class VoiceEmbedder {
             })
     }
 
-    /// 出力をポインターでまとめて読む（要素ごとの NSNumber で読まない）。
-    /// 出力は [1, 192] の Float32 で、要素は連続して並ぶ。Float32 でなければ添字で読む。
-    private static func floats(_ array: MLMultiArray) -> [Float] {
-        guard array.dataType == .float32 else { return (0..<array.count).map { array[$0].floatValue } }
-        return array.withUnsafeBufferPointer(ofType: Float.self) { Array($0.prefix(array.count)) }
-    }
 }
 
 enum VoiceEmbedderError: Error {

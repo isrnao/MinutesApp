@@ -38,7 +38,9 @@ public enum VoiceMatcher {
         var matches: [String: Match] = [:]
         for label in embeddings.keys.sorted() {
             guard let voice = embeddings[label] else { continue }
-            let ranking = remaining.map { candidate($0, for: voice) }.sorted { $0.distance < $1.distance }
+            let ranking = remaining.map { candidate($0, for: voice) }
+                .filter { $0.distance < farthest }
+                .sorted { $0.distance < $1.distance }
             var match = Match(assignedName: label, topCandidates: Array(ranking.prefix(3)), isMatched: false)
             if let best = ranking.first, best.distance < threshold,
                 ranking.dropFirst().allSatisfy({ $0.distance - best.distance >= margin })

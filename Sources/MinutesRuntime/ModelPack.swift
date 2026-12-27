@@ -9,7 +9,7 @@ package struct ModelPack: Sendable {
     package init(root: URL) { self.root = root }
 
     package static var installed: ModelPack {
-        ModelPack(root: AppIdentity.defaultDataDirectory().appendingPathComponent("Models/v2", isDirectory: true))
+        ModelPack(root: AppIdentity.defaultDataDirectory().appendingPathComponent("Models/v3", isDirectory: true))
     }
 
     var models: ModelLocations {
@@ -35,7 +35,8 @@ package struct ModelPack: Sendable {
 
     package var missing: [String] {
         var result = models.missingNemotronFiles().map { PackAsset.separation.path + "/" + $0 }
-        for item in [models.voiceModel, echo, generation] where !FileManager.default.isReadableFile(atPath: item.path) {
+        result += models.missingVoiceFiles.map { PackAsset.voice.path + "/" + $0 }
+        for item in [echo, generation] where !FileManager.default.isReadableFile(atPath: item.path) {
             result.append(item.lastPathComponent)
         }
         return result
@@ -65,17 +66,14 @@ package struct ModelPack: Sendable {
 
     private func sharedHashes() throws -> [String: String] {
         let url = AppResources.directory.appendingPathComponent("shared_models.json")
-        guard try Self.digest(url) == "1b17db747f05d2dbbc327afdff0f8c9476acd9fc8c23029f065ec552eee2eee8" else {
+        guard try Self.digest(url) == "3dededc9904af62a1b6ce1818b174a7cd7d886f6cad432b85fb9670f70439b9e" else {
             throw PackError.incompatible
         }
         return try JSONDecoder().decode([String: String].self, from: Data(contentsOf: url))
     }
 
-    // 更新前の v2 は不要になった cohere/ も一覧に持つ。使うファイルの検証は省略しない。
     private func listedHashes(_ url: URL) throws -> [String: String] {
-        try JSONDecoder().decode([String: String].self, from: Data(contentsOf: url)).filter {
-            !$0.key.hasPrefix("cohere/")
-        }
+        try JSONDecoder().decode([String: String].self, from: Data(contentsOf: url))
     }
 
     private func inventory() throws -> [String: Int64] {

@@ -75,6 +75,14 @@ struct ModelSettingsPane: View {
     @State private var showingSteps = false
     private var state: ModelSettings { model.modelSettings }
 
+    /// 第三者のソフトウェアとモデルの一覧。原文と一緒に、配布用に作ったアプリにだけ入る。
+    private static let licenses: URL? = {
+        guard let url = Bundle.main.resourceURL?.appendingPathComponent("Licenses/THIRD_PARTY_NOTICES.md"),
+            FileManager.default.isReadableFile(atPath: url.path)
+        else { return nil }
+        return url
+    }()
+
     var body: some View {
         Form {
             Section {
@@ -99,6 +107,11 @@ struct ModelSettingsPane: View {
             Section {
                 LabeledContent("使用するモデル") {
                     Button("処理の流れを見る…") { showingSteps = true }
+                }
+                if let licenses = Self.licenses {
+                    LabeledContent("ライセンス") {
+                        Button("Finder で表示") { NSWorkspace.shared.activateFileViewerSelecting([licenses]) }
+                    }
                 }
             }
         }

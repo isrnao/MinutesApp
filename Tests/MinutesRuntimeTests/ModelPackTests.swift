@@ -27,7 +27,7 @@ import Testing
     @Test func incompleteImportLeavesNoActivePack() throws {
         let pack = ModelPack(root: directory)
         let destination = ModelPack(root: directory.appendingPathComponent("v2"))
-        #expect(pack.missing.count == 5)
+        #expect(pack.missing.count == 8)
         #expect(throws: ModelPack.PackError.incomplete) { try pack.install(to: destination) }
         #expect(!FileManager.default.fileExists(atPath: destination.root.path))
     }

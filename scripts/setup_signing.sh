@@ -19,9 +19,9 @@ for item in "$app" "$app"/Contents/Helpers/{minutes-asr,llama-server} "$app"/Con
         exit 1
     fi
 done
-if [ -d "$HOME/Library/Application Support/MinutesApp/Models/v2" ]; then
+if [ -d "$HOME/Library/Application Support/MinutesApp/Models/v3" ]; then
     dist/local/bin/minutes doctor
 else
-    echo "モデルは未導入です。dist/local/bin/minutes install-models .deps/models で取り込めます。"
+    echo "モデルは未導入です。dist/local/bin/minutes install-models .deps/models-v3 で取り込めます。"
 fi
 echo "固定署名を確認しました。起動するには open dist/local/MinutesApp.app を実行してください。"

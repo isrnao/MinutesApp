@@ -5,7 +5,7 @@ import Foundation
 public struct ModelLocations: Sendable, Equatable {
     /// Nemotron 3 のフォルダの一番上（`learnable_sil_emb.bin` と `monolithic/v2/…` がある所）。
     public var nemotronDirectory: URL
-    /// ReDimNet2 B3（自分で CoreML に変換したもの）。
+    /// CAM++、WeSpeaker と補正係数を置くフォルダ。
     public var voiceModel: URL
 
     public init(nemotronDirectory: URL, voiceModel: URL) {
@@ -25,5 +25,15 @@ public struct ModelLocations: Sendable, Equatable {
         }
     }
 
-    public var hasVoiceModel: Bool { FileManager.default.fileExists(atPath: voiceModel.path) }
+    static let preprocessor = "CamPlusPreprocessor_v2.mlmodelc"
+    static let camp = "CamPlusPlus_v2.mlmodelc"
+    static let weSpeaker = "wespeaker_v2.mlmodelc"
+    static let calibration = "calibration.bin"
+
+    public var missingVoiceFiles: [String] {
+        [Self.preprocessor, Self.camp, Self.weSpeaker, Self.calibration].filter {
+            !FileManager.default.isReadableFile(atPath: voiceModel.appendingPathComponent($0).path)
+        }
+    }
+    public var hasVoiceModel: Bool { missingVoiceFiles.isEmpty }
 }

@@ -30,6 +30,8 @@ public enum VoiceMemory {
         // 同じ人に 2 つのラベルが付くことがある。辞書の順に左右されないよう、ラベルの順に加える。
         for label in embeddings.keys.sorted() where !excludedLabels.contains(label) {
             guard let name = mapping[label], name != label, let voice = embeddings[label] else { continue }
+            // 更新前に名前の確認待ちになった会議の声で、新しい登録を上書きしない。
+            guard voice.count != KnownVoice.retiredDimension else { continue }
             guard voice.allSatisfy(\.isFinite) else {
                 broken.insert(name)
                 continue

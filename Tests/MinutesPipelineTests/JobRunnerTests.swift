@@ -592,7 +592,8 @@ actor Counter {
     }
 
     @Test func suggestsExcludingMicSpeakersThatAreNotMe() {
-        let me = KnownVoice(name: "自分", embeddings: [[1, 0]])
+        let me = KnownVoice(name: "自分", embeddings: [[Float](repeating: 1, count: 448)])
+        let legacy = KnownVoice(name: "自分", embeddings: [[Float](repeating: 1, count: 192)])
         let matches: [String: VoiceMatcher.Match] = [
             "M_SPEAKER_0": .init(assignedName: "自分", topCandidates: [], isMatched: true),
             "M_SPEAKER_1": .init(assignedName: "M_SPEAKER_1", topCandidates: [], isMatched: false),
@@ -601,6 +602,8 @@ actor Counter {
         let plan = LabelingPlan.dualTrack(remote: Diarization(turns: []), local: Diarization(turns: []))
         #expect(
             JobRunner.suggestedExclusions(plan: plan, matches: matches, stored: [me], ownName: "自分") == ["M_SPEAKER_1"])
+        // 自分の声が旧版のものしかない場合、マイク側を勝手に除外しない。
+        #expect(JobRunner.suggestedExclusions(plan: plan, matches: matches, stored: [legacy], ownName: "自分").isEmpty)
         // 自分の声を覚えていなければ、案を出さない。
         #expect(JobRunner.suggestedExclusions(plan: plan, matches: matches, stored: [], ownName: "自分").isEmpty)
         #expect(JobRunner.suggestedExclusions(plan: plan, matches: matches, stored: [me], ownName: nil).isEmpty)

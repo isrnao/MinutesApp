@@ -30,7 +30,8 @@ struct SpeakerSettingsView: View {
                         HStack {
                             Text(speaker.name).lineLimit(1)
                             Spacer()
-                            Text(hasVoice(speaker) ? "声を登録済み" : "名前のみ").foregroundStyle(.secondary)
+                            Text(speaker.hasCurrentVoice ? "声を登録済み" : (hasVoice(speaker) ? "声の再登録が必要" : "名前のみ"))
+                                .foregroundStyle(.secondary)
                         }.tag(index)
                     }
                 }

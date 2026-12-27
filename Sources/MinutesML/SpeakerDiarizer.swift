@@ -4,7 +4,7 @@ import Foundation
 import MinutesCore
 import os
 
-/// Nemotron 3 の話者分離と、ReDimNet2 B3 の声の特徴。
+/// Nemotron 3 の話者分離と、CAM++・WeSpeaker の声の特徴。
 ///
 /// - Nemotron 3 は `Nemotron3Models.load(config:directory:)` だけで読む。`loadFromHuggingFace` は、
 ///   モデルのフォルダに版の目印を書き、目印が違えばフォルダごと消し、欠けていれば取得するので使わない。

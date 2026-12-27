@@ -60,13 +60,33 @@ import Testing
         let embedder = try await VoiceEmbedder.load(from: Self.model)
         let embeddings = try embedder.speakerEmbeddings(audio: audio, activity: activity)
         #expect(Set(embeddings.keys) == ["SPEAKER_0", "SPEAKER_1", "SPEAKER_2"])
+        for vector in embeddings.values {
+            #expect(vector.count == 448)
+            #expect(abs(vector.reduce(Float(0)) { $0 + $1 * $1 } - 1) < 0.0001)
+        }
         #expect(embedder.measured.windows == [1, 1, 2, 0])
         #expect(embedder.measured.firstInference != nil)
         #expect(embedder.measured.inference > .zero)
     }
 
-    private static let model = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(
-        "Library/Application Support/MinutesApp/Models/v2/ReDimNet2B3.mlmodelc")
+    private static let model = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath()
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent(".deps/models-v3/voice")
+
+    @Test func centersMelBandsBeforeExtendingShortClips() throws {
+        let frames = [Float](repeating: 1, count: 80) + [Float](repeating: 5, count: 80)
+        let output = try VoiceEmbedder.centeredFeatures(frames)
+        #expect(output.count == 32 * 80)
+        #expect(output.prefix(80).allSatisfy { $0 == -2 })
+        #expect(output.dropFirst(80).allSatisfy { $0 == 2 })
+        #expect(throws: VoiceEmbedderError.unexpectedModel) { try VoiceEmbedder.centeredFeatures([0]) }
+    }
+
+    @Test func rejectsInvalidCalibration() {
+        #expect(throws: VoiceEmbedderError.unexpectedModel) { try VoiceCalibration(data: Data()) }
+        let bad = Data(repeating: 255, count: (192 * 193 + 256 * 257) * 4)
+        #expect(throws: VoiceEmbedderError.unexpectedModel) { try VoiceCalibration(data: bad) }
+    }
 
     @Test func normalizesAndRejectsBrokenVectors() {
         #expect(VoiceEmbedder.normalized([3, 4]) == [0.6, 0.8])

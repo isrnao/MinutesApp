@@ -78,7 +78,7 @@ extension JobRunner {
         plan: LabelingPlan, matches: [String: VoiceMatcher.Match], stored: [KnownVoice], ownName: String?
     ) -> Set<String> {
         guard let ownName, !ownName.isEmpty,
-            stored.contains(where: { $0.name == ownName && !$0.isSynthetic && !$0.embeddings.isEmpty })
+            stored.contains(where: { $0.name == ownName && !$0.isSynthetic && $0.hasCurrentVoice })
         else { return [] }
         let micLabels = plan.microphoneLabels(matches.keys)
         return Set(micLabels.filter { matches[$0]?.assignedName != ownName })

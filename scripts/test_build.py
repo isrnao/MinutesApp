@@ -94,7 +94,7 @@ class Fetch(unittest.TestCase):
     def test_every_model_has_a_source(self):
         from package_release import manifest
         fetched = set(self.fetch.model_sources())
-        bundled = {k for k in manifest() if k.startswith(self.fetch.VOICE + "/")}
+        bundled = {self.fetch.CALIBRATION}
         self.assertEqual(fetched | bundled, set(manifest()))
         self.fetch.check_files(self.fetch.ROOT / "Models", {k: manifest()[k] for k in bundled})
 
@@ -348,12 +348,14 @@ class Distribution(unittest.TestCase):
             used = {"nested/a.bin": checksum(source / "nested/a.bin")}
             pack = dict(used, **{"cohere/old.bin": checksum(source / "cohere/old.bin")})
             with patch.object(release, "manifest", return_value=used):
-                # 更新前の v2 は一覧にも旧モデルを持つ。新しく取り込んだ v2 は持たない。
-                for number, listed in enumerate((pack, used)):
-                    (source / "checksums.json").write_text(json.dumps(listed))
-                    release.copy_models(source, target / str(number))
-                    release.check_models(target / str(number))
-                    self.assertFalse((target / str(number) / "cohere").exists())
+                # 旧モデルを含む一覧は v3 として扱わない。未記載の余分な重みも配布しない。
+                (source / "checksums.json").write_text(json.dumps(pack))
+                with self.assertRaises(ValueError):
+                    release.copy_models(source, target / "old")
+                (source / "checksums.json").write_text(json.dumps(used))
+                release.copy_models(source, target / "new")
+                release.check_models(target / "new")
+                self.assertFalse((target / "new" / "cohere").exists())
                 self.assertTrue((source / "cohere/old.bin").exists())
                 (source / "nested/a.bin").write_bytes(b"changed")
                 with self.assertRaisesRegex(ValueError, "SHA-256"):

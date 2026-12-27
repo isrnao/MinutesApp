@@ -44,7 +44,7 @@
 
 組み立て済みのアプリは配布していません。このリポジトリを clone し、そのフォルダで順に実行します。
 
-1. 依存とモデルを公開元から取得します（約5.7 GB）。
+1. 依存とモデルを公開元から取得します（約6 GB）。
 
    ```bash
    scripts/fetch_assets.py
@@ -56,10 +56,10 @@
    scripts/setup_signing.sh
    ```
 
-3. モデルを取り込みます。
+3. 専用モデル v3 を取り込みます。v2 を使っていた場合は別の場所に入り、覚えた声は[登録し直し](docs/使い方.md#専用モデル-v2-からの更新)が必要です。
 
    ```bash
-   dist/local/bin/minutes install-models .deps/models
+   dist/local/bin/minutes install-models .deps/models-v3
    ```
 
 4. アプリを開きます。Dock には出ず、メニューバーにアイコンが出ます。
@@ -96,7 +96,7 @@ flowchart LR
 | エコー除去 | LocalVQE v1.4 |
 | 文字起こし | Haas-ja 1.5（Q8_0）、speech.cpp |
 | 話者分離 | NVIDIA Nemotron 3 Diarizer |
-| 声の照合 | ReDimNet2 B3 |
+| 声の照合 | CAM++ と WeSpeaker（日本語向けの補正あり） |
 | 用語の補正、議事録 | Gemma 4 E4B（Q4_K_M）、llama.cpp |
 
 M1 Pro・16 GB では、約76秒の架空会議を約50秒で議事録にしました。議事録の生成中はメモリを約5 GB 使います。
@@ -129,7 +129,7 @@ M1 Pro・16 GB では、約76秒の架空会議を約50秒で議事録にしま�
 Sources/   アプリ、コマンド版、6つの内部モジュール
 Tests/     モジュールごとのテスト
 eval/      架空の会議、採点、計測
-Models/    Core ML に変換した声の照合のモデル
+Models/    声の照合に使う補正係数
 scripts/   依存の取得、組み立て、署名、配布
 Support/   アプリの設定、ライセンスの原文
 docs/      使い方、コマンド版、アーキテクチャ
@@ -141,4 +141,4 @@ docs/      使い方、コマンド版、アーキテクチャ
 
 ソースコードは [MIT License](LICENSE) です。録音と処理の流れは [meeting-transcriber](https://github.com/pasrom/meeting-transcriber)（MIT、Copyright (c) 2025 pasrom）を元にしています。
 
-使用するソフトウェアとモデルには、それぞれのライセンスがあります。声の照合のモデルは、非商用の条件で公開されているデータも使って学習されています。アプリとモデルを一緒に配る前に、[第三者のソフトウェアとモデル](THIRD_PARTY_NOTICES.md)を確かめてください。
+使用するソフトウェアとモデルには、それぞれのライセンスがあります。商用利用を禁じる条件の付いたモデルは使っていません。アプリとモデルを一緒に配る前に、[第三者のソフトウェアとモデル](THIRD_PARTY_NOTICES.md)で表示の義務を確かめてください。
