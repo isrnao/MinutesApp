@@ -149,8 +149,12 @@ final class VoiceEmbedder {
         let frames = features.count / 80
         var means = [Float](repeating: 0, count: 80)
         for i in features.indices { means[i % 80] += features[i] }
-        return (0..<(max(32, frames) * 80)).map { i in
-            features[min(i / 80, frames - 1) * 80 + i % 80] - means[i % 80] / Float(frames)
+        // 1 つの式にまとめると、Swift 6.2 では型の推論が時間切れになる。
+        return (0..<(max(32, frames) * 80)).map { (i: Int) -> Float in
+            let bin = i % 80
+            let frame = min(i / 80, frames - 1)
+            let mean: Float = means[bin] / Float(frames)
+            return features[frame * 80 + bin] - mean
         }
     }
 
