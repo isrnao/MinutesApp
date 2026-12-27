@@ -113,9 +113,3 @@ def campaign_checks(path):
         "store_pop": any("店頭のpop" in body or "店頭のポップ" in body for body in text),
         "separate_reply": decision is not None and response is not None and decision != response,
     }
-
-
-def speaker_score(ref_path, hyp_path):
-    return recognition_score(ref_path, hyp_path)[:4]
-
-
