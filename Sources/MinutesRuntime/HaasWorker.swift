@@ -144,7 +144,22 @@ final class HaasWorker {
         }
     }
 
-    func recognize(_ pcm: [Int16], id: String, offset: Int) throws -> [WordTiming] {
+    /// ヒントがあれば、同じ区間をヒント付きでもう一度認識し、用語に当たる所だけを写す。ワーカーは時刻とヒントの
+    /// 同時の指定を断る（ヒントは復号の後で文字を書き直すので、時刻が付かない）。ヒントが空なら要求は 1 回だけ。
+    func recognize(_ pcm: [Int16], id: String, offset: Int, hints: [String] = []) throws -> [WordTiming] {
+        let words = try request(pcm, id: id, options: ["timestamps": true]).words(offset: offset, count: pcm.count)
+        guard !hints.isEmpty, words.contains(where: { !$0.word.isEmpty }) else { return words }
+        let hinted = try request(
+            pcm, id: "\(id)-hints",
+            options: [
+                "keywords": hints.joined(separator: "\n"), "keywords_alpha": Tuning.transcriptionHintStrength,
+            ])
+        // ヒント付きの認識だけが断られたときは、時刻の付いた結果をそのまま使う。
+        guard hinted.type == "end", hinted.stop == "complete", let text = hinted.text else { return words }
+        return TranscriptionHints.apply(hints, from: text, to: words)
+    }
+
+    private func request(_ pcm: [Int16], id: String, options: [String: Any]) throws -> Response {
         arm()
         defer { disarm() }
         // arm64 では Int16 のバイト順がワーカーの要求するリトルエンディアンと一致する。
@@ -154,15 +169,16 @@ final class HaasWorker {
                 try send(["type": "chunk", "id": id, "seq": i / 64000, "pcm": encoded])
             }
         }
-        try send([
+        let message: [String: Any] = [
             "type": "transcribe", "id": id, "sample_rate": HaasTranscriber.rate,
-            "language": "ja", "transcript_mode": "verbatim", "timestamps": true,
-        ])
+            "language": "ja", "transcript_mode": "verbatim",
+        ]
+        try send(message.merging(options) { $1 })
         while true {
             let reply = try receive(Response.self)
             guard reply.id == id else { throw TranscriptionError.trackFailed("HaasID") }
             if reply.type == "progress" { continue }
-            return try reply.words(offset: offset, count: pcm.count)
+            return reply
         }
     }
 }

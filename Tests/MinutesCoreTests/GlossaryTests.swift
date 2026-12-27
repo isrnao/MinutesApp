@@ -90,7 +90,7 @@ import Testing
     func readsTheHeadOfTheNote(term: String, note: String, expected: [String]) {
         let entry = GlossaryEntry(term: term, note: note)
         #expect(entry.readings == expected)
-        #expect(entry.needsReading == (expected.isEmpty && !term.isEmpty))
+        #expect(entry.needsReading == (expected.isEmpty && !term.isEmpty && !entry.isAcronym))
     }
 
     @Test func cleaningDropsEmptyRowsAndMergesDuplicates() {
@@ -108,6 +108,76 @@ import Testing
         #expect(found.map(\.entry.term) == ["PoC", "POP"])
         #expect(!GlossaryEntry(term: "PoC").needsReading)
         #expect(GlossaryEntry(term: "RFP").spelledReading == nil)
+        // 3 文字以上の略語は、1 字ずつの読みで探せるので、読みを求めない。
+        #expect(!GlossaryEntry(term: "RFP").needsReading)
+        #expect(GlossaryEntry(term: "AI").needsReading)
+        #expect(GlossaryEntry(term: "Loom").needsReading)
         #expect(GlossaryEntry(term: "AI").spelledReading == nil)
+    }
+
+    /// 英字だけの表記の聞き違い。補足は、読み、意味の順に書く。VQJ と Whiz は架空の名前。
+    private let latin = [
+        GlossaryEntry(term: "VQJ", note: "ブイキュージェー、ブイキュージェイ、ヴイキュージェイ。架空の部署"),
+        GlossaryEntry(term: "Whiz", note: "ウィズ、ウイズ。架空の予約サービス"),
+        GlossaryEntry(term: "PMO", note: "ピーエムオー。プロジェクトの管理を支える組織"),
+        GlossaryEntry(term: "AMS", note: "保守運用"), GlossaryEntry(term: "RFP", note: "提案依頼書"),
+        GlossaryEntry(term: "EC", note: "イーシー。ネット通販"), GlossaryEntry(term: "アプリ"),
+        GlossaryEntry(term: "XSS", note: "エックスエスエス。脆弱性"), GlossaryEntry(term: "DAM", note: "ダム。素材の管理"),
+        GlossaryEntry(term: "1Q", note: "イチキュー、ワンキュー。第1四半期"), GlossaryEntry(term: "RAG", note: "ラグ。検索拡張生成"),
+        GlossaryEntry(term: "メール"), GlossaryEntry(term: "石井", note: "いしい。営業部所属"),
+    ]
+
+    private func latinPairs(_ text: String, adding extra: [GlossaryEntry] = []) -> [String] {
+        GlossaryMatcher.candidates(latin + extra, in: "[00:01] 甲: " + text).map { $0.surface + "→" + $0.entry.term }
+    }
+
+    @Test(arguments: [
+        (
+            "[00:12] 甲: 次の説明会は、えっと、vqgさんのpm王さんが、あの、準備しています。",
+            ["vqg→VQJ", "pm王→PMO"]
+        ),
+        ("[00:12] 甲: えっと、vqgjさんのpmoさんが、あの、準備しています。", ["vqgj→VQJ"]),
+        ("[00:20] 甲: 会場は、普段はwithで、えっと、予約しています。", ["with→Whiz"]),
+        ("[00:28] 甲: その件はbmoに、別の件はdmoに相談しました。", ["bmo→PMO", "dmo→PMO"]),
+    ])
+    func findsMisheardLatin(line: String, expected: [String]) {
+        let found = GlossaryMatcher.candidates(latin, in: line)
+        #expect(found.map { $0.surface + "→" + $0.entry.term } == expected)
+    }
+
+    /// 読みを書いていない略語は、1 字ずつの読みで探す。
+    @Test func acronymsWithoutReadingsAreSpelledOut() {
+        #expect(latinPairs("保守はansに頼みます。") == ["ans→AMS"])
+        #expect(latinPairs("アールエフピーを出します。") == ["アールエフピー→RFP"])
+    }
+
+    @Test func aliasesMatchExactlyIgnoringCase() {
+        let extra = [GlossaryEntry(term: "Okta", note: "オクタ、octa、OC2。認証のサービス")]
+        #expect(latinPairs("Octaとoc2で、octalとoctaviaです。", adding: extra) == ["Octa→Okta", "oc2→Okta"])
+        #expect(latinPairs("octaの話です。").isEmpty)
+    }
+
+    /// よく出る英字・大文字小文字だけの違い・1 字違いの別の略語・つながった英数字の一部は候補にしない。
+    @Test(arguments: [
+        "api、s 3、s3、ok、ec、id、pc、url、it、ai、ui、qa、hr、ng、pm、pl、bi、dxです。",
+        "aws、sql、css、csv、pdf、cms、crm、erp、sap、sms、kpi、vpn、dns、ssl、gcp、llm、html、saasです。",
+        "app、mail、site、test、team、teams、slack、box、zoom、github、web、data、this、that、come、weekです。",
+        "amsとwhizとvqjとpmoとxssとdamとragと1qの話です。", "AMSさん、Whizさん、ec側、whizの画面です。",
+        "vqg2とvqg-01とx_vqgです。", "石井さんに送ります。",
+    ])
+    func leavesCommonLatinWords(text: String) {
+        #expect(latinPairs(text) == [])
+    }
+
+    @Test(arguments: [
+        ("ルーム、ルウム、room。動画の共有", ["ルーム", "ルウム"], ["room"]),
+        ("ルーム、room、ルウム。共有", ["ルーム", "ルウム"], ["room"]),
+        ("ルーム、URL、共有のサービス", ["ルーム"], []), ("ルーム room。共有", ["ルーム"], []),
+        ("room。共有", [], []), ("Video の共有。", [], []),
+    ])
+    func readsAliasesOnlyFromTheReadingList(note: String, readings: [String], aliases: [String]) {
+        let entry = GlossaryEntry(term: "Loom", note: note)
+        #expect(entry.readings == readings)
+        #expect(entry.aliases == aliases)
     }
 }

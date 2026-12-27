@@ -43,6 +43,10 @@ public protocol Transcribing: Sendable {
     /// 内訳を取得できない実装では、結果だけを返す。
     func transcribeMeasured(_ tracks: [TrackAudio]) async throws(TranscriptionError)
         -> TranscriptionBatch
+
+    /// 語彙のヒント（用語集の正式な書き方）を添える。ヒントを使えない実装では、無視して文字起こしする。
+    func transcribeMeasured(_ tracks: [TrackAudio], hints: [String]) async throws(TranscriptionError)
+        -> TranscriptionBatch
 }
 
 public struct TranscriptionBatch: Sendable {
@@ -69,6 +73,12 @@ extension Transcribing {
         -> TranscriptionBatch
     {
         TranscriptionBatch(results: try await transcribe(tracks))
+    }
+
+    public func transcribeMeasured(_ tracks: [TrackAudio], hints: [String]) async throws(TranscriptionError)
+        -> TranscriptionBatch
+    {
+        try await transcribeMeasured(tracks)
     }
 }
 

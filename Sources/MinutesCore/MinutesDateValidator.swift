@@ -53,12 +53,21 @@ extension RelativeDateResolver {
                     let marker = value("tag")
                     let suffix = value("note")
                     let until = value("until")
+                    let use =
+                        Self.isBareWeekday(key)
+                        ? Self.weekdayUse(before: line[..<range.lowerBound], after: Substring(until + rest)) : nil
                     if withdrawn.contains(key) {
                         result += phrase + until + "（要確認）"
                     } else if !suffix.isEmpty && source.contains(original) {
                         result += original
                     } else if key == "今日" && marker.isEmpty && suffix.isEmpty && rest.hasPrefix("は") {
                         result += phrase
+                    } else if use == .recurring && (references[key] == nil || undated.contains(key)) {
+                        // 習慣の曜日にモデルが添えた番号や日付は、確認を求めずに外す。
+                        result += phrase + until
+                    } else if let use, use != .deadline, marker.isEmpty, undated.contains(key) {
+                        // 発言に期限と習慣の両方がある曜日は、期限の文脈か番号がなければ結び付けない。
+                        result += phrase + until + (suffix.isEmpty || day == nil ? "" : "（要確認）")
                     } else if let ref = references[key], accepts(marker, for: ref) {
                         result += rendered(phrase, ref, until: until, rest: rest)
                     } else {

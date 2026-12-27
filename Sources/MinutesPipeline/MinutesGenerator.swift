@@ -28,7 +28,8 @@ package struct MinutesGenerator: Sendable {
     }
 
     /// 用語集があれば、聞き違いの候補を LLM に確かめ、直した文字起こしから議事録を作る。渡された文字起こしは変えない。
-    func generateReviewed(transcript: String, meetingStart: Date?) async throws
+    /// - Parameter title: 録音や取り込みの題名。具体的な会議名なら、見出しに使う。
+    func generateReviewed(transcript: String, meetingStart: Date?, title: String? = nil) async throws
         -> (minutes: WrittenMinutes, corrections: [GlossaryReview.Correction])
     {
         let dates = OSAllocatedUnfairLock(initialState: RelativeDateResolver?.none)
@@ -70,6 +71,9 @@ package struct MinutesGenerator: Sendable {
         if let resolver = dates.withLock({ $0 }) {
             result.text = resolver.complete(result.text)
         }
+        // 会議名の中の語（「12月定例」など）に日付が添えられないよう、日付の確定より後に行う。
+        result.text = MinutesFacts.replacingParticipants(in: result.text, transcript: transcript)
+        result.text = MinutesFacts.replacingTitle(in: result.text, with: title)
         guard !result.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw WriterError.emptyResponse
         }

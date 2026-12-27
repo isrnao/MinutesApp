@@ -4,7 +4,8 @@ import Testing
 
 @testable import MinutesRuntime
 
-@Suite struct HaasTests {
+/// 子プロセスの起動が重なると、300 ミリ秒の期限を確かめるテストが起動の途中で切れるので、順に流す。
+@Suite(.serialized) struct HaasTests {
     @Test func quantizationAndWindowBoundary() {
         let floats: [Float] = [-2, -1, -0.5, 0, 0.5, 1, 2, .nan, .infinity]
         #expect(floats.map(HaasTranscriber.pcm) == [-32768, -32768, -16384, 0, 16384, 32767, 32767, 0, 0])
@@ -92,6 +93,55 @@ import Testing
         #expect(throws: (any Error).self) { try worker.recognize([100], id: "second", offset: 0) }
         // 混雑すると期限の処理が遅れるので、子が自分で終わる60秒より前に戻ったかで見分ける。
         #expect(ContinuousClock.now - start < .seconds(40))
+    }
+
+    /// ヒントが空なら時刻付きの要求を 1 回だけ。あればヒント付きをもう 1 回送り、用語に当たる所だけを写す。
+    /// ヒント付きの要求が断られたら、時刻付きの結果を使う。
+    @Test(arguments: ["none", "accepted", "refused"])
+    func hintsAreSentSeparatelyFromTimestamps(scenario: String) throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let helper = dir.appendingPathComponent("worker")
+        let log = dir.appendingPathComponent("requests")
+        let second =
+            scenario == "accepted"
+            ? #"{"id":"a-hints","type":"end","stop":"complete","text":"VQJの会"}"#
+            : #"{"id":"a-hints","type":"error","error":{"code":"invalid_argument"}}"#
+        let script = """
+            #!/bin/sh
+            read -r chunk
+            read -r request
+            printf '%s\\n' "$request" >> '\(log.path)'
+            echo '{"id":"a","type":"end","stop":"complete","text":"vqgjの会議","tokens":[{"text":"vq","start":0,"end":0.01},{"text":"gj","start":0.01,"end":0.02},{"text":"の会議","start":0.02,"end":0.03}]}'
+            read -r chunk || exit 0
+            read -r request
+            printf '%s\\n' "$request" >> '\(log.path)'
+            echo '\(second)'
+            read -r rest
+            exit 0
+            """
+        try Data(script.utf8).write(to: helper)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: helper.path)
+        let worker = try HaasWorker(process: Process(), assets: .init(executable: helper, model: helper))
+        defer { worker.stop() }
+        let pcm = [Int16](repeating: 100, count: 1600)
+        let words = try worker.recognize(
+            pcm, id: "a", offset: 16000, hints: scenario == "none" ? [] : ["VQJ", "PMO"])
+        try worker.finish()
+
+        #expect(words.map(\.word) == (scenario == "accepted" ? ["VQJ", "", "の会議"] : ["vq", "gj", "の会議"]))
+        #expect(words.map(\.start) == [1, 1.01, 1.02])
+        let requests = try String(contentsOf: log, encoding: .utf8).split(separator: "\n").map {
+            try #require(try JSONSerialization.jsonObject(with: Data($0.utf8)) as? NSDictionary)
+        }
+        let common: [String: Any] = [
+            "type": "transcribe", "sample_rate": 16000, "language": "ja", "transcript_mode": "verbatim",
+        ]
+        let timed = common.merging(["id": "a", "timestamps": true]) { $1 } as NSDictionary
+        let hinted =
+            common.merging(["id": "a-hints", "keywords": "VQJ\nPMO", "keywords_alpha": 2]) { $1 } as NSDictionary
+        #expect(requests == (scenario == "none" ? [timed] : [timed, hinted]))
     }
 
     @Test func missingHaasFailsWithoutSubstitution() async {

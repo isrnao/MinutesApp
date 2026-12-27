@@ -179,4 +179,37 @@ import Testing
         #expect(await writer.asked.prompt?.user.contains("【D") == false)
         #expect(await writer.seen.prompt?.user.contains("POPは来週金曜【D01】") == true)
     }
+
+    @Test func participantsAndTitleAreWrittenByTheApp() async throws {
+        let body = "\n\n## 参加者\n- 木村\n- SPEAKER_0\n- 小川\n\n## 決定事項\n- 初稿は来週金曜【D01】まで\n"
+        let writer = FakeWriter(result: .success("# 議事録 - 課題の確認" + body))
+        let generator = MinutesGenerator(
+            writer: writer, template: "template", gate: HeavyWorkGate(), timeZone: TimeZone(secondsFromGMT: 0)!)
+        let transcript = "[00:03] 木村: 初稿は来週の金曜までに。小川さんにも伝えます。\n[00:09] 石井: はい。\n"
+        let start = Date(timeIntervalSince1970: 0)
+        let expected = "\n\n## 参加者\n- 木村\n- 石井\n\n## 決定事項\n- 初稿は来週金曜（1970-01-09）まで\n"
+        // 会議名の中の日付の言い方には、日付を添えない。末尾には、日付の後処理が確認事項を足すことがある。
+        let titled = try await generator.generateReviewed(
+            transcript: transcript, meetingStart: start, title: "会議への参加 | 来週金曜の公開判定")
+        #expect(titled.minutes.text.hasPrefix("# 議事録 - 来週金曜の公開判定" + expected))
+        for title in ["Microsoft Teams Call", nil] {
+            let result = try await generator.generateReviewed(
+                transcript: transcript, meetingStart: start, title: title)
+            #expect(result.minutes.text.hasPrefix("# 議事録 - 課題の確認" + expected))
+        }
+    }
+
+    /// 参加者は、用語を直す前の話者ラベルから取る。
+    @Test func participantsUseLabelsBeforeGlossary() async throws {
+        struct Writer: MinutesWriting {
+            func write(_ prompt: Prompt) async throws(WriterError) -> String {
+                prompt.user.hasPrefix("[") ? "## 参加者\n- 誰か" : "1: B"
+            }
+        }
+        var generator = MinutesGenerator(writer: Writer(), template: "template", gate: HeavyWorkGate())
+        generator.glossary = [GlossaryEntry(term: "POP", note: "ポップ")]
+        let result = try await generator.generateReviewed(
+            transcript: "[00:03] トップ: 店頭のトップです。", meetingStart: nil)
+        #expect(result.minutes.text == "## 参加者\n- トップ")
+    }
 }
