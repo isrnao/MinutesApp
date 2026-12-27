@@ -30,7 +30,9 @@ MinutesApp のソースコードは [MIT License](LICENSE) です。配布物に
 | [BoringSSL](https://boringssl.googlesource.com/boringssl) 0.20261105.0 | llama.cpp に含まれる暗号の部品 | Apache-2.0 ほか | `BoringSSL-LICENSE.txt` |
 | stb_image、miniaudio、subprocess.h、SHA-256（Igor Pavlov） | llama.cpp に含まれる小さな部品 | パブリックドメイン（または同等の条件を選択可） | 表示の義務なし |
 
-llama-server には、このアプリでは使わない Web 画面も組み込まれています。確認できた主な部品は Svelte・SvelteKit（MIT）、Tailwind CSS 4.3.5（MIT）、highlight.js（BSD-3-Clause）、KaTeX（MIT）、mermaid（MIT）、nerdamer（MIT）、decimal.js 10.6.0（MIT、Copyright (c) 2025 Michael Mclaughlin）、PDF.js（Apache-2.0、Copyright 2024 Mozilla Foundation）です。全部品の一覧は llama.cpp の b13030 のソースを参照してください。
+llama-server には、このアプリでは使わない Web 画面も組み込まれています。画面の部品287個（Svelte、Tailwind CSS、CodeMirror、KaTeX、highlight.js、PDF.js、pele、nerdamer など。版の違いも数える）の名前、版、ライセンスの原文は `llama-ui-LICENSES.txt` にまとめています。DOMPurify は、選べる2つのうち Apache-2.0 で使います。
+
+画面には llama.cpp のロゴ（出典は [@ggml-org/llama-brand](https://www.npmjs.com/package/@ggml-org/llama-brand/v/0.1.0)、CC BY-NC 4.0）も含まれます。ggml-org は、Llama.cpp を示す目的でのロゴの再配布を、商用のソフトウェアへの同梱も含めて許可しています。形の変更、ロゴ自体の販売、提携や推奨と受け取られる使い方は許可の対象外です。許可の全文も同じファイルにあります。
 
 ## モデル
 

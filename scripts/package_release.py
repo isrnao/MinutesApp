@@ -33,6 +33,7 @@ NOTICES = {
 UPSTREAM_NOTICES = {
     "CC-BY-4.0.txt": "176bb6930255c9859428728b4b5bdeb2ee40ae21",  # FluidInference/speaker-diarization-coreml LICENSE
     "cpp-httplib-LICENSE.txt": "3e5ed359a2bb16f52c383745c25f14bb7a81c9e4",  # llama.cpp b13030 vendor/cpp-httplib/LICENSE
+    "llama-ui-LICENSES.txt": "82b3a93c196c757f963707333d3447f92faf1341",  # scripts/collect_ui_licenses.py の出力（llama.cpp b13030）
     "nlohmann-json-LICENSE.txt": "b5a10275c1cdff6d2d1b4d84f51922d42499dec5",  # llama.cpp b13030 licenses/LICENSE-jsonhpp
     "BoringSSL-LICENSE.txt": "37a5b7439bf6d245179326da069fa561e20067ef",  # google/boringssl 0.20261105.0 LICENSE
     "OpenMDW-1.1.txt": "ec297ac5456384786644013ec196da33b916be97",  # OpenMDW/OpenMDW 1.1/LICENSE.OpenMDW-1.1

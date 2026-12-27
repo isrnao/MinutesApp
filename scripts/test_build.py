@@ -229,6 +229,28 @@ class Distribution(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "一致しません"):
                     release.notice_files(False)
 
+    def test_ui_licenses_follow_the_bundled_server(self):
+        import collect_ui_licenses as ui
+        import fetch_assets
+        # llama.cpp の版だけを上げて、画面のライセンスを集め直し忘れたら止める。
+        self.assertTrue(any(f"/{ui.TAG}/" in item[0] for item in fetch_assets.ARCHIVES.values()))
+        text = (ui.Path(ui.__file__).parents[1] / "Support/llama-ui-LICENSES.txt").read_text()
+        self.assertIn(f"llama.cpp {ui.TAG}", text)
+        self.assertIn("ggml-org grants everyone permission", text)
+
+    def test_ui_dependencies_use_the_nearest_version(self):
+        import collect_ui_licenses as ui
+        lock = {
+            "node_modules/a": {"version": "1", "dependencies": {"b": "*"}},
+            "node_modules/a/node_modules/b": {"version": "2", "dependencies": {"c": "*"}},
+            "node_modules/b": {"version": "1"},
+            "node_modules/c": {"version": "3"},
+            "node_modules/local": {"link": True},
+        }
+        self.assertEqual(ui.closure(lock, {"a", "local", "missing"}), [("a", "1"), ("b", "2"), ("c", "3")])
+        text = ui.render([("a 1", "MIT\n"), ("b 2", "MIT"), ("c 3", "ISC")])
+        self.assertEqual(text.count("MIT"), 1)
+
     def test_personal_needs_models_and_excludes_notarization(self):
         from argparse import Namespace
         from package_release import package

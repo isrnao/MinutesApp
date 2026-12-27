@@ -20,7 +20,7 @@ scripts/fetch_assets.py
 | 専用モデル | `.deps/models-v3`。`minutes install-models .deps/models-v3` で取り込む。補正係数は `Models/voice/` から写す |
 | エコー除去のテスト | `.deps/offline/localvqe-v1.4-aec-200K-f32.gguf`（任意） |
 
-依存を更新するときは、原本と配布条件を確かめ、固定値を見直してから検査し直してください。
+依存を更新するときは、原本と配布条件を確かめ、固定値を見直してから検査し直してください。llama.cpp の版を上げたら、`scripts/collect_ui_licenses.py` の版も直して流し、組み込みの Web 画面のライセンス（`Support/llama-ui-LICENSES.txt`）を集め直します。
 
 ## 組み立てと検証
 
