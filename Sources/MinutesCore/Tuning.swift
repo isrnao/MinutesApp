@@ -11,6 +11,12 @@ public enum Tuning {
     package static let echoThreads = 3
     /// Haas 1.5 の逐語認識で比較した区間上限。
     package static let asrPauseLimit = 30
+    /// 用語集のヒントの強さ（Haas の `keywords_alpha`）。省いたときの上流の値は 20 語まで 2 で、語が増えると下がる。
+    /// 60・100 語では、2 のほうが正しく直る所が 1 つ多く、余計な語はどちらも 0。3 では、音の近い一般の
+    /// 言い回しが用語に変わり、余計な語が 8 か所に出た（架空会議 7 本と短文 84 本、speech.cpp 0.20.1）。
+    package static let transcriptionHintStrength = 2.0
+    /// ヒントに渡す語の数の上限。上と同じ音声で、100 語まで余計な語が出ないことを確かめた。
+    package static let transcriptionHintLimit = 100
 
     // MARK: 会議の検知
 

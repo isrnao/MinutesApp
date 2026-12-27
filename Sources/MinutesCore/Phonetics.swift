@@ -16,6 +16,8 @@ enum Phonetics {
     static func isKanji(_ c: Character) -> Bool { ("\u{4E00}"..."\u{9FFF}").contains(c) || c == "々" }
     static func isKatakana(_ c: Character) -> Bool { ("\u{30A1}"..."\u{30FA}").contains(c) || c == "ー" }
 
+    static func isLatin(_ c: Character) -> Bool { c.isASCII && c.isLetter }
+
     /// 送りがなで終わる語（「決め」「新しい」）。用語の聞き違いはほとんど名詞の形で出るので、候補にしない。
     static func isInflected(_ word: Substring) -> Bool {
         guard let last = word.last else { return false }
@@ -117,6 +119,38 @@ enum Phonetics {
         }
         return row[b.count] / Double(max(a.count, b.count))
     }
+
+    /// 英字の略語を 1 字ずつ読んだかな（「RFP」→「アールエフピー」）。英字だけの語でなければ nil。
+    static func spelledOut(_ word: String) -> String? {
+        let names = word.lowercased().compactMap { letterNames[$0] }
+        return names.isEmpty || names.count != word.count ? nil : names.joined()
+    }
+
+    /// 聞き違えた略語かどうか。略語は 1 字違えば別の言葉（CMS と AMS、PM と PMO）なので、全体の近さだけでは決めない。
+    /// 正しい側のどの字にも、名前の似た字が順に当たることを求める。1 字が 2 字に割れた形（J→gj）は認める。
+    static func mishearsLetters(_ heard: String, of term: String) -> Bool {
+        let heard = Array(heard.lowercased())
+        // 直前の字までに、正しい側の何字目に当たっているか（あり得る位置すべて）。
+        var positions: Set<Int> = []
+        let term = Array(term.lowercased())
+        for (index, c) in heard.enumerated() {
+            let next = index == 0 ? [0] : positions.union(positions.map { $0 + 1 })
+            positions = next.filter { $0 < term.count && soundsAlike(c, term[$0]) }
+        }
+        return positions.contains(term.count - 1)
+    }
+
+    /// 名前を聞き違えやすい字。音の距離で決めると、「エム」と「エス」や「シー」と「ピー」まで近くなるので、組で持つ。
+    private static func soundsAlike(_ a: Character, _ b: Character) -> Bool {
+        a == b || ["mn", "bdv", "bdpt", "gj", "fs"].contains { $0.contains(a) && $0.contains(b) }
+    }
+
+    private static let letterNames: [Character: String] = [
+        "a": "エー", "b": "ビー", "c": "シー", "d": "ディー", "e": "イー", "f": "エフ", "g": "ジー", "h": "エイチ",
+        "i": "アイ", "j": "ジェー", "k": "ケー", "l": "エル", "m": "エム", "n": "エヌ", "o": "オー", "p": "ピー",
+        "q": "キュー", "r": "アール", "s": "エス", "t": "ティー", "u": "ユー", "v": "ブイ", "w": "ダブリュー",
+        "x": "エックス", "y": "ワイ", "z": "ゼット",
+    ]
 
     static let smallestGap = 0.5
     private static func gap(_ c: Sound) -> Double { c == geminate ? smallestGap : 1 }

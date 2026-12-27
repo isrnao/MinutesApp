@@ -189,6 +189,12 @@ actor PromptBox {
         struct Engine: MicrophonePreparingTranscriber {
             let overlap: Bool
             let expected: [Float]
+            func transcribeMeasured(_ tracks: [TrackAudio], hints: [String]) async throws(TranscriptionError)
+                -> TranscriptionBatch
+            {
+                #expect(hints == ["VQJ"])
+                return TranscriptionBatch(results: try await transcribe(tracks))
+            }
             func transcribe(_ tracks: [TrackAudio]) async throws(TranscriptionError)
                 -> [Track: Result<[TranscriptSegment], TranscriptionError>]
             {
@@ -196,10 +202,11 @@ actor PromptBox {
                 #expect(tracks.last?.samples == expected)
                 return [.local: .success([]), .remote: .success([])]
             }
-            func transcribe(remote: TrackAudio, prepare: @escaping MicrophonePreparation)
+            func transcribe(remote: TrackAudio, hints: [String], prepare: @escaping MicrophonePreparation)
                 async throws(TranscriptionError) -> (TranscriptionBatch, PreparedMicrophone)
             {
                 #expect(overlap)
+                #expect(hints == ["VQJ"])
                 #expect(remote.track == .remote)
                 let mic: PreparedMicrophone
                 do { mic = try await prepare() } catch { throw .cancelled }
@@ -217,6 +224,10 @@ actor PromptBox {
         let expected: [Float] = corrected ? [0.25] : [0.75]
         deps.echoCanceller = Canceller(scenario: scenario)
         deps.transcriber = Engine(overlap: overlap, expected: expected)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let glossary = GlossaryStore(url: root.appendingPathComponent("data/glossary.json"))
+        try await glossary.save([GlossaryEntry(term: "VQJ")])
+        deps.glossary = glossary
         var echo = EchoReport.notMeasured
         echo.affected = true
         var warnings: [String] = []
@@ -506,6 +517,51 @@ actor Counter {
         // 外した話者の声は覚えない。
         let stored = try await SpeakerStore(url: root.appendingPathComponent("data/speakers.json")).load()
         #expect(stored.map(\.name) == ["宮崎"])
+    }
+
+    private struct HintRecorder: Transcribing {
+        actor Box {
+            private(set) var hints: [String]?
+            func set(_ hints: [String]) { self.hints = hints }
+        }
+        let seen = Box()
+        func transcribe(_ tracks: [TrackAudio]) async throws(TranscriptionError)
+            -> [Track: Result<[TranscriptSegment], TranscriptionError>]
+        {
+            Dictionary(
+                uniqueKeysWithValues: tracks.map {
+                    ($0.track, .success([TranscriptSegment(start: 0, end: 1, text: "本文")]))
+                })
+        }
+        func transcribeMeasured(_ tracks: [TrackAudio], hints: [String]) async throws(TranscriptionError)
+            -> TranscriptionBatch
+        {
+            await seen.set(hints)
+            return TranscriptionBatch(results: try await transcribe(tracks))
+        }
+    }
+
+    /// 用語集の正式な書き方を文字起こしに渡す。用語集が無くても読めなくても、分析は警告を増やさずに進む。
+    @Test(arguments: ["present", "absent", "unreadable", "none"])
+    func glossaryTermsReachTheTranscriber(scenario: String) async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("data/glossary.json")
+        let glossary = GlossaryStore(url: file)
+        if scenario == "present" || scenario == "unreadable" {
+            try await glossary.save([GlossaryEntry(term: "VQJ", note: "部門"), GlossaryEntry(term: "備品選考会")])
+        }
+        if scenario == "unreadable" { try Data("壊れた内容".utf8).write(to: file) }
+        let transcriber = HintRecorder()
+        var deps = dependencies(options: JobOptions(), glossary: scenario == "none" ? nil : glossary)
+        deps.transcriber = transcriber
+        let spec = JobSpec(
+            title: "t", meetingStart: nil, enqueuedAt: Date(),
+            audio: .dual(
+                app: try FakeAudio.input(in: root, name: "t_app.wav"),
+                mic: try FakeAudio.input(in: root, name: "t_mic.wav"), micDelay: 0))
+        let job = try await JobRunner(dependencies: deps).analyze(spec).get()
+        #expect(await transcriber.seen.hints == (scenario == "present" ? ["VQJ", "備品選考会"] : []))
+        #expect(!job.warnings.contains("The glossary could not be read"))
     }
 
     @Test(arguments: [true, false])

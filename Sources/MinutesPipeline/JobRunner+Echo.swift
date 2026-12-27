@@ -13,7 +13,7 @@ package typealias MicrophonePreparation = @Sendable () async throws -> PreparedM
 
 /// マイクの準備中に同じワーカーで相手側を処理できる認識器だけが実装する。
 package protocol MicrophonePreparingTranscriber: Transcribing {
-    func transcribe(remote: TrackAudio, prepare: @escaping MicrophonePreparation)
+    func transcribe(remote: TrackAudio, hints: [String], prepare: @escaping MicrophonePreparation)
         async throws(TranscriptionError) -> (TranscriptionBatch, PreparedMicrophone)
 }
 

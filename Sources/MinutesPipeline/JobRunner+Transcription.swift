@@ -11,7 +11,7 @@ extension JobRunner {
         let overlap: Bool
     }
 
-    private func recognize(_ tracks: [TrackAudio], delay: Double, removeEcho: Bool, overlap: Bool)
+    private func recognize(_ tracks: [TrackAudio], delay: Double, removeEcho: Bool, overlap: Bool, hints: [String])
         async throws -> Recognition
     {
         let engine = deps.transcriber
@@ -19,7 +19,7 @@ extension JobRunner {
             let remote = tracks.first(where: { $0.track == .remote }),
             let mic = tracks.first(where: { $0.track == .local })
         else {
-            let batch = try await engine.transcribeMeasured(tracks)
+            let batch = try await engine.transcribeMeasured(tracks, hints: hints)
             return Recognition(batch: batch, microphone: nil, overlap: false)
         }
 
@@ -27,12 +27,20 @@ extension JobRunner {
             try await Self.prepareMicrophone(mic, reference: remote, delay: delay, canceller: canceller)
         }
         if overlap, let staged = engine as? any MicrophonePreparingTranscriber {
-            let (batch, microphone) = try await staged.transcribe(remote: remote, prepare: prepare)
+            let (batch, microphone) = try await staged.transcribe(remote: remote, hints: hints, prepare: prepare)
             return Recognition(batch: batch, microphone: microphone, overlap: true)
         }
         let microphone = try await prepare()
-        let batch = try await engine.transcribeMeasured([remote, microphone.audio])
+        let batch = try await engine.transcribeMeasured([remote, microphone.audio], hints: hints)
         return Recognition(batch: batch, microphone: microphone, overlap: false)
+    }
+
+    /// 用語集を読めなければ、ヒントなしで続ける。利用者への警告は、議事録を作るときに出す。
+    private func transcriptionHints() async -> [String] {
+        guard let glossary = deps.glossary, let entries = try? await glossary.load() else { return [] }
+        let hints = GlossaryEntry.transcriptionHints(entries)
+        logger.info("transcription_hints count=\(hints.count, privacy: .public)")
+        return hints
     }
 
     func transcribe(
@@ -41,6 +49,7 @@ extension JobRunner {
     ) async throws(Failure) -> (TrackSegments, [TrackAudio]) {
         guard !tracks.isEmpty else { throw .transcription("no audio") }
         let removeEcho = echo.affected
+        let hints = await transcriptionHints()
         var finalTracks = tracks
         let results: [Track: Result<[TranscriptSegment], TranscriptionError>]
         do {
@@ -50,7 +59,7 @@ extension JobRunner {
                 let canOverlap = removeEcho ? await deps.allowsOverlap() : false
                 try Task.checkCancellation()
                 let result = try await recognize(
-                    tracks, delay: delay, removeEcho: removeEcho, overlap: canOverlap)
+                    tracks, delay: delay, removeEcho: removeEcho, overlap: canOverlap, hints: hints)
                 return (wait, result)
             }
             try Task.checkCancellation()

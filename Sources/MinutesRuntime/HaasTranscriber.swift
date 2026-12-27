@@ -50,25 +50,31 @@ struct HaasTranscriber: MicrophonePreparingTranscriber {
     func transcribeMeasured(_ tracks: [TrackAudio]) async throws(TranscriptionError)
         -> TranscriptionBatch
     {
-        try await run(tracks, prepare: nil).0
+        try await transcribeMeasured(tracks, hints: [])
     }
 
-    func transcribe(remote: TrackAudio, prepare: @escaping MicrophonePreparation)
+    func transcribeMeasured(_ tracks: [TrackAudio], hints: [String]) async throws(TranscriptionError)
+        -> TranscriptionBatch
+    {
+        try await run(tracks, hints: hints, prepare: nil).0
+    }
+
+    func transcribe(remote: TrackAudio, hints: [String], prepare: @escaping MicrophonePreparation)
         async throws(TranscriptionError) -> (TranscriptionBatch, PreparedMicrophone)
     {
-        let (batch, microphone) = try await run([remote], prepare: prepare)
+        let (batch, microphone) = try await run([remote], hints: hints, prepare: prepare)
         guard let microphone else { throw .trackFailed("HaasMicrophone") }
         return (batch, microphone)
     }
 
-    private func run(_ tracks: [TrackAudio], prepare: MicrophonePreparation?)
+    private func run(_ tracks: [TrackAudio], hints: [String], prepare: MicrophonePreparation?)
         async throws(TranscriptionError) -> (TranscriptionBatch, PreparedMicrophone?)
     {
         let process = Process()
         do {
             return try await withTaskCancellationHandler {
                 try Task.checkCancellation()
-                let session = Session(assets: assets, limit: limit, process: process)
+                let session = Session(assets: assets, limit: limit, hints: hints, process: process)
                 return try await session.run(tracks, prepare: prepare)
             } onCancel: {
                 // パイプの読み取り中でも解除できるよう、終了要求は専用キューの外から送る。
@@ -134,13 +140,15 @@ struct HaasTranscriber: MicrophonePreparingTranscriber {
         nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
         let assets: HaasAssets
         let limit: Int
+        let hints: [String]
         let process: Process
         var timings = TranscriptionBatch.Timings()
         var results: [Track: Result<[TranscriptSegment], TranscriptionError>] = [:]
 
-        init(assets: HaasAssets, limit: Int, process: Process) {
+        init(assets: HaasAssets, limit: Int, hints: [String], process: Process) {
             self.assets = assets
             self.limit = limit
+            self.hints = hints
             self.process = process
         }
 
@@ -173,7 +181,8 @@ struct HaasTranscriber: MicrophonePreparingTranscriber {
         private func recognize(_ track: TrackAudio, worker: HaasWorker) throws {
             let begin = ContinuousClock.now
             let words = try HaasTranscriber.words(in: track.samples, limit: limit) { block, offset in
-                try worker.recognize(block, id: "\(track.track.rawValue)-\(offset)", offset: offset)
+                try worker.recognize(
+                    block, id: "\(track.track.rawValue)-\(offset)", offset: offset, hints: hints)
             }
             let post = ContinuousClock.now
             timings.inference += post - begin

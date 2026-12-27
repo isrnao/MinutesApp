@@ -45,8 +45,8 @@ ARCHIVES = {
         GITHUB + "ggml-org/llama.cpp/releases/download/b13030/llama-b13030-bin-macos-arm64.tar.gz",
         "0cb651f80c1dbc149292790f7f530b28083bbee1b1c0b5a55077f6a8a650bd98", 17_195_387),
     "speech-src.tar.gz": (
-        GITHUB + "nyosegawa/speech.cpp/archive/3d0113d8cf247889ced4b0ef5b6867118de36aa0.tar.gz",
-        "fa89c8427a6b41f80387a0c07c24af9dc9659ca769b7afa2c25c7060972c0d5f", None),
+        GITHUB + "nyosegawa/speech.cpp/archive/780b1c32a06b094d4085ed9bee25951651f50a84.tar.gz",
+        "114789b9c99ba96f11e9c408a147c628188f995c0ba3b79e53a54f22550e9b86", None),
     "ggml-src.tar.gz": (
         GITHUB + "nyosegawa/ggml/archive/2e0321200c448d94b3528ff69e432125967a8430.tar.gz",
         "a3f6c98374cc0a2ccb006998fb07e1ad905d955f860c7355d897c43fc0e1ee14", None),

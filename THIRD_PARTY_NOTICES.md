@@ -23,7 +23,7 @@ MinutesApp のソースコードは [MIT License](LICENSE) です。配布物に
 | [NVIDIA NeMo](https://github.com/NVIDIA/NeMo) | FluidAudio の Sortformer・Nemotron 3 の処理の移植元 | Apache-2.0 | `FluidAudio-LICENSE` と同じ本文 |
 | [LocalVQE](https://github.com/localai-org/LocalVQE) 1.0.3 | エコー除去。macOS 用のライブラリは [pasrom/localvqe-xcframework](https://github.com/pasrom/localvqe-xcframework) | Apache-2.0、Copyright 2024-2026 Richard Sherwood Palethorpe | `LocalVQE-LICENSE.txt` |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) b13030 と [ggml](https://github.com/ggml-org/ggml) | 議事録の生成。ggml は LocalVQE にも含まれる | MIT、Copyright (c) 2023-2026 The ggml authors | `llama.cpp-LICENSE` |
-| [speech.cpp](https://github.com/nyosegawa/speech.cpp/tree/3d0113d8cf247889ced4b0ef5b6867118de36aa0) | 音声認識ワーカー | MIT | `speech-LICENSE.txt` |
+| [speech.cpp](https://github.com/nyosegawa/speech.cpp/tree/780b1c32a06b094d4085ed9bee25951651f50a84) | 音声認識ワーカー | MIT | `speech-LICENSE.txt` |
 | [ggml](https://github.com/nyosegawa/ggml/tree/2e0321200c448d94b3528ff69e432125967a8430) | Metal 推論 | MIT | `ggml-LICENSE.txt` |
 | [cpp-httplib](https://github.com/yhirose/cpp-httplib) | llama.cpp に含まれる通信の部品 | MIT | `cpp-httplib-LICENSE.txt` |
 | [JSON for Modern C++](https://github.com/nlohmann/json) | llama.cpp に含まれる JSON の部品 | MIT | `nlohmann-json-LICENSE.txt` |

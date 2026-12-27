@@ -78,10 +78,12 @@ struct GlossaryView: View {
                     Text("まだ用語がありません。「用語を足す」で登録します。").foregroundStyle(.secondary)
                 }
             }
-            Text("補足の先頭に読みをかなで書くと、見つけやすくなります。言い方が複数あれば「、」で並べます（例: PoC に「ピーオーシー、ポック。概念実証」）。英字の用語には読みが要ります。")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(
+                "補足の先頭に読みをかなで書くと、見つけやすくなります。言い方が複数あれば「、」で並べます（例: PoC に「ピーオーシー、ポック。概念実証」）。英字の用語には読みが要ります。英単語に書き起こされる用語は、読みの後ろに英字も並べられます（例: Loom に「ルーム、room。動画の共有サービス」）。"
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Button("用語を足す") {
                     query = ""

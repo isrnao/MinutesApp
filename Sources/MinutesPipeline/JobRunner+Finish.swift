@@ -58,7 +58,7 @@ extension JobRunner {
             }
             do {
                 let (minutes, corrections) = try await generator.generateReviewed(
-                    transcript: transcript, meetingStart: job.spec.meetingStart)
+                    transcript: transcript, meetingStart: job.spec.meetingStart, title: job.spec.title)
                 let count = corrections.reduce(0) { $0 + $1.count }
                 logger.info("glossary_corrections count=\(count, privacy: .public)")
                 stageSeconds.merge(minutes.stageSeconds) { _, value in value }
