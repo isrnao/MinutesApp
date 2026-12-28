@@ -6,14 +6,16 @@
     <string>ja</string>
     <key>CFBundleExecutable</key>
     <string>MinutesApp</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon.icns</string>
     <key>CFBundleIdentifier</key>
     <string>local.llm-minutes.app</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>MinutesApp</string>
+    <string>議事ねこ</string>
     <key>CFBundleDisplayName</key>
-    <string>MinutesApp</string>
+    <string>議事ねこ</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>

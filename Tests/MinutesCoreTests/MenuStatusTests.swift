@@ -111,25 +111,33 @@ import Testing
         #expect(
             icon(permissionMissing: true, watching: true, progress: writing, awaitingNames: 1) == .permissionMissing)
         #expect(icon(watching: true, progress: writing, awaitingNames: 1, busy: true) == .awaitingNames)
-        #expect(icon(watching: true, progress: writing, busy: true) == .writing(percent: writing.percent))
+        #expect(icon(watching: true, progress: writing, busy: true) == .writing)
         #expect(icon(watching: true) == .watching)
         #expect(icon() == .idle)
     }
 
-    @Test func circleIsOnlyForWritingWithAnEstimate() {
+    @Test func artworkFollowsTheStageEvenWithoutAnEstimate() {
         #expect(icon(progress: running(.transcribing, elapsed: 0), busy: true) == .processing)
-        #expect(icon(progress: running(.generatingProtocol, elapsed: 86), busy: true) == .processing)
-        #expect(icon(busy: true) == .processing)
-        // 確認を終えて、次の段階がまだ分からないとき。
+        #expect(icon(progress: running(.diarizing, elapsed: 0), busy: true) == .diarizing)
+        #expect(icon(progress: running(.generatingProtocol, elapsed: 86), busy: true) == .writing)
+        let unknown = ProcessingProgress(step: .generatingProtocol, percent: 40, remainingMinutes: nil, overdue: false)
+        #expect(icon(progress: unknown) == .writing)
+        #expect(icon(watching: true, busy: true) == .processing)
         let waiting = ProcessingEstimator().progress(.awaitingNames, audioSeconds: 600)
         #expect(icon(progress: waiting) == .idle)
+        #expect(icon(progress: waiting, awaitingNames: 1) == .awaitingNames)
     }
 
-    @Test func everyIconButTheCircleHasASymbol() {
-        let icons: [MenuBarIcon] = [.recording, .permissionMissing, .awaitingNames, .processing, .watching, .idle]
-        #expect(icons.allSatisfy { $0.symbolName != nil })
-        #expect(Set(icons.compactMap(\.symbolName)).count == icons.count)
-        #expect(MenuBarIcon.writing(percent: 40).symbolName == nil)
+    @Test func everyCatHasItsOwnTemplate() {
+        #expect(MenuBarIcon.allCases.count == 8)
+        #expect(icon().rawValue == "MenuIdleTemplate")
+        #expect(icon(watching: true).rawValue == "MenuWatchingTemplate")
+        #expect(icon(recording: true, watching: true).rawValue == "MenuRecordingTemplate")
+        #expect(icon(permissionMissing: true).rawValue == "MenuPermissionMissingTemplate")
+        #expect(icon(awaitingNames: 1).rawValue == "MenuAwaitingNamesTemplate")
+        #expect(icon(busy: true).rawValue == "MenuProcessingTemplate")
+        #expect(MenuBarIcon.diarizing.rawValue == "MenuDiarizingTemplate")
+        #expect(MenuBarIcon.writing.rawValue == "MenuWritingTemplate")
     }
 
     @Test func voiceOverHearsStateAndActionWithoutPercent() {
@@ -137,15 +145,15 @@ import Testing
         #expect(
             MenuBarIcon.accessibilityLabel(
                 recording: false, permissionProblem: nil, watching: true, summary: writing)
-                == "MinutesApp、議事録を作成中・残り約2分")
+                == "議事ねこ、議事録を作成中・残り約2分")
         let overlapping = summary(running(.transcribing, elapsed: 0), queued: 2, awaitingNames: 1)
         #expect(
             MenuBarIcon.accessibilityLabel(
                 recording: true, permissionProblem: "マイクの許可が必要です", watching: true, summary: overlapping)
-                == "MinutesApp、録音中、マイクの許可が必要です、話者の確認が必要です、文字起こし中　ほか2件待ち")
+                == "議事ねこ、録音中、マイクの許可が必要です、話者の確認が必要です、文字起こし中　ほか2件待ち")
         let idle = summary(nil, busy: false)
         #expect(
             MenuBarIcon.accessibilityLabel(recording: false, permissionProblem: nil, watching: false, summary: idle)
-                == "MinutesApp、待機中")
+                == "議事ねこ、待機中")
     }
 }

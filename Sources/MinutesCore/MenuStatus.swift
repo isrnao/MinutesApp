@@ -64,16 +64,15 @@ extension JobStage {
 }
 
 /// 閉じているときのメニューバーの印。上にあるものを優先する。
-package enum MenuBarIcon: Sendable, Equatable {
-    case recording
-    case permissionMissing
-    case awaitingNames
-    /// 議事録を作っている。円の埋まり具合は概算。
-    case writing(percent: Int)
-    /// 解析中、または時間の見込みを出せない処理中。
-    case processing
-    case watching
-    case idle
+package enum MenuBarIcon: String, Sendable, CaseIterable {
+    case recording = "MenuRecordingTemplate"
+    case permissionMissing = "MenuPermissionMissingTemplate"
+    case awaitingNames = "MenuAwaitingNamesTemplate"
+    case writing = "MenuWritingTemplate"
+    case diarizing = "MenuDiarizingTemplate"
+    case processing = "MenuProcessingTemplate"
+    case watching = "MenuWatchingTemplate"
+    case idle = "MenuIdleTemplate"
 
     package init(
         recording: Bool, permissionMissing: Bool, watching: Bool, progress: ProcessingProgress?, awaitingNames: Int,
@@ -85,25 +84,14 @@ package enum MenuBarIcon: Sendable, Equatable {
             self = .permissionMissing
         } else if awaitingNames > 0 {
             self = .awaitingNames
-        } else if let progress, progress.step == .generatingProtocol, progress.remainingMinutes != nil {
-            self = .writing(percent: progress.percent)
-        } else if progress?.step != nil || busy {
-            self = .processing
         } else {
-            self = watching ? .watching : .idle
-        }
-    }
-
-    /// 印に使う SF Symbols の名前。円は描くので nil。
-    package var symbolName: String? {
-        switch self {
-        case .recording: "record.circle"
-        case .permissionMissing: "exclamationmark.triangle"
-        case .awaitingNames: "person.fill.checkmark"
-        case .writing: nil
-        case .processing: "doc.text"
-        case .watching: "waveform.badge.magnifyingglass"
-        case .idle: "waveform"
+            // 所要時間の見込みがなくても、実際の処理段階を示す。
+            switch progress?.step {
+            case .generatingProtocol: self = .writing
+            case .diarizing: self = .diarizing
+            case .transcribing: self = .processing
+            case nil: self = busy ? .processing : (watching ? .watching : .idle)
+            }
         }
     }
 

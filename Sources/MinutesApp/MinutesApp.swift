@@ -38,22 +38,8 @@ private struct MenuBarLabel: View {
         let label = MenuBarIcon.accessibilityLabel(
             recording: model.phase.isRecording, permissionProblem: model.permissionProblem,
             watching: model.phase == .watching, summary: model.monitor.summary)
-        // MenuBarExtra は `.accessibilityLabel` をステータス項目へ渡さないので、画像の説明に入れる。
-        Image(nsImage: Self.image(for: icon, description: label))
+        MenuAnimation(icon: icon, label: label)
             .task { model.start() }
-    }
-
-    private static func image(for icon: MenuBarIcon, description: String) -> NSImage {
-        let image =
-            if case .writing(let percent) = icon {
-                ProgressIcon.image(percent: percent)
-            } else {
-                NSImage(systemSymbolName: icon.symbolName ?? "waveform", accessibilityDescription: nil) ?? NSImage()
-            }
-        // 円の画像は使い回すので、写しに説明を付ける。
-        guard let labeled = image.copy() as? NSImage else { return image }
-        labeled.accessibilityDescription = description
-        return labeled
     }
 }
 
@@ -160,38 +146,5 @@ extension AppModel.Phase {
     var isRecording: Bool {
         if case .recording = self { return true }
         return false
-    }
-}
-
-/// 処理中のメニューバーのアイコン（進み具合で埋まる円）。テンプレート画像にして、明るい表示と暗い表示に合わせる。
-enum ProgressIcon {
-    private static var cache: [Int: NSImage] = [:]
-
-    /// 5% ごとに描き分ける（描き直しを減らすため）。
-    static func image(percent: Int) -> NSImage {
-        let step = min(max(percent, 0), 100) / 5 * 5
-        if let image = cache[step] { return image }
-        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { rect in
-            let circle = rect.insetBy(dx: 3, dy: 3)
-            let track = NSBezierPath(ovalIn: circle)
-            track.lineWidth = 1.5
-            NSColor.black.withAlphaComponent(0.35).setStroke()
-            track.stroke()
-            guard step > 0 else { return true }
-            // 上（12 時）から時計回りに埋める。
-            let wedge = NSBezierPath()
-            let center = NSPoint(x: rect.midX, y: rect.midY)
-            wedge.move(to: center)
-            wedge.appendArc(
-                withCenter: center, radius: circle.width / 2, startAngle: 90,
-                endAngle: 90 - 360 * CGFloat(step) / 100, clockwise: true)
-            wedge.close()
-            NSColor.black.setFill()
-            wedge.fill()
-            return true
-        }
-        image.isTemplate = true
-        cache[step] = image
-        return image
     }
 }

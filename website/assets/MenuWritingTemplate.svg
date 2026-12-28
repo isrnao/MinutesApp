@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 18" width="100" height="90" data-duration="3.65" data-frames="56">
+  <style>
+ .an { transform-box:view-box }
+ @keyframes gnwnod{
+ 0%,48%,100%{transform:translate(.05px,0) rotate(-2deg)}
+ 14%,60%{transform:translate(.12px,.48px) rotate(1deg)}
+ 35%,77%{transform:translate(.55px,.3px) rotate(5deg)}
+ 88%{transform:translate(.22px,-.16px) rotate(0)}
+}
+@keyframes gnwread{0%,5%,49%,52%,100%{transform:translateX(-.3px)}36%,41%,78%,90%{transform:translateX(.82px)}}
+@keyframes gnwfresh{0%,98%,100%{opacity:0}5%,91%{opacity:1}}
+@keyframes gnwrowone{
+ 0%,5%,100%{transform:scaleX(0)}
+ 15%{transform:scaleX(.322)}
+ 25%{transform:scaleX(.644)}
+ 36%,96%{transform:scaleX(1)}
+}
+@keyframes gnwrowtwo{
+ 0%,52%,100%{transform:scaleX(0)}
+ 62%{transform:scaleX(.414)}
+ 72%{transform:scaleX(.827)}
+ 78%,96%{transform:scaleX(1)}
+}
+@keyframes gnwtrace{
+ 0%,100%{transform:translate(7.2px,12px)}
+ 5%{transform:translate(7.2px,12.25px)}
+ 15%{transform:translate(8.73px,12.25px)}
+ 25%{transform:translate(10.26px,12.25px)}
+ 36%{transform:translate(11.95px,12.25px)}
+ 41%{transform:translate(12.2px,11.42px)}
+ 48%{transform:translate(7.2px,13.15px)}
+ 52%{transform:translate(7.2px,14.9px)}
+ 62%{transform:translate(8.73px,14.9px)}
+ 72%{transform:translate(10.26px,14.9px)}
+ 78%{transform:translate(10.9px,14.9px)}
+ 83%,91%{transform:translate(11.9px,13.7px)}
+}
+@keyframes gnwwrist{
+ 0%,100%{transform:rotate(43deg)}
+ 5%,15%,25%,52%,62%,72%{transform:rotate(37deg)}
+ 10%,20%,30%,57%,67%,75%{transform:rotate(44deg)}
+ 36%,78%{transform:rotate(36deg)}
+ 42%,84%,91%{transform:rotate(31deg)}
+ 48%{transform:rotate(44deg)}
+}
+ </style>
+  <mask id="cat" maskUnits="userSpaceOnUse" x="0" y="0" width="20" height="18">
+    <g class="an" style="animation:gnwnod 3.65s cubic-bezier(.36,0,.26,1) -3.139s infinite both;transform-origin:6px 9px">
+      <g transform="translate(.24 .3) scale(.62 .6)">
+        <path fill="#fff" d="M1.6 7.6Q1 1.4 2.25 1.1Q3 .75 7 4Q10 3.25 13 4Q17 .75 17.75 1.1Q19 1.4 18.4 7.6C21.8 13 17.5 17 10 17S-1.8 13 1.6 7.6Z" />
+        <g class="an" style="animation:gnwread 3.65s cubic-bezier(.36,0,.26,1) -3.139s infinite both;transform-origin:10px 10px">
+          <circle cx="5.1" cy="9.35" r="1.59" fill="#000" />
+          <circle cx="12.4" cy="9.35" r="1.59" fill="#000" />
+        </g>
+        <g transform="translate(-1.25 .39)">
+          <path fill="#000" d="M8.55 11.35Q10 10.9 11.45 11.35Q10 14.2 8.55 11.35Z" />
+        </g>
+      </g>
+    </g>
+    <path fill="#000" d="M2.35 9.96H15.33Q16.32 9.96 16.32 10.93V16.16Q16.32 17.06 15.36 17.06H2.35Q1.35 17.06 1.35 16.16V10.93Q1.35 9.96 2.35 9.96Z" />
+    <path fill="none" stroke="#fff" stroke-width="1.44" stroke-linecap="round" stroke-linejoin="round" d="M2.35 9.96H15.33Q16.32 9.96 16.32 10.93V16.16Q16.32 17.06 15.36 17.06H2.35Q1.35 17.06 1.35 16.16V10.93Q1.35 9.96 2.35 9.96Z" />
+    <path fill="none" stroke="#000" stroke-width="1.28" stroke-linecap="round" stroke-linejoin="round" d="M2.18 10.8Q2.18 9.27 3.65 9.27Q5.12 9.27 5.12 10.8V11.69Q5.12 13.04 3.65 13.04Q2.18 13.04 2.18 11.69Z" />
+    <path fill="#fff" d="M2.18 10.8Q2.18 9.27 3.65 9.27Q5.12 9.27 5.12 10.8V11.69Q5.12 13.04 3.65 13.04Q2.18 13.04 2.18 11.69Z" />
+    <g class="an" style="animation:gnwfresh 3.65s cubic-bezier(.36,0,.26,1) -3.139s infinite both;transform-origin:0px 0px">
+      <g class="an" style="animation:gnwrowone 3.65s cubic-bezier(.36,0,.26,1) -3.139s infinite both;transform-origin:7.2px 12.25px">
+        <path fill="none" stroke="#fff" stroke-width="1.02" stroke-linecap="round" stroke-linejoin="round" d="M7.2 12.25h4.75" />
+      </g>
+      <g class="an" style="animation:gnwrowtwo 3.65s cubic-bezier(.36,0,.26,1) -3.139s infinite both;transform-origin:7.2px 14.9px">
+        <path fill="none" stroke="#fff" stroke-width="1.02" stroke-linecap="round" stroke-linejoin="round" d="M7.2 14.9h3.7" />
+      </g>
+    </g>
+    <g class="an" style="animation:gnwtrace 3.65s cubic-bezier(.36,0,.26,1) -3.139s infinite both;transform-origin:0px 0px">
+      <g class="an" style="animation:gnwwrist 3.65s cubic-bezier(.36,0,.26,1) -3.139s infinite both;transform-origin:0px 0px">
+        <path fill="none" stroke="#000" stroke-width="1.09" stroke-linecap="round" stroke-linejoin="round" d="M0 0L-1.19-2.43V-10.42Q-1.19-11.07-.7-11.07H.7Q1.19-11.07 1.19-10.42V-2.43Z" />
+        <path fill="#fff" d="M0 0L-1.19-2.43V-10.42Q-1.19-11.07-.7-11.07H.7Q1.19-11.07 1.19-10.42V-2.43Z" />
+        <path fill="none" stroke="#000" stroke-width="0.78" stroke-linecap="round" stroke-linejoin="round" d="M-1.19-8.82H1.19" />
+        <path fill="none" stroke="#000" stroke-width="1.23" stroke-linecap="round" stroke-linejoin="round" d="M-2.08-4.35Q-2.09-5.96-.68-6.04H.26Q1.6-6.03 1.6-4.53Q1.63-3.08.08-3.05H-.38Q-1.97-3.04-2.08-4.35Z" />
+        <path fill="#fff" d="M-2.08-4.35Q-2.09-5.96-.68-6.04H.26Q1.6-6.03 1.6-4.53Q1.63-3.08.08-3.05H-.38Q-1.97-3.04-2.08-4.35Z" />
+      </g>
+    </g>
+  </mask>
+  <rect width="20" height="18" mask="url(#cat)" fill="#24232a" />
+</svg>

@@ -160,6 +160,48 @@ class Fetch(unittest.TestCase):
 
 
 class Assets(unittest.TestCase):
+    def test_menu_animation_frames_match_website(self):
+        import json
+        import struct
+        from xml.etree import ElementTree
+        from package_release import MENU_STATES
+        from prepare_local import ROOT
+
+        icons = ROOT / "Support/Icons"
+        times = json.loads((icons / "MenuFrames.json").read_text())
+        self.assertEqual(set(times), {f"Menu{state}Template" for state in MENU_STATES})
+        for state in MENU_STATES:
+            with self.subTest(state=state):
+                name = f"Menu{state}Template"
+                durations = times[name]
+                self.assertGreater(len(durations), 1)
+                self.assertTrue(all(0.02 <= t <= 10 for t in durations))
+                art = ElementTree.parse(ROOT / "website/assets" / f"{name}.svg").getroot()
+                self.assertAlmostEqual(sum(durations), float(art.attrib["data-duration"]), places=5)
+                sheet = (icons / f"Menu{state}Frames.png").read_bytes()
+                width = 80 if state == "Recording" else 40
+                self.assertEqual(struct.unpack(">II", sheet[16:24]), (width, 36 * len(durations)))
+
+
+    @unittest.skipUnless(Path("/usr/bin/sips").exists(), "macOS の画像検査")
+    def test_menu_icons_are_twenty_by_eighteen_points(self):
+        from itertools import product
+        import subprocess
+        from prepare_local import ROOT
+        # AppKit はピクセル数だけでなく PNG の解像度からも表示寸法を決める。
+        from package_release import MENU_STATES
+        self.assertEqual(len(set(MENU_STATES)), 8)
+        for state, (suffix, scale) in product(MENU_STATES, (("", 1), ("@2x", 2))):
+            path = ROOT / "Support/Icons" / f"Menu{state}Template{suffix}.png"
+            info = subprocess.check_output(
+                ["/usr/bin/sips", "-g", "pixelWidth", "-g", "pixelHeight", "-g", "dpiWidth", "-g", "dpiHeight",
+                 "-g", "hasAlpha", path], text=True)
+            values = dict(line.strip().split(": ", 1) for line in info.splitlines()[1:])
+            self.assertEqual(values["hasAlpha"], "yes")
+            for axis, points in (("Width", 20), ("Height", 18)):
+                self.assertEqual(int(values["pixel" + axis]), points * scale)
+                self.assertAlmostEqual(float(values["dpi" + axis]), 72 * scale, delta=0.05)
+
     def test_finder_metadata_is_ignored_but_extra_files_are_not(self):
         from asset_check import check_files
         with tempfile.TemporaryDirectory() as tmp:

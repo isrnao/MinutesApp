@@ -19,6 +19,9 @@ from verify_bundle import verify as verify_frameworks
 
 APP = "MinutesApp.app"
 BUNDLE = "local.llm-minutes.app"
+MENU_STATES = ("Idle", "Watching", "Recording", "Processing", "Diarizing", "AwaitingNames", "Writing", "PermissionMissing")
+ICONS = ("AppIcon.icns", "MenuFrames.json") + tuple(
+    f"Menu{state}{kind}.png" for state in MENU_STATES for kind in ("Template", "Template@2x", "Frames"))
 NOTICES = {
     "MinutesApp-LICENSE.txt": ROOT / "LICENSE",
     "THIRD_PARTY_NOTICES.md": ROOT / "THIRD_PARTY_NOTICES.md",
@@ -120,6 +123,7 @@ def inventory(app, notices=()):
     expected = {"Contents/" + p for p in (
         "Info.plist", "_CodeSignature/CodeResources", "MacOS/MinutesApp", "Helpers/llama-server",
         "Helpers/minutes-asr", "Helpers/speech", "Resources/ja_v4.md", "Resources/shared_models.json")}
+    expected.update("Contents/Resources/" + name for name in ICONS)
     expected.update("Contents/Frameworks/" + k for k in LOCK["llama_sha256"] if k.endswith(".dylib"))
     expected.update("Contents/Resources/" + k for k in HAAS if k != "speech")
     expected.update("Contents/Resources/Licenses/" + k for k in notices)
@@ -141,6 +145,11 @@ def inventory(app, notices=()):
     info = plistlib.loads((contents / "Info.plist").read_bytes())
     if info.get("CFBundleIdentifier") != BUNDLE or info.get("CFBundleExecutable") != "MinutesApp":
         raise ValueError("アプリの識別子が一致しません")
+    if any(info.get(key) != "議事ねこ" for key in ("CFBundleName", "CFBundleDisplayName")):
+        raise ValueError("アプリの表示名が一致しません")
+    if info.get("CFBundleIconFile") != "AppIcon.icns":
+        raise ValueError("アプリアイコンの指定が一致しません")
+    check_files(contents / "Resources", {name: checksum(ROOT / "Support/Icons" / name) for name in ICONS}, exact=False)
     check_files(contents / "Resources", {k: h for k, h in HAAS.items() if k != "speech"}, exact=False)
     if checksum(contents / "Resources/shared_models.json") != "3dededc9904af62a1b6ce1818b174a7cd7d886f6cad432b85fb9670f70439b9e":
         raise ValueError("専用モデルの検査一覧が一致しません")

@@ -2,7 +2,7 @@ import Foundation
 
 /// アプリの名前と置き場所。ほかのアプリの設定やデータと混ざらないよう、すべて分ける。
 public enum AppIdentity {
-    public static let displayName = "MinutesApp"
+    public static let displayName = "議事ねこ"
     public static let bundleIdentifier = "local.llm-minutes.app"
     public static let version = "0.1.0"
 
@@ -10,7 +10,8 @@ public enum AppIdentity {
     /// テストでは使わず、一時フォルダを外から渡す。
     public static func defaultDataDirectory(fileManager: FileManager = .default) -> URL {
         let base = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return base.appendingPathComponent(displayName, isDirectory: true)
+        // 商品名を変えても、既存の用語集・話者・モデルの場所は変えない。
+        return base.appendingPathComponent("MinutesApp", isDirectory: true)
     }
 }
 

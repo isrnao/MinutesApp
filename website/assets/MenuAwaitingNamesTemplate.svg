@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 18" width="100" height="90" data-duration="2.8" data-frames="32">
+  <style>
+ .an { transform-box:view-box }
+ @keyframes gnwtilt{0%,15%,100%{transform:rotate(10deg)}36%,65%{transform:rotate(-7deg)}}
+@keyframes gnwquestion{0%,15%,100%{transform:translateY(1.5px) scale(.82)}36%{transform:translateY(-.25px) scale(1.04)}46%,68%{transform:translateY(.45px)}}
+ </style>
+  <mask id="cat" maskUnits="userSpaceOnUse" x="0" y="0" width="20" height="18">
+    <g class="an" style="animation:gnwtilt 2.8s cubic-bezier(.36,0,.26,1) -1.204s infinite both;transform-origin:7px 11px">
+      <g transform="translate(-.3 3.8) rotate(-13 7 7) scale(.76)">
+        <path fill="#fff" d="M1.6 7.6Q1 1.4 2.25 1.1Q3 .75 7 4Q10 3.25 13 4Q17 .75 17.75 1.1Q19 1.4 18.4 7.6C21.8 13 17.5 17 10 17S-1.8 13 1.6 7.6Z" />
+        <circle cx="5.9" cy="9.6" r="1.35" fill="#000" />
+        <circle cx="14.1" cy="9.6" r="1.35" fill="#000" />
+        <path fill="#000" d="M8.55 11.35Q10 10.9 11.45 11.35Q10 14.2 8.55 11.35Z" />
+      </g>
+    </g>
+    <g class="an" style="animation:gnwquestion 2.8s cubic-bezier(.36,0,.26,1) -1.204s infinite both;transform-origin:16px 5px">
+      <circle cx="16" cy="4.7" r="4.9" fill="#000" />
+      <path fill="none" stroke="#fff" stroke-width="1.98" stroke-linecap="round" stroke-linejoin="round" d="M13.25 3.6C13.6 .7 18.35 .75 18.35 3.5Q18.35 5 16.6 5.9Q15.6 6.4 15.6 7.35" />
+      <circle cx="15.6" cy="10.05" r="1.12" fill="#fff" />
+    </g>
+  </mask>
+  <rect width="20" height="18" mask="url(#cat)" fill="#24232a" />
+</svg>

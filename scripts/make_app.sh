@@ -48,6 +48,10 @@ binary="$bin_dir/MinutesApp"
 
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$binary" "$APP/Contents/MacOS/MinutesApp"
+cp Support/Icons/{AppIcon.icns,MenuFrames.json} "$APP/Contents/Resources/"
+for state in Idle Watching Recording Processing Diarizing AwaitingNames Writing PermissionMissing; do
+    cp Support/Icons/Menu"${state}"{Template,Template@2x,Frames}.png "$APP/Contents/Resources/"
+done
 cp Sources/MinutesRuntime/Resources/ja_v4.md "$APP/Contents/Resources/ja_v4.md"
 
 # Haas 1.5 は本体に同梱し、配布後に取得しない。共通モデルの検査一覧は v3 用。
