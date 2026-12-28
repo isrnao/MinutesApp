@@ -101,6 +101,41 @@ package enum MinutesFacts {
         return lines.joined(separator: "\n")
     }
 
+    /// 生成モデルが見出しに付けた会議名。ファイルの名前に使う。会議名になっていなければ nil。
+    package static func title(in minutes: String) -> String? {
+        let lines = minutes.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        guard let first = headingIndices(lines).first, lines[first].hasPrefix(headingPrefix) else { return nil }
+        return named(lines[first].dropFirst(headingPrefix.count))
+    }
+
+    /// 生成モデルが会議名を付けられなかった（「不明」など）ときに、最初の議題で補う。補えなければそのまま返す。
+    /// 独自のテンプレートでも効くよう、生成の指示だけに頼らない。
+    package static func fillingTitle(in minutes: String) -> String {
+        guard title(in: minutes) == nil else { return minutes }
+        var lines = minutes.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        let headings = headingIndices(lines)
+        guard let first = headings.first, lines[first].hasPrefix(headingPrefix) else { return minutes }
+        for index in headings where lines[index].hasPrefix("### ") {
+            // 「議題1: 」や「1. 」のような番号は、会議名に要らない。
+            let topic = lines[index].dropFirst(4).replacing(/^\s*(?:議題\s*)?\d+\s*[.．:：、)）]\s*/, with: "")
+            guard let title = named(topic) else { continue }
+            lines[first] = headingPrefix + title
+            return lines.joined(separator: "\n")
+        }
+        return minutes
+    }
+
+    /// 生成モデルの付けた名前。英数字だけの名前も、ファイル名ではないので使う。
+    private static func named(_ text: some StringProtocol) -> String? {
+        let title = trimmed(text)
+        let empty =
+            /(?:会議|会議名|会議録|議事録|ミーティング|打ち?合わ?せ|議題|題名|不明|未定|無題|なし|特になし|Unknown|Untitled|N\/A)(?:\s*[（(].*)?/
+        guard title.contains(where: \.isLetter), !title.hasPrefix("["),
+            title.wholeMatch(of: empty.ignoresCase()) == nil
+        else { return nil }
+        return title
+    }
+
     /// 録音や取り込みの題名から、見出しに書ける会議名を取り出す。
     /// 一般名・アプリの画面名・ファイル名らしいものは nil。迷うものも nil にして、生成モデルの見出しに任せる。
     package static func specificTitle(_ raw: String) -> String? {

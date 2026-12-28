@@ -3,113 +3,109 @@ import Testing
 @testable import MinutesCore
 
 @Suite struct MeetingDetectionTests {
-    private let teamsCall = SystemSnapshot.Assertion(
-        pid: 101, processName: "MSTeams", name: "Call in progress", type: "PreventUserIdleDisplaySleep")
     private let start = ContinuousClock.now
+    private let browser = "example.browser"
+    private let meetingApp = "example.meeting"
+    private let callInProgress = "Call in progress"
+    private let webCall = "WebRTC has active PeerConnections"
 
-    /// 3 秒ごとに `snapshots` を順に見せ、それぞれの結果を返す。
+    /// 1 つのアプリの様子。`sign` は電源の要求の名前。
+    private func state(
+        _ appID: String, input: Bool = false, output: Bool = false, sign: String? = nil
+    ) -> SystemSnapshot {
+        SystemSnapshot(
+            assertions: sign.map { [.init(appID: appID, name: $0)] } ?? [],
+            audioProcesses: input || output
+                ? [.init(appID: appID, pid: 9, isRunningInput: input, isRunningOutput: output)] : [])
+    }
+
+    private func both(_ left: SystemSnapshot, _ right: SystemSnapshot) -> SystemSnapshot {
+        SystemSnapshot(
+            assertions: left.assertions + right.assertions,
+            audioProcesses: (left.audioProcesses ?? []) + (right.audioProcesses ?? []))
+    }
+
+    /// 3 秒ごとに `snapshots` を順に見せ、見つけたアプリを返す。
     private func poll(
         _ detector: inout MeetingDetector, _ snapshots: [SystemSnapshot], from second: Int = 0
-    ) -> [DetectedMeeting?] {
-        var results: [DetectedMeeting?] = []
+    ) -> [String?] {
+        var results: [String?] = []
         for (index, snapshot) in snapshots.enumerated() {
-            results.append(detector.check(snapshot, at: start + .seconds(second + index * 3)))
+            results.append(detector.check(snapshot, at: start + .seconds(second + index * 3))?.appID)
         }
         return results
     }
 
-    @Test func teamsNeedsTwoConsecutivePolls() {
-        var detector = MeetingDetector(watched: [.teams, .zoom, .slack])
-        let snapshot = SystemSnapshot(
-            assertions: [teamsCall],
-            windows: [
-                .init(ownerName: "Microsoft Teams", title: "Chat | Microsoft Teams", width: 800, height: 600),
-                .init(ownerName: "Microsoft Teams", title: "週次定例 | Microsoft Teams", width: 800, height: 600),
-            ])
-        let results = poll(&detector, [snapshot, snapshot])
-        #expect(results[0] == nil)
-        #expect(results[1] == DetectedMeeting(app: .teams, title: "週次定例", pid: 101))
+    // MARK: 会議の始まり
+
+    @Test func anyAppUsingMicrophoneAndOutputTwiceInARowIsAMeeting() {
+        for appID in [browser, meetingApp] {
+            var detector = MeetingDetector()
+            let call = state(appID, input: true, output: true)
+            #expect(poll(&detector, [call, SystemSnapshot(), call, call]) == [nil, nil, nil, appID])
+        }
     }
 
-    @Test func missedPollResetsTheCount() {
-        var detector = MeetingDetector(watched: [.teams])
-        let call = SystemSnapshot(assertions: [teamsCall])
-        let results = poll(&detector, [call, SystemSnapshot(), call, call])
-        #expect(results.map { $0?.app } == [nil, nil, nil, .teams])
+    /// 入力と出力を別々の補助プロセスが扱うアプリも、1 つの会議とみなす。録音の起点は音を出しているほう。
+    @Test func helpersOfOneAppAreCombined() {
+        var detector = MeetingDetector()
+        let snapshot = SystemSnapshot(audioProcesses: [
+            .init(appID: browser, pid: 1, isRunningInput: true, isRunningOutput: false),
+            .init(appID: browser, pid: 2, isRunningInput: false, isRunningOutput: true),
+        ])
+        #expect(detector.check(snapshot, at: start) == nil)
+        #expect(detector.check(snapshot, at: start + .seconds(3)) == DetectedMeeting(appID: browser, pid: 2))
     }
 
-    @Test func ignoresUnwatchedAppsAndOtherAssertions() {
-        var detector = MeetingDetector(watched: [.zoom])
-        let idleTeams = SystemSnapshot.Assertion(pid: 1, processName: "MSTeams", name: "Playing audio", type: "x")
-        let snapshot = SystemSnapshot(assertions: [teamsCall, idleTeams])
-        #expect(poll(&detector, [snapshot, snapshot, snapshot]).allSatisfy { $0 == nil })
+    /// 動画の再生、音声入力、音楽を流しながらの音声入力、通話の接続だけを使うページ、着信中は、会議ではない。
+    @Test func otherUsesOfAudioAreNotMeetings() {
+        let others = [
+            state(browser, output: true), state(browser, input: true),
+            both(state("example.music", output: true), state("example.dictation", input: true)),
+            state(browser, output: true, sign: webCall), state(meetingApp, sign: callInProgress),
+            state(meetingApp, output: true, sign: "Playing audio"), SystemSnapshot(audioProcesses: nil),
+        ]
+        for other in others {
+            var detector = MeetingDetector()
+            #expect(poll(&detector, [other, other, other]) == [nil, nil, nil])
+        }
     }
 
-    @Test func zoomMatchesByAssertionTypeAndSlackByMicInput() {
-        let zoom = SystemSnapshot.Assertion(
-            pid: 7, processName: "zoom.us", name: "Describe Activity Type", type: "NoDisplaySleepAssertion")
-        #expect(MeetingDetector.activePID(.zoom, in: SystemSnapshot(assertions: [zoom])) == 7)
-        let huddle = SystemSnapshot.AudioProcess(
-            bundleID: "com.tinyspeck.slackmacgap.helper", pid: 9, isRunningInput: true, isRunningOutput: true)
-        #expect(MeetingDetector.activePID(.slack, in: SystemSnapshot(audioProcesses: [huddle])) == 9)
-        // 音を出しているだけ（通知音や動画の再生）では、会議とみなさない。
-        let idle = SystemSnapshot.AudioProcess(
-            bundleID: "com.tinyspeck.slackmacgap", pid: 9, isRunningInput: false, isRunningOutput: true)
-        #expect(MeetingDetector.activePID(.slack, in: SystemSnapshot(audioProcesses: [idle])) == nil)
-    }
-
-    @Test func titleFallsBackToPlaceholder() {
-        #expect(MeetingDetector.title(for: .slack, windows: []) == "Slack Call")
-        let home = SystemSnapshot.Window(ownerName: "zoom.us", title: "Home", width: 1, height: 1)
-        #expect(MeetingDetector.title(for: .zoom, windows: [home]) == "Zoom Call")
-        let call = SystemSnapshot.Window(ownerName: "zoom.us", title: "1on1 - Zoom", width: 1, height: 1)
-        #expect(MeetingDetector.title(for: .zoom, windows: [call]) == "1on1")
+    @Test func mutedCallIsFoundWhenTheAppDeclaresIt() {
+        var detector = MeetingDetector()
+        let muted = state(meetingApp, output: true, sign: callInProgress)
+        #expect(poll(&detector, [muted, muted]) == [nil, meetingApp])
     }
 
     @Test func manualStopWaitsForEndAndAllowsOtherApps() {
-        var detector = MeetingDetector(watched: [.teams, .zoom])
-        let call = teams(call: true, input: true)
-        #expect(poll(&detector, [call, call])[1]?.app == .teams)
-        detector.suppressUntilEnd(.teams)
-        let ongoing = poll(&detector, Array(repeating: call, count: 10), from: 6)
-        #expect(ongoing.allSatisfy { $0 == nil })
-        var both = call
-        both.assertions.append(.init(pid: 7, processName: "zoom.us", name: "Zoom", type: "x"))
-        #expect(poll(&detector, [both, both], from: 36)[1]?.app == .zoom)
-        let quiet = teams(call: false)
+        var detector = MeetingDetector()
+        let call = state(meetingApp, input: true, output: true)
+        #expect(poll(&detector, [call, call]) == [nil, meetingApp])
+        detector.suppressUntilEnd(meetingApp)
+        #expect(poll(&detector, Array(repeating: call, count: 10), from: 6).allSatisfy { $0 == nil })
+        let two = both(call, state(browser, input: true, output: true))
+        #expect(poll(&detector, [two, two], from: 36) == [nil, browser])
+        let quiet = SystemSnapshot()
         let resumed = poll(&detector, [quiet, call, call, quiet, quiet, quiet, call, call], from: 42)
-        #expect(resumed.map { $0?.app } == [nil, nil, nil, nil, nil, nil, nil, .teams])
+        #expect(resumed == [nil, nil, nil, nil, nil, nil, nil, meetingApp])
     }
 
     @Test func cooldownAfterHandledMeeting() {
-        var detector = MeetingDetector(watched: [.teams])
-        detector.reset(handled: .teams, at: start)
-        let call = SystemSnapshot(assertions: [teamsCall])
+        var detector = MeetingDetector()
+        detector.reset(handled: meetingApp, at: start)
+        let call = state(meetingApp, input: true, output: true)
         // 1・4 秒は待ち時間（5 秒）の中なので数えない。7・10 秒で 2 回続く。
-        let results = poll(&detector, [call, call, call, call], from: 1)
-        #expect(results.map { $0?.app } == [nil, nil, nil, .teams])
+        #expect(poll(&detector, [call, call, call, call], from: 1) == [nil, nil, nil, meetingApp])
     }
 
     // MARK: 会議の終わり
 
-    private let teamsMeeting = DetectedMeeting(app: .teams, title: "週次定例", pid: 101)
-
-    /// Teams の通話の様子。録音中は、このアプリ自身も音の一覧に載る。
-    private func teams(call: Bool, input: Bool = false, output: Bool = false) -> SystemSnapshot {
-        SystemSnapshot(
-            assertions: call ? [teamsCall] : [],
-            audioProcesses: [
-                .init(
-                    bundleID: "com.microsoft.teams2.helper", pid: 102, isRunningInput: input, isRunningOutput: output),
-                .init(bundleID: "local.llm-minutes.app", pid: 1, isRunningInput: true, isRunningOutput: false),
-            ])
-    }
-
     /// 秒と様子の組を順に見せ、それぞれの判定を返す。
     private func decide(
-        _ meeting: DetectedMeeting, _ steps: [(second: Int, snapshot: SystemSnapshot)]
+        _ appID: String, _ steps: [(second: Int, snapshot: SystemSnapshot)]
     ) -> [MeetingEndPolicy.Decision] {
         var policy = MeetingEndPolicy()
+        let meeting = DetectedMeeting(appID: appID, pid: 9)
         var decisions: [MeetingEndPolicy.Decision] = []
         for step in steps {
             decisions.append(policy.check(meeting, in: step.snapshot, at: start + .seconds(step.second)))
@@ -117,99 +113,49 @@ import Testing
         return decisions
     }
 
-    @Test func endsAfterFiveSecondsWhenAudioAlsoStopped() {
-        let silent = teams(call: false)
+    @Test func endsFiveSecondsAfterAllAudioStops() {
+        let call = state(browser, input: true, output: true)
+        let silent = SystemSnapshot()
+        // 7 秒で一度戻るので、数え直す。
         let decisions = decide(
-            teamsMeeting, [(0, teams(call: true, input: true, output: true)), (3, silent), (7, silent), (8, silent)])
-        #expect(decisions == [.ongoing, .confirming, .confirming, .ended(.audioStopped)])
+            browser, [(0, call), (3, silent), (7, call), (10, silent), (14, silent), (15, silent)])
+        #expect(
+            decisions == [.ongoing, .confirming, .ongoing, .confirming, .confirming, .ended(.audioStopped)])
     }
 
-    @Test(arguments: [(true, false), (false, true)])
-    func waitsFifteenSecondsWhileEitherSideOfAudioRuns(input: Bool, output: Bool) {
-        let noisy = teams(call: false, input: input, output: output)
-        let decisions = decide(
-            teamsMeeting, [(0, teams(call: true, input: true, output: true)), (3, noisy), (17, noisy), (18, noisy)])
+    /// 通話の合図があったアプリは、合図も消えたら、別の音が鳴っていても 15 秒で終わる（同じブラウザーでの動画の再生など）。
+    @Test(arguments: ["Call in progress", "WebRTC has active PeerConnections"])
+    func endsFifteenSecondsAfterTheCallSignDisappears(sign: String) {
+        let call = state(browser, input: true, output: true, sign: sign)
+        let video = state(browser, output: true)
+        let decisions = decide(browser, [(0, call), (3, video), (17, video), (18, video)])
         #expect(decisions == [.ongoing, .confirming, .confirming, .ended(.signalLost)])
     }
 
-    @Test func quietTimeCountsFromWhenAudioStops() {
-        let call = teams(call: true, input: true, output: true)
-        let noisy = teams(call: false, output: true)
-        let silent = teams(call: false)
-        // 手がかりは 3 秒、音は 6 秒に消える。7 秒に音が戻るので数え直し、8 秒から 5 秒たった 13 秒で止める。
+    /// ミュートでマイクを放しても、合図か相手の音が続く間は録り続ける。
+    @Test func mutedMeetingContinues() {
+        let call = state(browser, input: true, output: true)
+        let signed = state(browser, output: true, sign: webCall)
+        #expect(decide(browser, [(0, call), (3, signed), (3600, signed)]).allSatisfy { $0 == .ongoing })
+        let listening = state(browser, output: true)
         let decisions = decide(
-            teamsMeeting,
-            [(0, call), (3, noisy), (6, silent), (7, noisy), (8, silent), (12, silent), (13, silent)])
-        #expect(
-            decisions == [
-                .ongoing, .confirming, .confirming, .confirming, .confirming, .confirming, .ended(.audioStopped),
-            ])
+            browser, [(0, call), (3, listening), (302, listening), (303, listening), (304, call)])
+        #expect(decisions == [.ongoing, .ongoing, .ongoing, .ended(.microphoneReleased), .ongoing])
     }
 
-    @Test func returningMeetingRestartsBothWaits() {
-        let call = teams(call: true, input: true, output: true)
-        let silent = teams(call: false)
+    @Test func otherAppsDoNotKeepTheMeeting() {
+        let music = state("example.music", output: true)
         let decisions = decide(
-            teamsMeeting, [(0, call), (3, silent), (7, silent), (8, call), (11, silent), (15, silent), (16, silent)])
-        #expect(
-            decisions == [
-                .ongoing, .confirming, .confirming, .ongoing, .confirming, .confirming, .ended(.audioStopped),
-            ])
+            browser, [(0, both(state(browser, input: true, output: true), music)), (3, music), (8, music)])
+        #expect(decisions == [.ongoing, .confirming, .ended(.audioStopped)])
     }
 
-    /// 音を一度も見ていないアプリと、一覧を読めないときは、止まったとは言えないので 15 秒待つ。
-    @Test func unseenOrUnreadableAudioKeepsTheLongWait() {
-        let neverSeen = decide(
-            teamsMeeting,
-            [(0, teams(call: true)), (3, teams(call: false)), (17, teams(call: false)), (18, teams(call: false))])
-        #expect(neverSeen == [.ongoing, .confirming, .confirming, .ended(.signalLost)])
-        let unreadable = decide(
-            teamsMeeting,
-            [
-                (0, teams(call: true, input: true, output: true)), (3, SystemSnapshot()), (17, SystemSnapshot()),
-                (18, SystemSnapshot()),
-            ])
-        #expect(unreadable == [.ongoing, .confirming, .confirming, .ended(.signalLost)])
-    }
-
-    /// Slack はマイクの使用が手がかりなので、マイクだけ止まって相手の音が流れている間は 15 秒待つ。
-    @Test func slackWaitsWhileTheOtherSideIsPlaying() {
-        func huddle(input: Bool, output: Bool) -> SystemSnapshot {
-            SystemSnapshot(audioProcesses: [
-                .init(
-                    bundleID: "com.tinyspeck.slackmacgap.helper", pid: 9, isRunningInput: input,
-                    isRunningOutput: output),
-                .init(bundleID: "local.llm-minutes.app", pid: 1, isRunningInput: true, isRunningOutput: false),
-            ])
-        }
-        let meeting = DetectedMeeting(app: .slack, title: "Slack Call", pid: 9)
-        let micOff = decide(
-            meeting,
-            [
-                (0, huddle(input: true, output: true)), (3, huddle(input: false, output: true)),
-                (10, huddle(input: false, output: true)), (12, huddle(input: true, output: true)),
-            ])
-        #expect(micOff == [.ongoing, .confirming, .confirming, .ongoing])
-        let left = decide(
-            meeting,
-            [
-                (0, huddle(input: true, output: true)), (3, huddle(input: false, output: false)),
-                (8, huddle(input: false, output: false)),
-            ])
-        #expect(left == [.ongoing, .confirming, .ended(.audioStopped)])
-    }
-
-    @Test func audioOfEveryMeetingAppIsRecognizedByBundle() {
-        func state(_ app: MeetingApp, _ bundleID: String) -> MeetingDetector.AudioState {
-            let process = SystemSnapshot.AudioProcess(
-                bundleID: bundleID, pid: 5, isRunningInput: false, isRunningOutput: true)
-            return MeetingDetector.audioState(of: app, in: SystemSnapshot(audioProcesses: [process]))
-        }
-        #expect(state(.teams, "com.microsoft.teams2") == .running)
-        #expect(state(.zoom, "us.zoom.xos") == .running)
-        #expect(state(.zoom, "us.zoom.ZoomMeeting") == .running)
-        #expect(state(.slack, "com.tinyspeck.slackmacgap.helper") == .running)
-        #expect(state(.zoom, "com.apple.Music") == .stopped)
-        #expect(state(.zoom, "us.zoomer.app") == .stopped)
+    /// 音の一覧を読めないときは、止まったとは言えないので 15 秒待つ。
+    @Test func unreadableAudioKeepsTheLongWait() {
+        let unreadable = SystemSnapshot(audioProcesses: nil)
+        let decisions = decide(
+            browser,
+            [(0, state(browser, input: true, output: true)), (3, unreadable), (17, unreadable), (18, unreadable)])
+        #expect(decisions == [.ongoing, .confirming, .confirming, .ended(.signalLost)])
     }
 }

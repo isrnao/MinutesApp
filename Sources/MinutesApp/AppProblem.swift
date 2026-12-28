@@ -12,6 +12,7 @@ enum AppProblem: CaseIterable {
     case recordingHeld
     case recordingNotQueued
     case recordingNotStarted
+    case meetingAudioMissing
     case systemTooOld
 
     var message: String {
@@ -26,6 +27,7 @@ enum AppProblem: CaseIterable {
         case .recordingHeld: "録音を保管しました。設定が済むと処理します"
         case .recordingNotQueued: "録音は作業フォルダにあります。空き容量を確認して再起動してください"
         case .recordingNotStarted: "録音を開始できませんでした"
+        case .meetingAudioMissing: "相手の音がまだ届いていません。録音の許可を確認してください"
         case .systemTooOld: "録音には macOS 14.2 以降が必要です"
         }
     }
@@ -35,6 +37,7 @@ enum AppProblem: CaseIterable {
         switch self {
         case .outputFolderMissing, .outputFolderUnusable: ("保存先を選ぶ…", .general)
         case .speechModelMissing, .builtInTemplateUnreadable: ("モデルを確認…", .models)
+        case .meetingAudioMissing: ("許可を確認…", .general)
         case .customTemplateUnreadable: ("テンプレートを確認…", .minutes)
         case .queueUnavailable, .queueNotSaved, .recordingHeld, .recordingNotQueued, .recordingNotStarted,
             .systemTooOld:

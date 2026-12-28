@@ -18,4 +18,9 @@ package struct RecordingFiles: Sendable, Codable, Equatable {
     }
 
     package var all: [URL] { [app, mic, mix, meta] }
+
+    /// 目印は最後に消す。途中で落ちても、次の起動で拾い直せる。
+    package func removeAll() {
+        for url in all + [marker] { try? FileManager.default.removeItem(at: url) }
+    }
 }

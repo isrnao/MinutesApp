@@ -1,4 +1,3 @@
-import AppKit
 import Darwin
 import Foundation
 
@@ -9,15 +8,28 @@ import Foundation
 ///    （音声サービスと video_capture を一緒にタップすると、集約デバイスが IO を回さない。macOS 14.6.1）。
 package enum ProcessSelection {
     package static func tapTargets(rootPID: pid_t) -> [pid_t] {
-        guard let bundleURL = NSRunningApplication(processIdentifier: rootPID)?.bundleURL else { return [rootPID] }
-        let inBundle = pids(inBundle: bundleURL)
+        // アプリに属さない共用のプロセス（WebKit の音声など）は、同じ種類のほかのプロセスを巻き込まないよう、それだけを録る。
+        guard let app = owningApp(of: rootPID) else { return [rootPID] }
+        let inBundle = pids(inBundle: app)
         let all = [rootPID] + inBundle.filter { $0 != rootPID }
         return audioRelevant(all, arguments: arguments(of:))
     }
 
+    /// プロセスが属するいちばん外側のアプリ。補助のプロセス（アプリの中の別のアプリ）も、元のアプリにまとめる。
+    package static func owningApp(of pid: pid_t) -> URL? {
+        executablePath(pid).flatMap(outermostApp(inPath:)).map { URL(fileURLWithPath: $0, isDirectory: true) }
+    }
+
+    static func outermostApp(inPath path: String) -> String? {
+        let parts = path.split(separator: "/", omittingEmptySubsequences: true)
+        guard let end = parts.firstIndex(where: { $0.hasSuffix(".app") }) else { return nil }
+        return "/" + parts[...end].joined(separator: "/")
+    }
+
     /// bundle の中の実行ファイルを持つプロセス。
     static func pids(inBundle bundleURL: URL) -> [pid_t] {
-        let prefix = bundleURL.resolvingSymlinksInPath().path + "/"
+        // `owningApp` の場所は実行ファイルの実際のパスなので、そのまま比べる（リンクを解くと /private が落ちて合わなくなる）。
+        let prefix = bundleURL.path + "/"
         return allPIDs().filter { pid in
             guard let path = executablePath(pid) else { return false }
             return isInside(path: path, bundlePrefix: prefix)

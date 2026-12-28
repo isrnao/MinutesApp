@@ -62,7 +62,12 @@ extension JobRunner {
                 let count = corrections.reduce(0) { $0 + $1.count }
                 logger.info("glossary_corrections count=\(count, privacy: .public)")
                 stageSeconds.merge(minutes.stageSeconds) { _, value in value }
-                report.protocolPath = try output.saveMinutes(minutes.text, transcript: transcript, name: job.name).path
+                if let name = rename(job.spec, from: job.name, minutes: minutes.text, in: output) {
+                    report.name = name
+                    if report.transcriptPath != nil { report.transcriptPath = output.transcriptURL(name).path }
+                }
+                report.protocolPath =
+                    try output.saveMinutes(minutes.text, transcript: transcript, name: report.name).path
             } catch {
                 // 議事録が作れなくても、文字起こしは残して完了にする。
                 report.warnings.append(Self.minutesFailedWarning)
@@ -77,6 +82,22 @@ extension JobRunner {
         report.workerPeakBytes = job.workerPeakBytes
         report.peakFootprintBytes = Self.peak(including: job.workerPeakBytes)
         return report
+    }
+
+    /// アプリが録った会議に、生成モデルが付けた会議名でファイルの名前を付け直す。変えなければ nil。
+    /// コマンド版で取り込んだ会議と、具体的な題名のある会議は、もとの名前のままにする。
+    private func rename(_ spec: JobSpec, from old: String, minutes: String, in output: OutputFolder) -> String? {
+        guard spec.recordings != nil, MinutesFacts.specificTitle(spec.title) == nil,
+            let title = MinutesFacts.title(in: minutes)
+        else { return nil }
+        let new = OutputNaming.basename(
+            generatedTitle: title, start: spec.meetingStart ?? spec.enqueuedAt, id: spec.id, timeZone: deps.timeZone)
+        guard new != old else { return nil }
+        guard output.rename(old, to: new, title: title, recordings: spec.recordings) else {
+            logger.error("output_rename_failed job=\(OutputNaming.shortID(spec.id), privacy: .public)")
+            return nil
+        }
+        return new
     }
 
     private func finalTranscript(

@@ -73,25 +73,22 @@ struct MenuContent: View {
         case .recording(let app, let confirmingEnd):
             Text("録音中（\(app)）" + (confirmingEnd ? "・終了を確認中" : ""))
             Button("録音を停止") { Task { await model.stopRecording() } }
+            if model.canDecline { Button("録音しない（この録音を破棄）") { Task { await model.declineRecording() } } }
         case .watching:
             Button("自動録音を停止") { model.stopWatching() }
             manualRecording
         case .idle:
-            if model.settings.watchedApps.isEmpty {
-                Button("自動録音の対象アプリを選ぶ…") { showSettings(.recording) }
-            } else {
-                Button("自動録音を開始") { model.startWatching() }
-            }
+            Button("自動録音を開始") { model.startWatching() }
             manualRecording
         }
     }
 
     private var manualRecording: some View {
         Menu("手動で録音") {
-            let candidates = model.manualRecordingCandidates()
+            let candidates = SystemSnapshotProvider.recordingCandidates()
             if candidates.isEmpty { Text("録音できるアプリがありません") }
-            ForEach(candidates, id: \.pid) { candidate in
-                Button(candidate.name) { model.startManualRecording(pid: candidate.pid, appName: candidate.name) }
+            ForEach(candidates, id: \.appID) { candidate in
+                Button(candidate.name) { model.startManualRecording(candidate) }
             }
         }
     }
@@ -106,7 +103,6 @@ struct MenuContent: View {
     @ViewBuilder private var attention: some View {
         if let problem = model.permissionProblem {
             Text(problem)
-            if let hint = model.relaunchHint { Text(hint) }
             Button("権限を確認…") { showSettings(.general) }
         }
         ForEach(model.problems, id: \.self) { problem in

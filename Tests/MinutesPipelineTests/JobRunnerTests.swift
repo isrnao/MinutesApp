@@ -589,6 +589,53 @@ actor Counter {
         #expect(text.contains("まわりの声") != micMissing)
     }
 
+    /// アプリの録音は、生成モデルが付けた会議名で、議事録・文字起こし・録音の名前をそろえる。
+    /// 付けた名前が一般的なときと、コマンド版の取り込みでは、もとの名前のまま。付け直せないときも結果を失わない。
+    @Test(arguments: ["named", "general", "imported", "blocked"])
+    func generatedTitleNamesEveryFile(scenario: String) async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let id = UUID()
+        let old = OutputNaming.basename(title: "会議", start: start, id: id)
+        let new = OutputNaming.basename(title: "販促物の納期確認", start: start, id: id)
+        let files = RecordingFiles(directory: root.appendingPathComponent("staging"), name: old)
+        for url in files.all {
+            _ = try FakeAudio.input(in: root.appendingPathComponent("staging"), name: url.lastPathComponent)
+        }
+        try RecordingMetadata(
+            title: "会議", appName: "架空アプリ", startedAt: start, stoppedAt: start, micDelaySeconds: 1, files: files
+        ).write(to: files.meta)
+        let heading = scenario == "general" ? "会議" : "販促物の納期確認"
+        var deps = dependencies(
+            options: JobOptions(), glossary: nil, writer: FakeWriter(result: .success("# 議事録 - \(heading)\n本文")))
+        deps.timeZone = .autoupdatingCurrent
+        if scenario == "blocked" {
+            _ = try FakeAudio.input(in: deps.output.recordingsDirectory, name: new + "_mix.wav")
+        }
+        let spec = JobSpec(
+            id: id, title: "会議", meetingStart: start, enqueuedAt: start,
+            audio: .dual(app: files.app, mic: files.mic, micDelay: 0),
+            recordings: scenario == "imported" ? nil : files)
+        let report = await JobRunner(dependencies: deps).run(spec, naming: FixedNamingResolver())
+
+        let name = scenario == "named" ? new : old
+        #expect(report.name == name)
+        #expect(report.protocolPath == deps.output.minutesURL(name).path)
+        #expect(report.transcriptPath == deps.output.transcriptURL(name).path)
+        let texts = try FileManager.default.contentsOfDirectory(atPath: deps.output.protocolsDirectory.path)
+        #expect(Set(texts) == [name + ".md", name + ".txt"])
+        guard scenario != "imported" else {
+            #expect(files.all.allSatisfy { FileManager.default.fileExists(atPath: $0.path) })
+            return
+        }
+        let moved = RecordingFiles(directory: deps.output.recordingsDirectory, name: name)
+        #expect(moved.all.allSatisfy { FileManager.default.fileExists(atPath: $0.path) })
+        let metadata = try #require(RecordingMetadata(contentsOf: moved.meta))
+        #expect(metadata.title == (scenario == "named" ? "販促物の納期確認" : "会議"))
+        #expect(metadata.files == moved.all.map(\.lastPathComponent))
+        #expect(metadata.micDelaySeconds == 1)
+    }
+
     @Test(arguments: [true, false])
     func legacyRemoteCollisionDoesNotGenerateMinutesFromAnAmbiguousTranscript(legacy: Bool) async throws {
         defer { try? FileManager.default.removeItem(at: root) }

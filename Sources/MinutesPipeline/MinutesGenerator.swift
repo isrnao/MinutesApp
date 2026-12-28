@@ -74,6 +74,7 @@ package struct MinutesGenerator: Sendable {
         // 会議名の中の語（「12月定例」など）に日付が添えられないよう、日付の確定より後に行う。
         result.text = MinutesFacts.replacingParticipants(in: result.text, transcript: transcript)
         result.text = MinutesFacts.replacingTitle(in: result.text, with: title)
+        result.text = MinutesFacts.fillingTitle(in: result.text)
         guard !result.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw WriterError.emptyResponse
         }

@@ -33,7 +33,6 @@ final class AppModel {
     /// 議事録の処理の進み具合（メニューとアイコン）。
     let monitor = ProcessingMonitor()
     private(set) var microphonePermission = PermissionState.undecided
-    private(set) var screenRecordingPermission = PermissionState.undecided
 
     private var queue: JobQueue?
     @ObservationIgnored private var started = false
@@ -41,10 +40,16 @@ final class AppModel {
     private var recoveryRetry: Task<Void, Never>?
     private var eventsTask: Task<Void, Never>?
     private var session: (any RecordingControl)?
-    private var detector = MeetingDetector(watched: [])
+    private var detector = MeetingDetector()
     private var endPolicy = MeetingEndPolicy()
     private var activeMeeting: DetectedMeeting?
-    private var recordingApp: MeetingApp?
+    private var recordingAppID: String?
+    private var recordingID: UUID?
+    /// 自動で始めた録音を、取り消して破棄できる間だけ true。
+    private(set) var canDecline = false
+    /// 録音を始めたあとの見守り（取り消しの期限と、相手の音が届いているか）。
+    @ObservationIgnored private var recordingChecks: [Task<Void, Never>] = []
+    let notifier = RecordingNotifier()
     /// 会議の手がかりが消えた時刻。途切れの長さをログに残すために使う。
     private var signalLostAt: ContinuousClock.Instant?
     private var activity: (any NSObjectProtocol)?
@@ -78,6 +83,18 @@ final class AppModel {
         ProcessInfo.processInfo.disableAutomaticTermination("MinutesApp stays resident")
         observeMemoryPressure()
         checkPermissions()
+        notifier.onDecline = { [weak self] id in
+            Task { await self?.declineRecording(id) }
+        }
+        notifier.onOpen = { [weak self] meeting in
+            guard let self else { return }
+            if let meeting {
+                self.open(meeting)
+            } else if let folder = self.settings.outputFolder {
+                NSWorkspace.shared.open(folder)
+            }
+        }
+        notifier.start()
         configurePipeline()
         // MenuBarExtra の表示時に呼ばれる。会議や出力先の情報は記録しない。
         let ready = queue != nil
@@ -189,7 +206,9 @@ final class AppModel {
         case .finished(let report):
             // 失敗したジョブの録音は作業フォルダに残るので、場所を一覧から取る。
             let recordings = await queue.snapshot.first { $0.spec.id == report.jobID }?.spec.recordings
-            results.add(FinishedMeeting(report: report, recordings: recordings))
+            let meeting = FinishedMeeting(report: report, recordings: recordings)
+            results.add(meeting)
+            notifier.minutesCompleted(meeting)
         case .storageFailure:
             activeProblems.insert(.queueNotSaved)
         case .changed:
@@ -200,6 +219,7 @@ final class AppModel {
     /// 終わった会議の議事録・文字起こし・録音を開く。失敗と警告は、開いたらメニューから消す。
     func open(_ meeting: FinishedMeeting) {
         if meeting.needsAttention { results.resolve(meeting.id) }
+        notifier.withdrawCompletion(meeting.id)
         switch meeting.outcome {
         case .minutes(let url), .transcriptOnly(let url, _):
             guard FileManager.default.fileExists(atPath: url.path) else {
@@ -297,8 +317,9 @@ final class AppModel {
 
     func startWatching() {
         guard watcher == nil else { return }
-        detector = MeetingDetector(watched: settings.watchedApps)
+        detector = MeetingDetector()
         phase = .watching
+        Task { await notifier.requestPermission() }
         // 投げたままにする Task: 見張りはこのモデルが持ち、stopWatching() で取り消す。
         watcher = Task { [weak self] in
             while !Task.isCancelled {
@@ -332,22 +353,23 @@ final class AppModel {
                 setConfirmingEnd(true, meeting: meeting, at: now)
                 return true
             case .ended(let reason):
-                detector.reset(handled: meeting.app, at: now)
+                detector.reset(handled: meeting.appID, at: now)
                 await stopRecording(reason: reason.rawValue)
                 return false
             }
         }
-        guard session == nil, var meeting = detector.check(snapshot, at: now) else { return false }
-        meeting.title = MeetingDetector.title(for: meeting.app, windows: await SystemSnapshotProvider.windows())
-        guard !Task.isCancelled, session == nil else { return false }
-        startRecording(meeting)
+        guard session == nil, let meeting = detector.check(snapshot, at: now) else { return false }
+        startRecording(
+            RecordingTarget(
+                pid: meeting.pid, appID: meeting.appID, appName: SystemSnapshotProvider.appName(of: meeting.pid),
+                meeting: meeting))
         return false
     }
 
     /// 終わりを確かめている間の表示と、途切れの記録。会議名は残さない。
     private func setConfirmingEnd(_ confirming: Bool, meeting: DetectedMeeting, at now: ContinuousClock.Instant) {
         guard confirming != (signalLostAt != nil) else { return }
-        let app = meeting.app.rawValue
+        let app = meeting.appID
         if let lost = signalLostAt {
             let seconds = (now - lost) / .seconds(1)
             logger.notice(
@@ -357,26 +379,26 @@ final class AppModel {
             logger.notice("meeting_signal_lost app=\(app, privacy: .public)")
         }
         signalLostAt = confirming ? now : nil
-        phase = .recording(app: meeting.app.shortName, confirmingEnd: confirming)
+        if case .recording(let name, _) = phase { phase = .recording(app: name, confirmingEnd: confirming) }
     }
 
     /// 録る相手。自動で見つけた会議なら `meeting` があり、会議が終わったら自動で止める。手動なら nil で、ユーザーが止める。
     struct RecordingTarget {
         var pid: pid_t
-        var title: String
+        var appID: String
         var appName: String
         var meeting: DetectedMeeting?
     }
 
-    /// 自動の検知で見つけた会議を録る。
-    func startRecording(_ meeting: DetectedMeeting) {
-        startRecording(
-            RecordingTarget(pid: meeting.pid, title: meeting.title, appName: meeting.app.rawValue, meeting: meeting))
-    }
+    /// 録音中の仮の会議名。会議の内容から生成モデルが付けた名前に、議事録を作るときに替える。
+    private static let provisionalTitle = "会議"
 
-    /// メニューから手動で録る（会議アプリでも、架空の会議を再生しているアプリでもよい）。
-    func startManualRecording(pid: pid_t, appName: String) {
-        startRecording(RecordingTarget(pid: pid, title: "\(appName) Call", appName: appName, meeting: nil))
+    /// メニューから手動で録る（会議でも、架空の会議を再生しているアプリでもよい）。
+    func startManualRecording(_ candidate: SystemSnapshotProvider.Candidate) {
+        // 議事録の完成を知らせるため。
+        Task { await notifier.requestPermission() }
+        startRecording(
+            RecordingTarget(pid: candidate.pid, appID: candidate.appID, appName: candidate.name, meeting: nil))
     }
 
     private func startRecording(_ target: RecordingTarget) {
@@ -387,67 +409,100 @@ final class AppModel {
         }
         let id = UUID()
         let start = Date()
-        let name = OutputNaming.basename(title: target.title, start: start, id: id)
+        let title = Self.provisionalTitle
+        let name = OutputNaming.basename(title: title, start: start, id: id)
         do throws(CaptureError) {
             session = try RecordingSessionControl(
-                id: id, directory: stagingDirectory, name: name, title: target.title, appName: target.appName,
+                id: id, directory: stagingDirectory, name: name, title: title, appName: target.appName,
                 rootPID: target.pid, startedAt: start)
         } catch {
             checkPermissions()
-            // 許可が足りないときは、許可の案内だけを出す。
-            if error != .permissionDenied || missingPermissions.isEmpty { activeProblems.insert(.recordingNotStarted) }
+            activeProblems.insert(error == .permissionDenied ? .meetingAudioMissing : .recordingNotStarted)
+            // 同じ会議で、失敗する録音を数秒ごとに繰り返さない。
+            detector.suppressUntilEnd(target.appID)
             return
         }
         activeProblems.remove(.recordingNotStarted)
         activeMeeting = target.meeting
-        let bundle = NSRunningApplication(processIdentifier: target.pid)?.bundleIdentifier
-        recordingApp = target.meeting?.app ?? MeetingApp.allCases.first { $0.bundleID == bundle }
+        recordingAppID = target.appID
+        recordingID = id
         endPolicy = MeetingEndPolicy()
         signalLostAt = nil
-        phase = .recording(app: recordingApp?.shortName ?? target.appName, confirmingEnd: false)
+        phase = .recording(app: target.appName, confirmingEnd: false)
         updateActivity()
+        let automatic = target.meeting != nil
+        if automatic { notifier.recordingStarted(id, appName: target.appName) }
+        canDecline = automatic
+        watchRecording(id)
         // 開始と終了は、あとから時刻を追えるよう残るログ（notice）にする。
         logger.notice(
-            "recording_started app=\(target.appName, privacy: .public) automatic=\(target.meeting != nil, privacy: .public)"
-        )
+            "recording_started app=\(target.appID, privacy: .public) automatic=\(automatic, privacy: .public)")
+    }
+
+    /// 取り消しの期限と、相手の音が届いているかを見る。録音が終わったら `clearRecording()` が止める。
+    private func watchRecording(_ id: UUID) {
+        let deadline = Task { [weak self] in
+            do { try await Task.sleep(for: Tuning.recordingDeclineWindow) } catch { return }
+            self?.canDecline = false
+            self?.notifier.withdraw(id)
+        }
+        let sound = Task { [weak self] in
+            do {
+                try await Task.sleep(for: Tuning.meetingAudioCheckDelay)
+                while let self, let session = self.session {
+                    if session.hasMeetingAudio {
+                        self.activeProblems.remove(.meetingAudioMissing)
+                        return
+                    }
+                    self.activeProblems.insert(.meetingAudioMissing)
+                    try await Task.sleep(for: Tuning.meetingPollInterval, tolerance: .seconds(1))
+                }
+            } catch { return }
+        }
+        recordingChecks = [deadline, sound]
+    }
+
+    /// 録音が終わったときの状態の片付け。
+    private func clearRecording() {
+        for check in recordingChecks { check.cancel() }
+        recordingChecks = []
+        if let recordingID { notifier.withdraw(recordingID) }
+        recordingID = nil
+        recordingAppID = nil
+        canDecline = false
+        session = nil
+        activeMeeting = nil
+        signalLostAt = nil
+        phase = watcher == nil ? .idle : .watching
+    }
+
+    /// 自動で始まった録音を断る。録った音は残さず、同じ会議は録り直さない。
+    /// - Parameter id: 通知が指す録音。終わった録音の通知なら何もしない。メニューから断るときは nil。
+    func declineRecording(_ id: UUID? = nil) async {
+        guard let session, id == nil || id == recordingID else { return }
+        // 期限を過ぎていたら、会議の録音を失わないよう、止めるだけにして残す。
+        guard canDecline else {
+            await stopRecording()
+            return
+        }
+        if let recordingAppID { detector.suppressUntilEnd(recordingAppID) }
+        clearRecording()
+        await Task.detached(priority: .userInitiated) { session.discard() }.value
+        updateActivity()
+        logger.notice("recording_declined")
     }
 
     /// 録音を止めて、順番待ちに入れる。`reason` はログに残す種類（メニューから止めたときは manual）。
     func stopRecording(reason: String = "manual") async {
         guard let session else { return }
         logger.notice("recording_stopping reason=\(reason, privacy: .public)")
-        if reason == "manual", let recordingApp {
-            detector.suppressUntilEnd(recordingApp)
-        }
-        recordingApp = nil
-        self.session = nil
-        activeMeeting = nil
-        signalLostAt = nil
-        phase = watcher == nil ? .idle : .watching
+        if session.hasMeetingAudio { activeProblems.remove(.meetingAudioMissing) }
+        if reason == "manual", let recordingAppID { detector.suppressUntilEnd(recordingAppID) }
+        clearRecording()
         let finished = await Task.detached(priority: .userInitiated) { session.finish(at: Date()) }.value
         await enqueue(finished)
         updateActivity()
         logger.notice("recording_stopped")
-    }
-
-    /// 手動で録れるアプリ。会議アプリ（動いているもの）と、今音を出しているほかのアプリ（架空の会議の再生などの試験用）。
-    func manualRecordingCandidates() -> [(pid: pid_t, name: String)] {
-        let bundles = MeetingApp.allCases.map(\.bundleID)
-        var candidates: [(pid: pid_t, name: String)] = bundles.compactMap { bundleID in
-            guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first else {
-                return nil
-            }
-            return (app.processIdentifier, app.localizedName ?? bundleID)
-        }
-        let own = ProcessInfo.processInfo.processIdentifier
-        for pid in SystemSnapshotProvider.audioOutputPIDs()
-        where pid != own && !candidates.contains(where: { $0.pid == pid }) {
-            guard let app = NSRunningApplication(processIdentifier: pid), app.activationPolicy == .regular else {
-                continue
-            }
-            candidates.append((pid, app.localizedName ?? "pid \(pid)"))
-        }
-        return candidates
     }
 
     // MARK: - スリープ・許可・App Nap
@@ -469,31 +524,11 @@ final class AppModel {
 
     /// 録音に足りない許可の名前。マイクは、まだ聞いていないだけなら録音の開始時に macOS が尋ねるので含めない。
     var missingPermissions: [String] {
-        (microphonePermission == .denied ? ["マイク"] : []) + (screenRecordingPermission == .denied ? ["画面収録"] : [])
+        microphonePermission == .denied ? ["マイク"] : []
     }
 
     var permissionProblem: String? {
         missingPermissions.isEmpty ? nil : missingPermissions.joined(separator: "と") + "の許可が必要です"
-    }
-
-    /// 画面収録は、許可しても開き直すまで反映されないことがある。
-    var relaunchHint: String? {
-        screenRecordingPermission == .denied ? "画面収録を許可したあと、\(AppIdentity.displayName) を開き直してください" : nil
-    }
-
-    /// 録音中（止めたあとの保存を含む）、処理中、モデルの作業中は開き直さない。
-    var canRelaunch: Bool { session == nil && activity == nil && !monitor.busy && !modelSettings.working }
-
-    /// 開き直しを始められなければ false。
-    func relaunch() -> Bool {
-        guard canRelaunch else { return false }
-        do {
-            try AppRelauncher.schedule(app: Bundle.main.bundleURL)
-        } catch {
-            return false
-        }
-        NSApplication.shared.terminate(nil)
-        return true
     }
 
     func checkPermissions() {
@@ -503,10 +538,7 @@ final class AppModel {
             case .notDetermined: .undecided
             default: .denied
             }
-        // 画面収録は、まだ聞いていないのか断ったのかを macOS が教えない。
-        let screen: PermissionState = CGPreflightScreenCaptureAccess() ? .granted : .denied
         if microphone != microphonePermission { microphonePermission = microphone }
-        if screen != screenRecordingPermission { screenRecordingPermission = screen }
     }
 
     /// 設定の画面のボタンから呼ぶ。まだ聞いていなければ macOS の確認を出し、決まっていればシステム設定を開く。
@@ -521,13 +553,14 @@ final class AppModel {
         }
     }
 
-    func requestScreenRecordingPermission() {
-        // 一度も求めていないアプリは、システム設定の一覧に出ない。
-        guard !CGRequestScreenCaptureAccess() else {
-            checkPermissions()
+    /// 相手の音を録る許可（システムオーディオ録音）。macOS は、許可の状態を録音の前に確かめる方法を用意していない。
+    func openSystemAudioSettings() { openPrivacySettings("Privacy_AudioCapture") }
+
+    func openNotificationSettings() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") else {
             return
         }
-        openPrivacySettings("Privacy_ScreenCapture")
+        NSWorkspace.shared.open(url)
     }
 
     private func openPrivacySettings(_ anchor: String) {
@@ -539,7 +572,11 @@ final class AppModel {
     private func observePermissionChanges() {
         permissionObservers = [NSApplication.didBecomeActiveNotification, NSMenu.didBeginTrackingNotification].map {
             NotificationCenter.default.addObserver(forName: $0, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.checkPermissions() }
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.checkPermissions()
+                    Task { await self.notifier.refresh() }
+                }
             }
         }
     }
@@ -557,21 +594,14 @@ final class AppModel {
     }
 }
 
-extension MeetingApp {
-    /// メニューと設定に出す短い名前。
-    var shortName: String {
-        switch self {
-        case .teams: "Teams"
-        case .zoom: "Zoom"
-        case .slack: "Slack"
-        }
-    }
-}
-
 /// 録音の操作（テストで差し替えられるよう、境目にする）。
 nonisolated protocol RecordingControl: Sendable {
+    /// 相手の音が一度でも届いたか。
+    var hasMeetingAudio: Bool { get }
     func restartCaptures()
     func finish(at date: Date) -> FinishedRecording
+    /// 止めて、録った音を残さない。
+    func discard()
 }
 
 @available(macOS 14.2, *)
@@ -588,4 +618,6 @@ nonisolated struct RecordingSessionControl: RecordingControl {
 
     func restartCaptures() { session.restartCaptures() }
     func finish(at date: Date) -> FinishedRecording { session.stop(at: date) }
+    var hasMeetingAudio: Bool { session.hasMeetingAudio }
+    func discard() { session.discard() }
 }

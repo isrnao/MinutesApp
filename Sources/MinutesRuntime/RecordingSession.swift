@@ -84,6 +84,8 @@ package final class RecordingSession: Sendable {
             _ = self.mic?.finishWriting()
             try? appWriter.close()
             try? micWriter.close()
+            // 相手の音を録れなかった録音は始まっていない。次の起動で拾い直さないよう片付ける。
+            files.removeAll()
             throw error
         }
         startWarnings = warnings
@@ -93,6 +95,19 @@ package final class RecordingSession: Sendable {
     package func restartCaptures() {
         tap.rebuild()
         mic?.rebuild()
+    }
+
+    /// 相手の音が一度でも届いたか。
+    package var hasMeetingAudio: Bool { tap.hasSound }
+
+    /// 止めて、録った音を残さない（自動で始まった録音を、利用者がすぐに断ったとき）。
+    package func discard() {
+        mic?.stop()
+        tap.stop()
+        _ = mic?.finishWriting()
+        _ = tap.finishWriting()
+        for writer in [appWriter, micWriter] { try? writer.close() }
+        files.removeAll()
     }
 
     /// 止めて、ファイルを仕上げる。

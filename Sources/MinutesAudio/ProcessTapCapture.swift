@@ -7,7 +7,7 @@ import os
 package enum CaptureError: Error, Sendable, Equatable {
     /// どのプロセスも Core Audio のオブジェクトに変えられない（終わった）。
     case noProcess
-    /// 画面収録（音の取り込み）の許可が無い（-12988）。
+    /// システムオーディオ録音の許可が無い（-12988）。
     case permissionDenied
     case coreAudio(OSStatus)
     case noInputDevice
@@ -47,6 +47,7 @@ package final class ProcessTapCapture: @unchecked Sendable {
 
     package var firstBufferTime: Double? { ioQueue.sync { output.firstBufferTime } }
     package var longestSilenceSeconds: Double { ioQueue.sync { output.longestSilenceSeconds } }
+    package var hasSound: Bool { ioQueue.sync { output.hasSound } }
 
     package init(pids: [pid_t], writer: StreamingWAVWriter) {
         self.pids = pids

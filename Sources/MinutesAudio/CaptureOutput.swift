@@ -14,6 +14,8 @@ final class CaptureOutput: @unchecked Sendable {
     private var overflowed = false
     private var silentFrames = 0
     private var maxSilentFrames = 0
+    /// 無音でない音を一度でも受け取ったか。
+    private(set) var hasSound = false
     var firstBufferTime: Double? { gapFiller.startTime }
     var longestSilenceSeconds: Double { Double(maxSilentFrames) / Double(ModelAudio.sampleRate) }
 
@@ -33,6 +35,7 @@ final class CaptureOutput: @unchecked Sendable {
             maxSilentFrames = max(maxSilentFrames, silentFrames)
         } else {
             silentFrames = 0
+            hasSound = true
         }
         pendingSilence += gapFiller.framesToPad(beforeBufferAt: time, frames: samples.count)
         // ストレージの停止時も受け取りは待たせず、失った分を無音にして時刻を保つ。

@@ -51,7 +51,9 @@ import os
         let writer = try StreamingWAVWriter(url: url)
         let output = CaptureOutput(writer: writer)
         output.receive(Array(repeating: 0, count: 80_000), at: 0)
+        #expect(!output.hasSound)
         output.receive([0.5], at: 6)
+        #expect(output.hasSound)
         #expect(output.drain())
         #expect(output.longestSilenceSeconds == 5)
         #expect(try AudioFileReader.frameCount(url) == 80_000)
@@ -59,6 +61,14 @@ import os
         let samples = try AudioFileReader.readModelAudio(url)
         #expect(samples.count == 96_001)
         #expect(samples.last ?? 0 > 0.49)
+    }
+
+    @Test func helpersBelongToTheOutermostApp() {
+        let helper =
+            "/Applications/Example Browser.app/Contents/Frameworks/Example Helper.app/Contents/MacOS/Example Helper"
+        #expect(ProcessSelection.outermostApp(inPath: helper) == "/Applications/Example Browser.app")
+        #expect(ProcessSelection.outermostApp(inPath: "/usr/libexec/exampled") == nil)
+        #expect(ProcessSelection.owningApp(of: -1) == nil)
     }
 
     @Test func overlappingRebuildAndStopDiscardOldRetries() {

@@ -6,13 +6,13 @@ package struct RecordingMetadata: Sendable, Codable, Equatable {
     package static let fileSuffix = "_meta.json"
 
     private var version = 2
-    package let title: String
+    package private(set) var title: String
     package let appName: String
     package let startedAt: Date
     package let stoppedAt: Date
     /// マイク − 相手側（秒）。
     package let micDelaySeconds: Double
-    package let files: [String]?
+    package private(set) var files: [String]?
 
     package init(
         title: String, appName: String, startedAt: Date, stoppedAt: Date, micDelaySeconds: Double, files: RecordingFiles
@@ -21,6 +21,13 @@ package struct RecordingMetadata: Sendable, Codable, Equatable {
         (self.startedAt, self.stoppedAt) = (startedAt, stoppedAt)
         self.micDelaySeconds = micDelaySeconds
         self.files = files.all.map(\.lastPathComponent)
+    }
+
+    /// 会議名が決まり、ファイルの名前を付け直したとき。
+    package func renamed(title: String, files: [String]) -> Self {
+        var copy = self
+        (copy.title, copy.files) = (title, files)
+        return copy
     }
 
     /// 無いか壊れていれば nil。

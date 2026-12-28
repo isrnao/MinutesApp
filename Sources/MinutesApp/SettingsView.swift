@@ -14,7 +14,7 @@ struct SettingsView: View {
             GeneralSettingsPane(model: model, settings: settings)
                 .tabItem { Label("一般", systemImage: "gearshape") }
                 .tag(SettingsPane.general)
-            RecordingSettingsPane(settings: settings)
+            RecordingSettingsPane(model: model, settings: settings)
                 .tabItem { Label("録音", systemImage: "waveform") }
                 .tag(SettingsPane.recording)
             MinutesSettingsPane(model: model, settings: settings)
@@ -69,7 +69,6 @@ private struct GeneralSettingsPane: View {
     let model: AppModel
     let settings: AppSettings
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
-    @State private var relaunchFailed = false
     @State private var launchProblem: String?
 
     var body: some View {
@@ -101,18 +100,11 @@ private struct GeneralSettingsPane: View {
                 PermissionRow(
                     title: "マイク", note: "自分の声を録るために使います。", state: model.microphonePermission,
                     request: model.requestMicrophonePermission)
-                PermissionRow(
-                    title: "画面収録", note: "会議アプリの音声を録るために使います。", state: model.screenRecordingPermission,
-                    request: model.requestScreenRecordingPermission)
-                if let hint = model.relaunchHint {
-                    LabeledContent {
-                        Button("開き直す") { relaunchFailed = !model.relaunch() }
-                            .disabled(!model.canRelaunch)
-                    } label: {
-                        Text(hint)
-                        if !model.canRelaunch { Text("録音や処理が終わると押せます。") }
-                    }
-                    if relaunchFailed { SettingProblem("開き直せませんでした。メニューの「終了」で終えてから、開いてください。") }
+                LabeledContent {
+                    Button("システム設定を開く…") { model.openSystemAudioSettings() }
+                } label: {
+                    Text("システムオーディオ録音")
+                    Text("相手の声を録るために使います。はじめて録音するときに macOS が確認します。許可の状態は、ここには表示できません。")
                 }
             }
             Section {
@@ -191,6 +183,7 @@ private struct PermissionRow: View {
 // MARK: - 録音
 
 private struct RecordingSettingsPane: View {
+    let model: AppModel
     @Bindable var settings: AppSettings
 
     var body: some View {
@@ -198,18 +191,14 @@ private struct RecordingSettingsPane: View {
             Section {
                 Toggle(isOn: $settings.autoRecord) {
                     Text("起動時に自動録音を有効にする")
-                    Text("録音の開始は、相手に通知されません。")
+                    Text("アプリがマイクと音声を同時に使うと、会議とみなして録音します。")
                 }
-                LabeledContent("対象アプリ") {
-                    HStack(spacing: 14) {
-                        ForEach(MeetingApp.allCases, id: \.self) { app in
-                            Toggle(app.shortName, isOn: watchBinding(app)).toggleStyle(.checkbox)
-                        }
-                    }
+                if model.notifier.isDenied {
+                    SettingProblem("通知が許可されていないため、自動録音の開始と議事録の完成をお知らせできません。")
+                    Button("通知の設定を開く…") { model.openNotificationSettings() }
                 }
-                if settings.watchedApps.isEmpty { SettingProblem("自動録音を使うには、対象アプリを1つ以上選んでください。") }
             } footer: {
-                SettingNote("対象アプリの変更は、次に自動録音を開始するときに反映します。")
+                SettingNote("開始の通知から「録音しない」を選ぶと、その録音は残しません。録音は相手に通知されないので、参加者の同意を得てください。")
             }
             Section {
                 Toggle(isOn: $settings.includeMicrophone) {
@@ -226,14 +215,6 @@ private struct RecordingSettingsPane: View {
             }
         }
         .settingsPane()
-    }
-
-    private func watchBinding(_ app: MeetingApp) -> Binding<Bool> {
-        Binding(
-            get: { settings.watchedApps.contains(app) },
-            set: { on in
-                if on { settings.watchedApps.insert(app) } else { settings.watchedApps.remove(app) }
-            })
     }
 }
 

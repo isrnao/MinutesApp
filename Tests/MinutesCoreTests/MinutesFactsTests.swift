@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import MinutesCore
@@ -127,5 +128,39 @@ import Testing
         for other in ["# Weekly\n# 議事録 - 別", "## 概要\n# 議事録 - 別", "本文だけ", ""] {
             #expect(replace(other, title) == other)
         }
+    }
+
+    @Test(arguments: ["販促物の納期確認", "不明点の確認", "定例", "PoC", "会議室の予約方法"])
+    func generatedTitleIsKept(title: String) {
+        let text = "\n# 議事録 - \(title) \n## 議題と議論内容\n### 別の話題"
+        #expect(MinutesFacts.title(in: text) == title)
+        #expect(MinutesFacts.fillingTitle(in: text) == text)
+    }
+
+    @Test(arguments: ["不明", "不明（発言なし）", "[会議名]", "会議", "無題", "---", ""])
+    func missingGeneratedTitleIsFilledFromTheFirstTopic(title: String) {
+        func minutes(_ title: String, _ topic: String) -> String {
+            "# 議事録 - \(title)\n## 議題と議論内容\n### [議題]\n### \(topic)\n本文\n### 次の話題"
+        }
+        for topic in ["実装状況の報告", "1. 実装状況の報告", "議題2：実装状況の報告"] {
+            let text = minutes(title, topic)
+            #expect(MinutesFacts.title(in: text) == nil)
+            #expect(MinutesFacts.fillingTitle(in: text) == minutes("実装状況の報告", topic))
+        }
+        let noTopic = "# 議事録 - \(title)\n## 概要\n本文"
+        #expect(MinutesFacts.fillingTitle(in: noTopic) == noTopic)
+    }
+
+    @Test func otherHeadingsAreNotTreatedAsATitle() {
+        for text in ["# 議事録\n### 話題", "# 別の見出し\n# 議事録 - 不明\n### 話題", ""] {
+            #expect(MinutesFacts.title(in: text) == nil)
+            #expect(MinutesFacts.fillingTitle(in: text) == text)
+        }
+    }
+
+    @Test func longGeneratedTitleFitsInAFileName() {
+        let name = OutputNaming.basename(
+            generatedTitle: String(repeating: "議", count: 300), start: .now, id: UUID(), timeZone: .autoupdatingCurrent)
+        #expect((name + "_recording.marker").utf8.count < 255)
     }
 }

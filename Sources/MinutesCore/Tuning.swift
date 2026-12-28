@@ -26,10 +26,22 @@ public enum Tuning {
     public static let meetingEndPollInterval: Duration = .seconds(1)
     /// 会議の手がかりがこれだけ見えなければ、終わりとみなす。
     public static let meetingEndGrace: Duration = .seconds(15)
-    /// 会議アプリの音の入力と出力も両方止まっているときの、同じ待ち時間。15 秒だけのときは、相手の音が途切れてから
+    /// 会議アプリの音の入力と出力が両方止まっているときの、同じ待ち時間。15 秒だけのときは、相手の音が途切れてから
     /// 止まるまで 18〜20.5 秒かかった（実際の録音 3 件）。5 秒は仮の値で、一時的な途切れの長さはまだ測っていない。
     /// ログの `meeting_signal_returned` の秒数がこれに近ければ延ばす。
     public static let meetingEndQuietGrace: Duration = .seconds(5)
+    /// マイクだけが止まり、相手の音が続いているときの待ち時間。ミュートでマイクを放すアプリで、聞いているだけの間に
+    /// 録音が切れるのを防ぐ。短いと会議の続きを失い、長いと会議のあとの音まで録る。5 分は仮の値（2026-12-28）。
+    public static let meetingMutedGrace: Duration = .seconds(300)
+    /// 自動で始めた録音を、通知から取り消して破棄できる時間。過ぎてから押されたら、録音を失わないよう、止めて残す。
+    public static let recordingDeclineWindow: Duration = .seconds(60)
+    /// 録音を始めてからこれだけ相手の音が無ければ、許可の確認を促す。拒否されていると、失敗せずに無音が届くことがある。
+    public static let meetingAudioCheckDelay: Duration = .seconds(60)
+
+    // MARK: 出力の名前
+
+    /// ファイル名に入れる会議名の長さ。日本語 40 字は 120 バイトで、日時・ID・録音の種類（約 45 バイト）を足しても収まる。
+    package static let fileTitleLength = 40
 
     // MARK: 処理の進み具合
 

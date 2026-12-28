@@ -34,6 +34,15 @@ import Testing
         #expect(meeting.needsAttention)
     }
 
+    @Test func onlyCompletedMinutesAreAnnounced() {
+        let done = finished(report(transcript: transcript, minutes: minutes))
+        #expect(done.completionNotice == "クリックすると開きます。")
+        let warned = finished(report(transcript: transcript, minutes: minutes, warnings: ["a", "b"]))
+        #expect(warned.completionNotice == "クリックすると開きます。警告が2件あります。")
+        #expect(finished(report(transcript: transcript)).completionNotice == nil)
+        #expect(finished(report("error")).completionNotice == nil)
+    }
+
     @Test func failedMinutesOfferTheTranscript() {
         let failed = finished(report(transcript: transcript, warnings: [JobRunner.minutesFailedWarning]))
         #expect(failed.outcome == .transcriptOnly(URL(fileURLWithPath: transcript), reason: .generationFailed))

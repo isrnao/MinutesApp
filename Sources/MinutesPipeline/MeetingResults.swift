@@ -56,6 +56,12 @@ package struct FinishedMeeting: Sendable, Equatable, Identifiable {
         }
     }
 
+    /// 議事録の完成を知らせる通知の本文。議事録ができていなければ nil（失敗はメニューに残る）。
+    package var completionNotice: String? {
+        guard case .minutes = outcome else { return nil }
+        return "クリックすると開きます。" + (warningCount > 0 ? "警告が\(warningCount)件あります。" : "")
+    }
+
     package var actionTitle: String {
         switch outcome {
         case .minutes: "議事録を開く"

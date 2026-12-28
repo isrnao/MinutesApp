@@ -77,6 +77,36 @@ package struct OutputFolder: Sendable {
         }
         return destination
     }
+
+    /// 会議名が決まったときに、文字起こしと移し終えた録音の名前を付け直す。
+    /// 1 つでも変えられなければ全部を元に戻して false（同じ会議のファイルの名前をそろえておく）。
+    package func rename(_ old: String, to new: String, title: String, recordings: RecordingFiles?) -> Bool {
+        let fileManager = FileManager.default
+        var moves = [(from: transcriptURL(old), to: transcriptURL(new))]
+        var meta: URL?
+        for source in recordings?.all ?? [] {
+            let file = source.lastPathComponent
+            guard let kind = file.lastIndex(of: "_") else { continue }
+            let destination = recordingsDirectory.appendingPathComponent(new + file[kind...])
+            moves.append((recordingsDirectory.appendingPathComponent(file), destination))
+            if source == recordings?.meta { meta = destination }
+        }
+        moves.removeAll { !fileManager.fileExists(atPath: $0.from.path) }
+        for (index, move) in moves.enumerated() {
+            do {
+                try fileManager.moveItem(at: move.from, to: move.to)
+            } catch {
+                for done in moves[..<index].reversed() { try? fileManager.moveItem(at: done.to, to: done.from) }
+                return false
+            }
+        }
+        // 説明の中の名前も合わせる。書けなくても、録音は読める。
+        if let meta, let saved = RecordingMetadata(contentsOf: meta) {
+            let files = moves.map(\.to.lastPathComponent).filter { !$0.hasSuffix(".txt") }
+            try? saved.renamed(title: title, files: files).write(to: meta)
+        }
+        return true
+    }
 }
 
 /// 名前を付けた人の声（`speakers.json`）。読み書きを 1 か所にまとめ、確定が重なっても壊さない。

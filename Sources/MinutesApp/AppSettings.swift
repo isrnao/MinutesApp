@@ -18,9 +18,6 @@ final class AppSettings {
     var autoRecord: Bool {
         didSet { defaults.set(autoRecord, forKey: Keys.autoRecord) }
     }
-    var watchedApps: Set<MeetingApp> {
-        didSet { defaults.set(watchedApps.map(\.rawValue).sorted(), forKey: Keys.watchedApps) }
-    }
     /// マイク側の話者名。
     var micLabel: String {
         didSet { defaults.set(micLabel, forKey: Keys.micLabel) }
@@ -45,7 +42,6 @@ final class AppSettings {
     nonisolated private enum Keys {
         static let outputFolder = "outputFolder"
         static let autoRecord = "autoRecord"
-        static let watchedApps = "watchedApps"
         static let micLabel = "micLabel"
         static let templatePath = "templatePath"
         static let includeMicrophone = "includeMicrophone"
@@ -58,9 +54,6 @@ final class AppSettings {
         output = Self.open(defaults, key: Keys.outputFolder, isDirectory: true)
         template = Self.open(defaults, key: Keys.templatePath, isDirectory: false)
         autoRecord = defaults.bool(forKey: Keys.autoRecord)
-        let watched = (defaults.stringArray(forKey: Keys.watchedApps) ?? MeetingApp.allCases.map(\.rawValue))
-            .compactMap(MeetingApp.init(rawValue:))
-        watchedApps = Set(watched)
         micLabel = defaults.string(forKey: Keys.micLabel) ?? "Me"
         let options = Self.currentJobOptions(defaults)
         includeMicrophone = options.includeMicrophone

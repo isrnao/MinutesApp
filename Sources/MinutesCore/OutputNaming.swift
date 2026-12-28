@@ -11,6 +11,11 @@ public enum OutputNaming {
         return "\(date)_\(slug(title))_\(shortID(id))"
     }
 
+    /// 生成モデルが付けた会議名での名前。長い文を付けたときも、ファイル名の上限（255 バイト）を超えないよう切る。
+    package static func basename(generatedTitle title: String, start: Date, id: UUID, timeZone: TimeZone) -> String {
+        basename(title: String(title.prefix(Tuning.fileTitleLength)), start: start, id: id, timeZone: timeZone)
+    }
+
     /// ID の先頭 8 文字の小文字。
     public static func shortID(_ id: UUID) -> String { id.uuidString.prefix(8).lowercased() }
 
