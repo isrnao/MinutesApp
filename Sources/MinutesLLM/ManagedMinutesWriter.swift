@@ -94,6 +94,7 @@ package struct ManagedMinutesWriter: PreparingMinutesWriter {
         defer { session.invalidateAndCancel() }
         let began = ContinuousClock.now
         do { try server.run() } catch { throw .connectionFailed("startFailed") }
+        let watchdog = Self.watch(server)
         let outcome: Result<WrittenMinutes, WriterError>
         do throws(WriterError) {
             async let pending = Self.prepare(preparing)
@@ -131,9 +132,20 @@ package struct ManagedMinutesWriter: PreparingMinutesWriter {
         }
         let stopping = ContinuousClock.now
         await Self.stop(server, exit: exit)
+        watchdog?.dismiss()
         var result = try outcome.get()
         result.serverStop = ContinuousClock.now - stopping
         return result
+    }
+
+    /// アプリが生成中に終わっても、サーバーを残さない。見張り役を始められなくても、議事録は作る。
+    private static func watch(_ server: Process) -> ServerWatchdog? {
+        do {
+            return try ServerWatchdog(server: server.processIdentifier)
+        } catch {
+            Logger(subsystem: AppIdentity.bundleIdentifier, category: "minutes").error("llm_server_watchdog_failed")
+            return nil
+        }
     }
 
     /// 別の待受先が同じポートを使用している場合、会議本文を渡す前に失敗させる。

@@ -41,13 +41,36 @@ private final class ServerStub: URLProtocol, @unchecked Sendable {
 }
 
 @Suite(.serialized) struct ManagedMinutesWriterTests {
+    /// このサーバーの見張り役の数。サーバーの番号は、起動した子が書くファイルから読む（書くまで待つ）。
+    private static func watchdogs(_ pidFile: URL) throws -> Int {
+        var pid = ""
+        let deadline = ContinuousClock.now + .seconds(5)
+        while pid.isEmpty, ContinuousClock.now < deadline {
+            if let text = try? String(contentsOf: pidFile, encoding: .utf8), text.hasSuffix("\n") {
+                pid = String(text.dropLast())
+            } else {
+                Thread.sleep(forTimeInterval: 0.01)
+            }
+        }
+        try #require(!pid.isEmpty)
+        let search = Process()
+        let output = Pipe()
+        search.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
+        search.arguments = ["-f", "server-watchdog \(pid) "]
+        search.standardOutput = output
+        try search.run()
+        let found = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        return found.split(separator: "\n").count
+    }
+
     @Test(arguments: [true, false])
     func authenticatesBeforeSendingAndStopsChild(matches: Bool) async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         let helper = dir.appendingPathComponent("test-server")
-        try Data("#!/bin/sh\nexec /bin/sleep 15\n".utf8).write(to: helper)
+        let pidFile = dir.appendingPathComponent("pid")
+        try Data("#!/bin/sh\necho $$ > '\(pidFile.path)'\nexec /bin/sleep 15\n".utf8).write(to: helper)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: helper.path)
         let writer = ManagedMinutesWriter(executable: helper, model: helper) { alias, key in
             ServerStub.state.withLock { $0 = .init(alias: matches ? alias : "other", key: key) }
@@ -65,10 +88,17 @@ private final class ServerStub: URLProtocol, @unchecked Sendable {
             #expect(measurement.serverStop != nil)
             #expect(ServerStub.state.withLock { $0.steps } == ["probe", "models", "generate"])
             #expect(measurement.review == nil)
-            // 用語の判定があっても、サーバーの起動は 1 回のまま。
+            try? FileManager.default.removeItem(at: pidFile)
+            // 用語の判定があっても、サーバーの起動は 1 回のまま。生成のあいだは見張り役が付き、終わると消える。
             let reviewed = try await writer.writeMeasured(review: Prompt(system: "判定", user: "1.")) { reply in
-                Prompt(system: "Date: 2026-12-13", user: reply ?? "失敗")
+                #expect((try? Self.watchdogs(pidFile)) == 1)
+                return Prompt(system: "Date: 2026-12-13", user: reply ?? "失敗")
             }
+            let deadline = ContinuousClock.now + .seconds(5)
+            while try Self.watchdogs(pidFile) > 0, ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            #expect(try Self.watchdogs(pidFile) == 0)
             #expect(reviewed.review != nil)
             #expect(reviewed.glossaryOverlap == nil)
             #expect(ServerStub.state.withLock { $0.steps } == ["probe", "models", "generate", "generate"])
