@@ -3,6 +3,7 @@ import Foundation
 /// 利用者が直すまでメニューに残す問題（並びはメニューに出す順）。録音の許可の不足は `AppModel.permissionProblem` が持つ。
 enum AppProblem: CaseIterable {
     case outputFolderMissing
+    case outputFolderUnusable
     case speechModelMissing
     case builtInTemplateUnreadable
     case customTemplateUnreadable
@@ -16,6 +17,7 @@ enum AppProblem: CaseIterable {
     var message: String {
         switch self {
         case .outputFolderMissing: "議事録の保存先が未設定です"
+        case .outputFolderUnusable: "議事録の保存先を使えません。選び直してください"
         case .speechModelMissing: "文字起こしのモデルが見つかりません。録音は保管します"
         case .builtInTemplateUnreadable: "内蔵テンプレートを読めません"
         case .customTemplateUnreadable: "テンプレートを読めません。録音は保管済みです"
@@ -31,7 +33,7 @@ enum AppProblem: CaseIterable {
     /// 直せる設定があるときだけ、開くボタンを出す。
     var action: (title: String, pane: SettingsPane)? {
         switch self {
-        case .outputFolderMissing: ("保存先を選ぶ…", .general)
+        case .outputFolderMissing, .outputFolderUnusable: ("保存先を選ぶ…", .general)
         case .speechModelMissing, .builtInTemplateUnreadable: ("モデルを確認…", .models)
         case .customTemplateUnreadable: ("テンプレートを確認…", .minutes)
         case .queueUnavailable, .queueNotSaved, .recordingHeld, .recordingNotQueued, .recordingNotStarted,

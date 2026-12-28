@@ -43,7 +43,7 @@ package struct JobRunner: Sendable {
         onStage: @Sendable (JobStage) async -> Void = { _ in }
     ) async -> Result<AnalyzedJob, Failure> {
         let name = spec.basename(timeZone: deps.timeZone)
-        let output = spec.settings.map { OutputFolder(root: $0.outputRoot) } ?? deps.output
+        let output = output(for: spec)
         var warnings = spec.recordingWarnings ?? []
         var stageSeconds: [String: Double] = [:]
 
@@ -116,6 +116,13 @@ package struct JobRunner: Sendable {
                 spec: spec, name: name, viability: loaded.viability, echo: echo, segments: segments, plan: plan,
                 naming: naming, warnings: warnings, stageSeconds: stageSeconds, transcriptPath: transcriptURL.path,
                 workerPeakBytes: workerPeak))
+    }
+
+    /// 会議を順番待ちに入れたときの保存先。会議ごとの設定が無いコマンド版では、起動時に指定した場所。
+    /// 待っている間に消されて使えなくなったら、結果を失わないよう、今選ばれている保存先（`deps.output`）に書く。
+    func output(for spec: JobSpec) -> OutputFolder {
+        guard let folder = spec.settings?.output.opened(), folder.isUsable else { return deps.output }
+        return OutputFolder(root: folder.url)
     }
 
     private func failedReport(_ spec: JobSpec, _ failure: Failure) -> JobReport {

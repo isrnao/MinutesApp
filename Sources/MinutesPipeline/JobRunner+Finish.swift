@@ -8,7 +8,7 @@ extension JobRunner {
     /// 名前で話者を当てて文字起こしを書き直し、声を覚え、議事録を作って保存する。
     @concurrent package func finish(_ job: AnalyzedJob, decision: NamingDecision?) async -> JobReport {
         let finishStart = ContinuousClock.now
-        let output = job.spec.settings.map { OutputFolder(root: $0.outputRoot) } ?? deps.output
+        let output = output(for: job.spec)
         var warnings = job.warnings
         var stageSeconds = job.stageSeconds
         let names = decision?.names ?? [:]

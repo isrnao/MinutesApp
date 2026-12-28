@@ -118,13 +118,20 @@ final class AppModel {
     /// 出力フォルダとテンプレートから、部品を組み立てる。設定が変わったら呼び直す。
     func configurePipeline() {
         guard queue == nil else { return }
-        activeProblems.subtract([.outputFolderMissing, .speechModelMissing, .builtInTemplateUnreadable])
-        guard let output = settings.outputFolder else {
+        activeProblems.subtract([
+            .outputFolderMissing, .outputFolderUnusable, .speechModelMissing, .builtInTemplateUnreadable,
+        ])
+        guard let output = settings.output else {
             activeProblems.insert(.outputFolderMissing)
             return
         }
+        // 長い処理の後で保存に失敗しないよう、始める前に確かめる。録音は、選び直すまで作業フォルダに残る。
+        guard output.isUsable else {
+            activeProblems.insert(.outputFolderUnusable)
+            return
+        }
         var configuration = PipelineConfiguration(
-            outputRoot: output, dataDirectory: dataDirectory, micLabel: settings.micLabel)
+            outputRoot: output.url, dataDirectory: dataDirectory, micLabel: settings.micLabel)
         guard configuration.canTranscribe else {
             activeProblems.insert(.speechModelMissing)
             return
@@ -260,23 +267,25 @@ final class AppModel {
     }
 
     private func enqueue(_ recording: FinishedRecording) async {
-        guard let queue, let output = settings.outputFolder else {
+        guard let queue, let output = settings.output else {
             activeProblems.insert(.recordingHeld)
             return
         }
-        let path = settings.templatePath
+        let selected = settings.template
         let micLabel = settings.micLabel
         let jobOptions = AppSettings.currentJobOptions()
         let builtIn = builtInTemplate
-        let template = await Task.detached(priority: .utility) { () -> (readable: Bool, text: String?) in
-            do { return (true, try builtIn.jobText(selectedPath: path)) } catch { return (false, nil) }
+        let template = await Task.detached(priority: .utility) { () -> (file: SavedLocation?, text: String?)? in
+            let file = selected?.opened()
+            do { return (file, try builtIn.jobText(selectedPath: file?.url.path ?? "")) } catch { return nil }
         }.value
-        guard template.readable else {
+        guard let template else {
             activeProblems.insert(.customTemplateUnreadable)
             return
         }
+        settings.updateTemplate(selected, to: template.file)
         let options = JobSettings(
-            outputRoot: output, micLabel: micLabel,
+            output: output, micLabel: micLabel,
             options: jobOptions, customTemplate: template.text)
         guard await recording.enqueue(in: queue, settings: options) else {
             activeProblems.insert(.recordingNotQueued)

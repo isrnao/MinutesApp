@@ -151,15 +151,20 @@ package struct JobReport: Sendable, Codable, Equatable {
 
 package struct JobSettings: Sendable, Codable, Equatable {
     package var outputRoot: URL
+    /// `outputRoot` を、アプリを開き直した後も使うための権利。前の版で入れた会議には無い。
+    package var outputBookmark: Data?
     package var micLabel: String
     package var options: JobOptions
     /// nil はアプリの標準テンプレートを使用する。選んだファイルか、編集した内蔵テンプレートの内容だけを保存する。
     package var customTemplate: String?
 
-    package init(outputRoot: URL, micLabel: String, options: JobOptions, customTemplate: String?) {
-        self.outputRoot = outputRoot
+    package init(output: SavedLocation, micLabel: String, options: JobOptions, customTemplate: String?) {
+        outputRoot = output.url
+        outputBookmark = output.bookmark
         self.micLabel = micLabel
         self.options = options
         self.customTemplate = customTemplate
     }
+
+    package var output: SavedLocation { SavedLocation(url: outputRoot, bookmark: outputBookmark) }
 }

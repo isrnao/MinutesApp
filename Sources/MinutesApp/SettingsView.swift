@@ -77,6 +77,8 @@ private struct GeneralSettingsPane: View {
             Section {
                 if settings.outputFolder == nil {
                     SettingProblem("はじめに、議事録と録音の保存先を選んでください。")
+                } else if model.problems.contains(.outputFolderUnusable) {
+                    SettingProblem("保存先を使えません。フォルダを選び直してください。")
                 }
                 LabeledContent("保存先") {
                     HStack {
@@ -135,7 +137,7 @@ private struct GeneralSettingsPane: View {
         panel.canCreateDirectories = true
         panel.message = "議事録・文字起こし・録音を保存するフォルダを選んでください。"
         if panel.runModal() == .OK, let url = panel.url {
-            settings.outputFolder = url
+            settings.chooseOutputFolder(url)
             model.configurePipeline()
         }
     }
@@ -253,7 +255,7 @@ private struct MinutesSettingsPane: View {
                         Text(templateName).lineLimit(1).truncationMode(.middle).help(settings.templatePath)
                         if !settings.templatePath.isEmpty {
                             Button("内蔵を使う") {
-                                settings.templatePath = ""
+                                settings.chooseTemplate(nil)
                                 templateProblem = nil
                             }
                         }
@@ -337,11 +339,13 @@ private struct MinutesSettingsPane: View {
             templateProblem = "選んだファイルを読めないため、変更していません。UTF-8 のテキストを選んでください。"
             return
         }
-        settings.templatePath = url.path
+        settings.chooseTemplate(url)
         templateProblem = nil
     }
 
     private func checkTemplate() {
+        // 開いている間に移動や改名をしていたら、今の場所を出す。
+        settings.updateTemplate(settings.template, to: settings.template?.opened())
         templateProblem =
             settings.templatePath.isEmpty || Self.isReadable(settings.templatePath)
             ? nil : "テンプレートを読めません。選び直すか、内蔵を使ってください。保管済みの録音は、次に起動したときに処理します。"

@@ -293,7 +293,9 @@ final class ManualClock: Clock, @unchecked Sendable {
         let original = root.appendingPathComponent("first-choice")
         let first = JobQueue(fileURL: file, runner: runner())
         var job = try spec("settings")
-        job.settings = JobSettings(outputRoot: original, micLabel: "自分", options: .init(), customTemplate: "会議メモ")
+        job.settings = JobSettings(
+            output: SavedLocation(url: original, bookmark: nil), micLabel: "自分", options: .init(),
+            customTemplate: "会議メモ")
         #expect(await first.enqueue(job))
         try await waitUntil { await first.pendingNaming.count == 1 }
         await first.stop()
@@ -307,6 +309,32 @@ final class ManualClock: Clock, @unchecked Sendable {
         #expect(item.report?.protocolPath?.hasPrefix(original.path + "/") == true)
         #expect(item.spec.settings == nil)
         #expect(item.report?.stages["processingElapsed"] != nil)
+        await restarted.stop()
+    }
+
+    @Test func restoredJobFollowsFolderMovedWhileWaitingForNames() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("data/jobs.json")
+        let original = root.appendingPathComponent("before", isDirectory: true)
+        let moved = root.appendingPathComponent("after", isDirectory: true)
+        try FileManager.default.createDirectory(at: original, withIntermediateDirectories: true)
+        let first = JobQueue(fileURL: file, runner: runner())
+        var job = try spec("moved")
+        job.settings = JobSettings(
+            output: SavedLocation(choosing: original), micLabel: "自分", options: .init(), customTemplate: nil)
+        #expect(await first.enqueue(job))
+        try await waitUntil { await first.pendingNaming.count == 1 }
+        await first.stop()
+        try FileManager.default.moveItem(at: original, to: moved)
+
+        let restarted = JobQueue(fileURL: file, runner: runner())
+        #expect(await restarted.restore())
+        await restarted.resolveNames(job.id, decision: .init(names: [:], confirmedByUser: false))
+        try await waitUntil { await restarted.snapshot.first?.state == .done }
+        let report = try #require(await restarted.snapshot.first?.report)
+        #expect(report.protocolPath?.contains("/after/protocols/") == true)
+        #expect(report.transcriptPath?.contains("/after/protocols/") == true)
+        #expect(!FileManager.default.fileExists(atPath: original.path))
         await restarted.stop()
     }
 }
