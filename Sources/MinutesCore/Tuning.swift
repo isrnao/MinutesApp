@@ -120,7 +120,11 @@ public enum Tuning {
         }
     }
     /// 判定のときに見せる、候補の前後の文字数。
-    static let glossaryContext = 45
+    package static let glossaryContext = 45
+    /// 読みと一言の説明だけ。長い応答で会議の処理を待たせない。
+    package static let glossaryNoteTokens = 80
+    /// 日本語変換中の連続した入力ごとにモデルを起動しない。
+    package static let glossaryNoteDelay: Duration = .milliseconds(800)
     /// 1 回の判定で聞く候補の数の上限。超えた分は、同じ語の判定がすべて一致したときだけ同じにする。
     static let glossaryReviewLimit = 40
     /// 用語の判定を待つ時間。過ぎたら補正なしで議事録を作る。

@@ -40,6 +40,10 @@ package struct ManagedMinutesWriter: PreparingMinutesWriter {
         try await run(review: nil, preparing: preparing, then: then)
     }
 
+    package func suggestNote(_ prompt: Prompt) async throws(WriterError) -> String {
+        try await run(review: nil, note: true) { _ in prompt }.text
+    }
+
     private struct Search: Sendable {
         let prompt: Prompt?
         let start: ContinuousClock.Instant
@@ -52,7 +56,10 @@ package struct ManagedMinutesWriter: PreparingMinutesWriter {
         return Search(prompt: body(), start: start, end: .now)
     }
 
-    private func run(review: Prompt?, preparing: (@Sendable () -> Prompt?)? = nil, then: @Sendable (String?) -> Prompt)
+    private func run(
+        review: Prompt?, note: Bool = false, preparing: (@Sendable () -> Prompt?)? = nil,
+        then: @Sendable (String?) -> Prompt
+    )
         async throws(WriterError) -> WrittenMinutes
     {
         guard !Task.isCancelled else { throw .cancelled }
@@ -91,7 +98,11 @@ package struct ManagedMinutesWriter: PreparingMinutesWriter {
         do throws(WriterError) {
             async let pending = Self.prepare(preparing)
             try await Self.ready(server, endpoint: endpoint, alias: alias, token: token, session: session)
-            let writer = OpenAIStreamWriter(endpoint: endpoint, model: alias, token: token, session: session)
+            let writer = OpenAIStreamWriter(
+                endpoint: endpoint, model: alias, token: token,
+                maxOutputTokens: note ? Tuning.glossaryNoteTokens : Tuning.maxOutputTokens,
+                totalTimeout: note ? Tuning.glossaryReviewTimeout : Tuning.llmTotalTimeout,
+                temperature: note ? 0 : nil, session: session)
             let readyAt = ContinuousClock.now
             let startup = readyAt - began
             var reply: String?
@@ -107,7 +118,8 @@ package struct ManagedMinutesWriter: PreparingMinutesWriter {
                 guard !Task.isCancelled else { throw .cancelled }
                 reviewed = ContinuousClock.now - start
             }
-            var measured = try await writer.writeMeasured(PromptContext.augment(then(reply)))
+            let prompt = then(reply)
+            var measured = try await writer.writeMeasured(note ? prompt : PromptContext.augment(prompt))
             if let search {
                 measured.glossaryOverlap = max(.zero, min(search.end, readyAt) - search.start)
             }

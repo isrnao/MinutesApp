@@ -18,7 +18,7 @@ struct MinutesApp: App {
             SettingsView(model: model, settings: model.settings)
         }
         Window("用語集", id: "glossary") {
-            GlossaryView(store: model.glossary)
+            GlossaryView(store: model.glossary, outputFolder: model.settings.outputFolder)
         }
         Window("内蔵テンプレート", id: "template") {
             TemplateEditorView(editor: model.templateEditor, settings: model.settings)

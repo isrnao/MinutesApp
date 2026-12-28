@@ -320,6 +320,14 @@ package actor GlossaryStore {
         return file.entries
     }
 
+    /// 一覧を開いてから別の登録があれば、その内容を古い一覧で消さない。
+    package func save(_ entries: [GlossaryEntry], ifUnchangedFrom original: [GlossaryEntry]) throws(StoreError) -> Bool
+    {
+        guard try load() == original else { return false }
+        try save(entries)
+        return true
+    }
+
     package func save(_ entries: [GlossaryEntry]) throws(StoreError) {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]

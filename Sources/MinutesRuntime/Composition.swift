@@ -2,6 +2,7 @@ import Darwin
 import Foundation
 import MinutesAudio
 import MinutesCore
+import MinutesLLM
 import MinutesML
 import MinutesPipeline
 
@@ -20,6 +21,16 @@ package enum Composition {
         var level: Int32 = 0
         var size = MemoryLayout.size(ofValue: level)
         return sysctlbyname("kern.memorystatus_vm_pressure_level", &level, &size, nil, 0) != 0 || level != 1
+    }
+
+    /// 録音やメモリ圧迫中は提案を見送る。CLI・議事録生成と同じモデルロックを使う。
+    @concurrent package static func suggestNote(_ input: GlossarySuggestion) async throws -> String? {
+        try await makeGate().withPermit(.minutesGeneration) {
+            guard !hasRecording(), !memoryPressure() else { throw CancellationError() }
+            let writer = ManagedMinutesWriter(executable: ModelPack.helper, model: ModelPack.installed.generation)
+            let reply = try await writer.suggestNote(input.prompt)
+            return GlossarySuggestion.note(from: reply, term: input.term)
+        }
     }
 
     static func hasRecording() -> Bool {
