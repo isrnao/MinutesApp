@@ -7,6 +7,8 @@ import SwiftUI
 struct PlaybackBar: View {
     let library: LibraryModel
     @State private var showsSizes = false
+    /// 音源を切り替えて長さを確かめている間も、時刻の幅を変えない。
+    @State private var wasLong = false
     private var playback: PlaybackModel { library.playback }
 
     var body: some View {
@@ -21,7 +23,7 @@ struct PlaybackBar: View {
                     HStack(spacing: 14) {
                         transport
                         // 幅は右の操作を優先し、残りをスライダーに使う。同じ優先度だと、録音合計の文字が省略される。
-                        timeline(minWidth: 180).layoutPriority(-1)
+                        timeline(minWidth: 120).layoutPriority(-1)
                         options
                     }
                     VStack(spacing: 6) {
@@ -46,6 +48,9 @@ struct PlaybackBar: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityHidden(captions.isEmpty)
         }
+        .onChange(of: playback.duration, initial: true) { _, new in
+            if let new { wasLong = Self.isLong(new) }
+        }
         .padding(.horizontal, 16)
         .padding(.top, 10)
         .padding(.bottom, 4)
@@ -55,12 +60,12 @@ struct PlaybackBar: View {
         .accessibilityLabel("録音の再生")
     }
 
-    /// 途中で出入りする知らせは 1 行にまとめ、行の数を変えない。
+    /// 途中で出入りする知らせは 1 行にまとめ、行の数を変えない。操作への返事を先に出し、消えたら続く状態を出す。
     private var captions: String {
         let passing = [playback.isRecording ? "録音中は再生できません" : nil, playback.notice].compactMap(\.self)
             .joined(separator: "　")
-        guard playback.duration != nil, !playback.canJump else { return passing }
-        return "録音と時刻が対応しないため、文字起こしの時刻からは移動できません" + (passing.isEmpty ? "" : "\n" + passing)
+        guard passing.isEmpty, playback.duration != nil, !playback.canJump else { return passing }
+        return "録音と時刻が対応しないため、文字起こしの時刻からは移動できません"
     }
 
     // MARK: 操作
@@ -98,13 +103,13 @@ struct PlaybackBar: View {
     }
 
     private func timeline(minWidth: CGFloat) -> some View {
-        let long = (playback.duration ?? 0) >= 3600
+        let long = playback.duration.map(Self.isLong) ?? wasLong
         return HStack(spacing: 8) {
-            Text(playback.canControl ? LibraryText.clock(playback.displayedPosition, long: long) : "--:--")
+            clock(playback.canControl ? playback.displayedPosition : nil, long: long, alignment: .trailing)
                 .accessibilityHidden(true)
             PositionSlider(playback: playback, position: playback.displayedPosition, duration: playback.duration)
                 .frame(minWidth: minWidth, idealWidth: minWidth, maxWidth: .infinity)
-            Text(playback.duration.map { LibraryText.clock($0, long: long) } ?? "--:--")
+            clock(playback.duration, long: long, alignment: .leading)
                 .accessibilityLabel("総時間")
                 .accessibilityValue(playback.duration.map(LibraryText.spoken) ?? "確認中")
         }
@@ -112,20 +117,27 @@ struct PlaybackBar: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
+    private static func isLong(_ seconds: Double) -> Bool { seconds >= 3600 }
+
+    /// 長さを確かめている間も、同じ幅を取る。
+    private func clock(_ seconds: Double?, long: Bool, alignment: Alignment) -> some View {
+        Text(LibraryText.clock(0, long: long)).hidden()
+            .overlay(alignment: alignment) {
+                Text(seconds.map { LibraryText.clock($0, long: long) } ?? "--:--").fixedSize()
+            }
+    }
+
     private var options: some View { HStack(spacing: 10) { optionViews } }
 
     @ViewBuilder private var optionViews: some View {
         sourceMenu
-        Menu {
+        SteadyMenu(title: Self.rateLabel(playback.rate), titles: PlaybackModel.rates.map(Self.rateLabel)) {
             ForEach(PlaybackModel.rates, id: \.self) { rate in
                 Toggle(
                     Self.rateLabel(rate),
                     isOn: Binding(get: { playback.rate == rate }, set: { _ in playback.setRate(rate) }))
             }
-        } label: {
-            Text(Self.rateLabel(playback.rate)).monospacedDigit()
         }
-        .fixedSize()
         .help("再生速度")
         .accessibilityLabel("再生速度")
         .accessibilityValue(Self.rateLabel(playback.rate))
@@ -137,25 +149,22 @@ struct PlaybackBar: View {
     }
 
     private var sourceMenu: some View {
-        Menu {
+        SteadyMenu(
+            title: playback.track.map(Self.sourceTitle) ?? "音源を選択",
+            titles: RecordingTrack.allCases.map(Self.sourceTitle)
+        ) {
             ForEach(RecordingTrack.allCases.filter { playback.files[$0] != nil }, id: \.self) { track in
                 Toggle(
-                    Self.sourceLabel(track) + (playback.problem(of: track).map { "（\($0.message)）" } ?? ""),
+                    track.label + (playback.problem(of: track).map { "（\($0.message)）" } ?? ""),
                     isOn: Binding(get: { playback.track == track }, set: { _ in library.selectTrack(track) }))
             }
-        } label: {
-            Text(playback.track.map { "音源：\($0.label)" } ?? "音源を選択")
         }
-        .fixedSize()
         .help("音源")
         .accessibilityLabel("音源")
         .accessibilityValue(playback.track?.label ?? "未選択")
     }
 
-    /// 今の設定から、過去の録音の中身は決められない。
-    private static func sourceLabel(_ track: RecordingTrack) -> String {
-        track == .mix ? track.label + "（マイク音声を含む場合あり）" : track.label
-    }
+    private static func sourceTitle(_ track: RecordingTrack) -> String { "音源：\(track.label)" }
 
     /// 選んだ音源だけでなく、会議の録音の全部の大きさ。
     @ViewBuilder private var sizes: some View {
@@ -192,6 +201,29 @@ struct PlaybackBar: View {
                 sizes
             }
         }
+    }
+}
+
+/// 選んだ項目で幅が変わらないメニュー。いちばん長い表示の幅を先に取る。
+private struct SteadyMenu<Items: View>: View {
+    let title: String
+    let titles: [String]
+    @ViewBuilder let items: Items
+
+    var body: some View {
+        Menu {
+            items
+        } label: {
+            ZStack(alignment: .leading) {
+                ForEach(titles, id: \.self) { Text($0).hidden() }
+                Text(title)
+            }
+            .monospacedDigit()
+        }
+        // 標準の形は、表示の文字だけを取り出して枠の幅を決める。ボタンの形なら、上の配置の幅になる。
+        .menuStyle(.button)
+        .buttonStyle(.bordered)
+        .fixedSize()
     }
 }
 
