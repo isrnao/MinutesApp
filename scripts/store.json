@@ -4,7 +4,7 @@
   "name": "議事ねこ",
   "file_name": "Gijineko",
   "minimum_macos": "14.2",
-  "category": "public.app-category.business",
+  "category": "public.app-category.productivity",
   "privacy_policy": "https://gijineko.com/privacy/local/",
   "support": "https://gijineko.com/support/setup/"
 }

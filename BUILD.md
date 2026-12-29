@@ -138,13 +138,47 @@ scripts/make_store.py
 
 `dist/store/` に、手元で試す版ができます。識別子に `.trial` が付くので、設定、データ、録音の許可はほかの版と分かれます。固定署名鍵と専用モデル v3 が必要です。
 
-提出用のパッケージには、Apple Distribution と Mac Installer Distribution の証明書、Mac App Store 用のプロビジョニングプロファイルが必要です。証明書の SHA-1 は `security find-identity -v` で確認します。
+### サンドボックスの確認
+
+次の動きは、サンドボックスの中でだけ変わりうるので、提出の前に実機で確かめます。二重に録らないよう、普段使いの MinutesApp は、録音や処理がないことを確かめて終了しておきます。
+
+- [ ] Slack などの Electron 系アプリ、Chrome、Safari の会議で、相手の声が入る
+- [ ] 会議の開始と終了を自動で見つける
+- [ ] 文字起こし、話者の整理、議事録の作成が最後まで進む
+- [ ] アプリを開き直しても、選んだ保存先に保存できる
+- [ ] 履歴から録音を聞き直せる。録音をゴミ箱へ移せる
+- [ ] 「議事録を修正…」で、保存先の外にある .md も直せる
+- [ ] 用語集で、読みと意味の候補が出る
+- [ ] 議事録の作成中にアプリを強制終了すると、`llama-server` も終わる
+- [ ] 「ログイン時に起動」を切り替えられる
+
+拒まれた操作は、確認の前に次を流しておくと見つけられます。ほかのアプリの名前の読み取りと、子のプログラムのメモリの計測が拒まれるのは、動作に影響しません。
+
+```bash
+/usr/bin/log stream --style compact --predicate 'sender == "Sandbox" AND eventMessage CONTAINS "deny"'
+```
+
+### 提出用のパッケージ
+
+| 用意するもの | 内容 |
+| --- | --- |
+| App ID | `com.gijineko`（Explicit）。Capabilities の追加は要らない |
+| 証明書と秘密鍵 | Apple Distribution と Mac Installer Distribution。後者はキーチェーンに `3rd Party Mac Developer Installer` と出る |
+| プロビジョニングプロファイル | 種類は Mac App Store Connect。上の App ID と Apple Distribution 証明書を選んで作る |
+
+証明書の SHA-1 は `security find-identity -v` で確認します。
 
 ```bash
 scripts/make_store.py --identity "$APP_SHA1" --installer "$INSTALLER_SHA1" --profile "$PROFILE"
 ```
 
-作るのは `.pkg` までで、Apple には送信しません。作業用にアプリの2倍と 1 GB（約13 GB）の空きが必要で、足りなければ始める前に止まります。証明書の種類、プロファイルのアプリ ID と期限、同梱するファイルの一覧、権限、モデルのハッシュが合わない場合も止まります。
+作るのは `.pkg` までで、Apple には送信しません。作業用にアプリの2倍と 1 GB（約13 GB）の空きが必要で、足りなければ始める前に止まります。証明書の種類、プロファイルのアプリ ID と期限、同梱するファイルの一覧、権限、モデルのハッシュが合わない場合も止まります。提出用の署名では手元で起動できないので、動作は TestFlight で確かめます。
+
+提出の画面で決めること:
+
+- **輸出コンプライアンス**　同梱の `llama-server` に BoringSSL が入っている（通信は `127.0.0.1` の http だけ）。該当するかを確かめてから答える。答えが決まるまで `ITSAppUsesNonExemptEncryption` は `Info.plist` に書かない
+- **審査用のメモ**　通信の権限（client と server）は、同梱の `llama-server` と `127.0.0.1` で話すためだけに使うことを書く
+- **カテゴリ**　アプリの設定は「仕事効率化」（`public.app-category.productivity`）。App Store Connect でも同じものを選ぶ
 
 ## 声の照合用モデル
 

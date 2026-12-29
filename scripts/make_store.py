@@ -76,12 +76,14 @@ def app_name(trial):
 
 
 def find_signer(fingerprint, kinds, identities):
-    """指紋の一致する、提出に使える種類の証明書だけを受け付ける。"""
+    """指紋の一致する、提出に使える種類の証明書だけを受け付け、その名前を返す。"""
     if not re.fullmatch("[0-9A-Fa-f]{40}", fingerprint):
         raise ValueError("証明書の SHA-1 指紋を指定してください")
     names = re.findall(r"\b" + fingerprint.upper() + r' "([^"]+)"', identities)
-    if not any(name.startswith(tuple(kind + ": " for kind in kinds)) for name in names):
+    names = [name for name in names if name.startswith(tuple(kind + ": " for kind in kinds))]
+    if not names:
         raise ValueError(f"指紋の一致する有効な証明書がありません（{'、'.join(kinds)}）")
+    return names[0]
 
 
 def local_signer():
@@ -155,6 +157,7 @@ def build_candidate():
 def assemble(source, app, models, trial, notices, profile):
     """候補を複製し、ストア版の中身にする。まだ署名しない。"""
     contents = app / "Contents"
+    release.run("codesign", "--verify", "--deep", "--strict", source)
     release.run("ditto", "--clone", "--noextattr", "--noacl", "--norsrc", source, app)
     release.inventory(app)
     shutil.rmtree(contents / "_CodeSignature")
@@ -193,15 +196,18 @@ def sign(app, info, identity, extra, distribution, work):
     libraries = sorted((contents / "Frameworks").glob("*.dylib"))
     # codesign は、置き換えのたびに1行ずつ知らせる。失敗したときだけ出力を見せる。
     together(*(lambda lib=lib: release.output(*base, lib) for lib in libraries))
+    # 注記の入った原本は、そのまま渡さず書き直す。
+    entitlements = {**plistlib.loads((SUPPORT / "App.entitlements").read_bytes()), **extra}
+    files = {"app": work / "app.entitlements", "helper": work / "helper.entitlements"}
+    files["app"].write_bytes(plistlib.dumps(entitlements))
+    files["helper"].write_bytes(plistlib.dumps(plistlib.loads((SUPPORT / "Helper.entitlements").read_bytes())))
     for name, suffix in HELPERS.items():
         # 手元の署名には Team ID が無く、Hardened Runtime では独自の dylib を読めない。
         runtime = ["--options", "runtime"] if distribution or name != "llama-server" else []
         release.run(*base, *runtime, "--identifier", f"{info['CFBundleIdentifier']}.{suffix}",
-                    "--entitlements", SUPPORT / "Helper.entitlements", contents / "Helpers" / name)
-    entitlements = {**plistlib.loads((SUPPORT / "App.entitlements").read_bytes()), **extra}
-    path = work / "app.entitlements"
-    path.write_bytes(plistlib.dumps(entitlements))
-    release.run(*base, "--options", "runtime", "--identifier", info["CFBundleIdentifier"], "--entitlements", path, app)
+                    "--entitlements", files["helper"], contents / "Helpers" / name)
+    release.run(*base, "--options", "runtime", "--identifier", info["CFBundleIdentifier"],
+                "--entitlements", files["app"], app)
     return entitlements
 
 
@@ -228,6 +234,7 @@ def check_app(app, info, entitlements, notices, profile):
 
 
 def make_package(app, installer, target, size):
+    """installer は証明書の名前。productbuild の説明にあるのは名前での指定だけで、指紋は使えると書かれていない。"""
     # モデルは圧縮が効かず、できあがりはアプリとほぼ同じ大きさ。productbuild は作業用にもう1つ分を使う。
     free, needed = shutil.disk_usage(target.parent).free, 2 * size + GIB
     if free < needed:
@@ -242,12 +249,12 @@ def main(args):
     distribution = bool(args.identity)
     if any((args.identity, args.installer, args.profile)) and not all((args.identity, args.installer, args.profile)):
         raise ValueError("提出用には --identity、--installer、--profile の3つが必要です")
-    extra = {}
+    extra, installer = {}, None
     if distribution:
         find_signer(args.identity, ("Apple Distribution", "3rd Party Mac Developer Application"),
                     release.output("security", "find-identity", "-v", "-p", "codesigning"))
-        find_signer(args.installer, ("3rd Party Mac Developer Installer", "Mac Installer Distribution"),
-                    release.output("security", "find-identity", "-v"))
+        installer = find_signer(args.installer, ("3rd Party Mac Developer Installer", "Mac Installer Distribution"),
+                                release.output("security", "find-identity", "-v"))
         data = subprocess.check_output(["security", "cms", "-D", "-i", args.profile])
         extra = check_profile(plistlib.loads(data), STORE["bundle_id"], args.identity)
     identity = args.identity or local_signer()
@@ -268,7 +275,7 @@ def main(args):
             size = check_app(app, info, entitlements, notices, args.profile)
             if distribution:
                 package = out / f"{STORE['file_name']}-{info['CFBundleVersion']}.pkg"
-                make_package(app, args.installer, package, size)
+                make_package(app, installer, package, size)
                 (out / (package.name + ".sha256")).write_text(f"{checksum(package)}  {package.name}\n")
             out.rename(destination)
     finally:

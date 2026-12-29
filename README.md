@@ -107,7 +107,7 @@ M1 Pro・16 GB では、約76秒の架空会議を約50秒で議事録にしま�
 
 - アプリは外部と通信しません。議事録の LLM への送信も `127.0.0.1` だけです。
 - テレメトリ、更新の確認、モデルの自動取得はありません。通信するのは、導入時の `scripts/fetch_assets.py` だけです。
-- 録音と議事録は、選んだ保存先に残ります。覚えた声、用語集、処理の記録は `~/Library/Application Support/MinutesApp/` に、本人だけが読める権限で保存します。
+- 録音と議事録は、選んだ保存先に残ります。覚えた声、用語集、処理の記録は `~/Library/Application Support/MinutesApp/` に、本人だけが読める権限で保存します（Mac App Store 版は `~/Library/Containers/com.gijineko/` の中）。
 - 動作の記録（ログ）に、会議名、名前、本文を入れません。
 
 ## 制約

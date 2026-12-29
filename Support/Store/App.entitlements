@@ -2,14 +2,18 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <!-- Mac App Store 版の本体。App ID と Team ID は、署名のときにプロファイルから足す。 -->
     <key>com.apple.security.app-sandbox</key>
     <true/>
+    <!-- マイク。システムオーディオ録音は Info.plist の NSAudioCaptureUsageDescription で尋ねる。 -->
     <key>com.apple.security.device.audio-input</key>
     <true/>
+    <!-- 保存先、テンプレート、修正する議事録。選んだものを次の起動でも使う。 -->
     <key>com.apple.security.files.bookmarks.app-scope</key>
     <true/>
     <key>com.apple.security.files.user-selected.read-write</key>
     <true/>
+    <!-- 同梱の llama-server が 127.0.0.1 で待ち受け（server）、本体がつなぐ（client）。外部とは通信しない。 -->
     <key>com.apple.security.network.client</key>
     <true/>
     <key>com.apple.security.network.server</key>

@@ -5,6 +5,7 @@ import hashlib
 from pathlib import Path
 import plistlib
 import re
+import shutil
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -46,6 +47,9 @@ class Configuration(unittest.TestCase):
         for key in ("privacy_policy", "support"):
             path = store.STORE[key].split("gijineko.com/")[1]
             self.assertTrue((store.ROOT / "website" / path / "index.html").is_file(), path)
+        # データの消し方の案内が、提出する版の専用領域を指している。
+        privacy = (store.ROOT / "website/privacy/local/index.html").read_text(encoding="utf-8")
+        self.assertIn(f"~/Library/Containers/{store.STORE['bundle_id']}<", privacy)
 
     def test_finder_name_can_be_localized(self):
         for trial in (False, True):
@@ -55,8 +59,9 @@ class Configuration(unittest.TestCase):
     def test_entitlements_stay_minimal(self):
         app, helper = (plistlib.loads((store.SUPPORT / f"{name}.entitlements").read_bytes()) for name in ("App", "Helper"))
         self.assertEqual(set(helper), {"com.apple.security.app-sandbox", "com.apple.security.inherit"})
-        self.assertTrue(app["com.apple.security.app-sandbox"])
-        self.assertNotIn("com.apple.security.inherit", app)
+        self.assertEqual(set(app), {"com.apple.security." + name for name in (
+            "app-sandbox", "device.audio-input", "files.bookmarks.app-scope", "files.user-selected.read-write",
+            "network.client", "network.server")})
         self.assertTrue(all(value is True for value in (*app.values(), *helper.values())))
 
     def test_command_line_tool_is_left_out(self):
@@ -73,7 +78,8 @@ class Signing(unittest.TestCase):
         for name in ("Apple Development: Test", "Developer ID Application: Test", "MinutesApp Local Signing"):
             with self.assertRaises(ValueError):
                 store.find_signer(IDENTITY, kinds, f'  1) {IDENTITY} "{name}"')
-        store.find_signer(IDENTITY.lower(), kinds, f'  1) {IDENTITY} "Apple Distribution: Test (TEAM123456)"')
+        name = "Apple Distribution: Test (TEAM123456)"
+        self.assertEqual(store.find_signer(IDENTITY.lower(), kinds, f'  1) {IDENTITY} "{name}"'), name)
         with self.assertRaises(ValueError):
             store.find_signer("short", kinds, "")
 
@@ -100,6 +106,85 @@ class Signing(unittest.TestCase):
                 store.main(args)
             command.assert_not_called()
             build.assert_not_called()
+
+
+class Submission(unittest.TestCase):
+    """提出用の組み立て。証明書が無くても、署名の順序、権限、中身を確かめられるよう、外部のコマンドを置き換える。"""
+
+    INSTALLER, INSTALLER_NAME = "E" * 40, "3rd Party Mac Developer Installer: Test (TEAM123456)"
+
+    def test_package_is_signed_inside_out_and_contains_the_profile(self):
+        calls, signed, packed = [], {}, {}
+
+        def run(*args):
+            calls.append([str(a) for a in args])
+            if args[0] == "ditto":
+                shutil.copytree(args[-2], args[-1])
+            elif args[0] == "codesign" and "--entitlements" in args:
+                signed[Path(args[-1])] = plistlib.loads(Path(args[args.index("--entitlements") + 1]).read_bytes())
+                if args[-1].suffix == ".app":
+                    (args[-1] / "Contents/_CodeSignature").mkdir()
+                    (args[-1] / "Contents/_CodeSignature/CodeResources").touch()
+            elif args[0] == "productbuild":
+                app = args[args.index("--component") + 1]
+                packed["names"] = {str(p.relative_to(app / "Contents")) for p in app.rglob("*") if p.is_file()}
+                packed["info"] = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+                args[-1].write_bytes(b"package")
+
+        def output(*args):
+            if args[0] == "security":
+                return (f'  1) {IDENTITY} "Apple Distribution: Test (TEAM123456)"\n'
+                        f'  2) {self.INSTALLER} "{self.INSTALLER_NAME}"\n')
+            calls.append([str(a) for a in args])
+            return ""
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            contents = root / store.release.APP / "Contents"
+            names = store.expected_files(None, {}, None) - {"Resources/PrivacyInfo.xcprivacy"}
+            for name in {*names, "Helpers/minutes-asr"}:
+                if not name.startswith(("Resources/Models/", "Resources/ja.lproj/")):
+                    (contents / name).parent.mkdir(parents=True, exist_ok=True)
+                    (contents / name).touch()
+            (contents / "Info.plist").write_bytes((store.ROOT / "Support/Info.plist").read_bytes())
+            provision = root / "store.provisionprofile"
+            provision.write_bytes(plistlib.dumps(profile()))
+
+            def copy_models(_, target):
+                for name in (*store.release.manifest(), "checksums.json"):
+                    (target / name).parent.mkdir(parents=True, exist_ok=True)
+                    (target / name).touch()
+
+            args = Namespace(identity=IDENTITY, installer=self.INSTALLER, profile=provision, candidate=root,
+                             models=root, output=root / "out")
+            with patch.multiple(store.release, run=run, output=output, copy_models=copy_models,
+                                notice_files=lambda _: {}, haas_notices=lambda _: {}, inventory=lambda _: None,
+                                check_models=lambda _: None, check_private_paths=lambda _: None), \
+                    patch.object(store, "verify_frameworks"), \
+                    patch.object(store, "toolchain", return_value={"DTXcode": "2700"}), \
+                    patch.object(store, "signed_entitlements", lambda target: signed[target]), \
+                    patch.object(store.subprocess, "check_output", lambda _: provision.read_bytes()), \
+                    patch("builtins.print"):
+                store.main(args)
+            made = sorted(p.suffix for p in args.output.iterdir() if p.is_file())
+            self.assertTrue((contents / "Helpers/minutes-asr").exists(), "元の候補は変えない")
+
+        self.assertEqual(made, [".pkg", ".sha256"])
+        self.assertIn("embedded.provisionprofile", packed["names"])
+        self.assertIn("Resources/PrivacyInfo.xcprivacy", packed["names"])
+        self.assertNotIn("Helpers/minutes-asr", packed["names"])
+        self.assertEqual(packed["info"]["CFBundleIdentifier"], "com.gijineko")
+        # App ID は本体だけに付ける。
+        app_ids = {target.name: value.get("com.apple.application-identifier") for target, value in signed.items()}
+        self.assertEqual(app_ids, {"Gijineko.app": "TEAM123456.com.gijineko", "speech": None, "llama-server": None})
+        order = [Path(c[-1]) for c in calls if c[:2] == ["codesign", "--force"]]
+        self.assertTrue(all(p.suffix == ".dylib" for p in order[:-3]))
+        self.assertEqual([p.name for p in order[-3:]], ["speech", "llama-server", "Gijineko.app"])
+        for call in calls:
+            if call[:2] == ["codesign", "--force"] and not call[-1].endswith(".dylib"):
+                self.assertIn("runtime", call)
+        product = next(c for c in calls if c[0] == "productbuild")
+        self.assertEqual(product[product.index("--sign") + 1], self.INSTALLER_NAME)
 
 
 class Contents(unittest.TestCase):
