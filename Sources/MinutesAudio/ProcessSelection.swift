@@ -1,9 +1,11 @@
+import CoreAudio
 import Darwin
 import Foundation
 
 /// タップする相手のプロセスを選ぶ。
 ///
-/// 1. 会議アプリの bundle の中の実行ファイルを持つプロセスを全部集める（Electron 系は親だけをタップすると無音）。
+/// 1. 音を扱うプロセスのうち、会議アプリの bundle の中の実行ファイルを持つものを全部集める
+///    （Electron 系は親だけをタップすると無音）。
 /// 2. Chromium の音声サービス（`--utility-sub-type=audio.mojom.AudioService`）があれば、ほかの `--type=` の子を外す
 ///    （音声サービスと video_capture を一緒にタップすると、集約デバイスが IO を回さない。macOS 14.6.1）。
 package enum ProcessSelection {
@@ -43,11 +45,11 @@ package enum ProcessSelection {
         return "/" + parts[...end].joined(separator: "/")
     }
 
-    /// bundle の中の実行ファイルを持つプロセス。
+    /// bundle の中の実行ファイルを持ち、音を扱うプロセス。
     static func pids(inBundle bundleURL: URL) -> [pid_t] {
         // `owningApp` の場所は実行ファイルの実際のパスなので、そのまま比べる（リンクを解くと /private が落ちて合わなくなる）。
         let prefix = bundleURL.path + "/"
-        return allPIDs().filter { pid in
+        return audioPIDs().filter { pid in
             guard let path = executablePath(pid) else { return false }
             return isInside(path: path, bundlePrefix: prefix)
         }
@@ -68,14 +70,26 @@ package enum ProcessSelection {
         }.map(\.pid)
     }
 
-    private static func allPIDs() -> [pid_t] {
-        let count = proc_listpids(UInt32(PROC_ALL_PIDS), 0, nil, 0)
-        guard count > 0 else { return [] }
-        var pids = [pid_t](repeating: 0, count: Int(count) / MemoryLayout<pid_t>.size + 32)
-        let bytes = pids.withUnsafeMutableBytes {
-            proc_listpids(UInt32(PROC_ALL_PIDS), 0, $0.baseAddress, Int32($0.count))
+    /// Core Audio につながっているプロセス。タップできるのは、この一覧にあるものだけ。
+    /// 全プロセスの一覧（`proc_listpids`）は App Sandbox が拒み、親だけのタップ（無音）になるので使わない。
+    private static func audioPIDs() -> [pid_t] {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyProcessObjectList, mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr, size > 0 else { return [] }
+        var objects = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &objects) == noErr else { return [] }
+        address.mSelector = kAudioProcessPropertyPID
+        return objects.prefix(Int(size) / MemoryLayout<AudioObjectID>.size).compactMap { object in
+            var pid: pid_t = 0
+            var length = UInt32(MemoryLayout<pid_t>.size)
+            guard AudioObjectGetPropertyData(object, &address, 0, nil, &length, &pid) == noErr, pid > 0 else {
+                return nil
+            }
+            return pid
         }
-        return Array(pids.prefix(Int(bytes) / MemoryLayout<pid_t>.size)).filter { $0 > 0 }
     }
 
     private static func executablePath(_ pid: pid_t) -> String? {
