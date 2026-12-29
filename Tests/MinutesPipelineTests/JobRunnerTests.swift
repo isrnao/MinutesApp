@@ -365,6 +365,26 @@ actor PromptBox {
         #expect(transcript == "[00:00] 一")
     }
 
+    /// 発言の無い録音から、架空の議事録を作らない。文字起こしのファイルは残し、失敗とは区別する。
+    @Test(arguments: [[String](), ["  "]])
+    func recordingWithoutSpeechHasNoMinutes(texts: [String]) async throws {
+        let audio = try FakeAudio.input(in: root, name: "a.wav")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let writer = FakeWriter(result: .success("# 議事録 - 架空の会議"))
+        let runner = JobRunner(
+            dependencies: dependencies(
+                transcriber: FakeTranscriber(segments: [.single: texts.map { line(0, 1, $0) }]),
+                diarizer: FakeDiarizer(results: [:]), writer: writer))
+        let report = await runner.run(
+            JobSpec(title: "a", meetingStart: nil, enqueuedAt: start, audio: .single(audio)),
+            naming: FixedNamingResolver())
+        #expect(report.state == "done")
+        #expect(report.transcriptPath != nil)
+        #expect(report.protocolPath == nil)
+        #expect(!report.warnings.contains(JobRunner.minutesFailedWarning))
+        #expect(await writer.seen.prompt == nil)
+    }
+
     @Test func oneTrackFailingContinuesWithTheOther() async throws {
         let app = try FakeAudio.input(in: root, name: "y_app.wav")
         let mic = try FakeAudio.input(in: root, name: "y_mic.wav")

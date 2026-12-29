@@ -106,7 +106,6 @@ extension JobRunner {
         var segments = job.segments
         let micLabel = job.spec.settings?.micLabel ?? deps.micLabel
         var note = job.viability.transcriptNote
-        var omitted = false
         if let topology = job.plan.topology {
             // 旧版で両側が Remote の場合、片側だけの録音なら保存済みの判定から音源を復元できる。
             if case .dual = job.spec.audio, micLabel == SpeakerAssigner.remoteLabel,
@@ -118,7 +117,6 @@ extension JobRunner {
                     for i in segments.indices where segments[i].track == nil { segments[i].track = track }
                 case .both, .neither:
                     if !excluded.isEmpty {
-                        omitted = true
                         warnings.append("Legacy transcript lines with ambiguous audio sources were omitted")
                         note = "旧版の録音で音源を区別できないため、除外した話者を含む可能性のある行を省きました。元の録音から再処理してください。"
                     }
@@ -127,6 +125,8 @@ extension JobRunner {
             segments = SpeakerAssigner.label(
                 segments, topology: topology, names: names, micLabel: micLabel, excluded: excluded)
         }
-        return (segments.transcriptText(note: note), !omitted || !segments.isEmpty)
+        // 発言が無いまま頼むと、生成モデルがテンプレートに合わせて架空の議題やタスクを書く。
+        let spoken = segments.contains { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        return (segments.transcriptText(note: note), spoken)
     }
 }
