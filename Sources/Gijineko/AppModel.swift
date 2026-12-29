@@ -135,7 +135,7 @@ final class AppModel {
         started = true
         Composition.enableOfflineMode()
         // 常駐アプリなので、macOS に終了させない。
-        ProcessInfo.processInfo.disableAutomaticTermination("MinutesApp stays resident")
+        ProcessInfo.processInfo.disableAutomaticTermination("Gijineko stays resident")
         observeMemoryPressure()
         checkPermissions()
         notifier.onDecline = { [weak self] id in

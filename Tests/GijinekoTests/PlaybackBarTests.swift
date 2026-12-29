@@ -3,7 +3,7 @@ import MinutesPipeline
 import SwiftUI
 import Testing
 
-@testable import MinutesApp
+@testable import Gijineko
 
 /// 再生バーの配置。描いた画像で確かめる。
 @MainActor struct PlaybackBarTests {

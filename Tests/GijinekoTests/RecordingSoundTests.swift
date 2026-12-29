@@ -4,7 +4,7 @@ import MinutesCore
 import MinutesPipeline
 import Testing
 
-@testable import MinutesApp
+@testable import Gijineko
 @testable import MinutesRuntime
 
 /// 会議の録音と、再生・試聴の音を重ねない。

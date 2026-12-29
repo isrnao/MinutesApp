@@ -3,12 +3,12 @@ import MinutesAudio
 import MinutesCore
 import Testing
 
-@testable import MinutesApp
+@testable import Gijineko
 @testable import MinutesPipeline
 
 /// 架空の会議を、アプリが保存する形で一時フォルダに置く。
 struct SampleFolder {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent("minutes-app-\(UUID().uuidString)")
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("gijineko-\(UUID().uuidString)")
     static let start = Date(timeIntervalSince1970: 1_798_419_600)
     static let transcript = "[00:00] A: おはようございます。\n[00:02] B: 13:00 からです。\n[00:04] A: はい。"
 

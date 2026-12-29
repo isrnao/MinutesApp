@@ -115,7 +115,7 @@ def check_profile(profile, bundle_id, identity, now=None):
 
 def expected_files(app, notices, profile):
     """入っていてよいファイルの一覧。これと1つでも違えば止める。"""
-    names = {"Info.plist", "_CodeSignature/CodeResources", "MacOS/MinutesApp"}
+    names = {"Info.plist", "_CodeSignature/CodeResources", "MacOS/Gijineko"}
     names |= {"Helpers/" + name for name in HELPERS}
     names |= {"Frameworks/" + name for name in LOCK["llama_sha256"] if name.endswith(".dylib")}
     names |= {"Resources/" + name for name in (
@@ -174,7 +174,7 @@ def assemble(source, app, models, trial, notices, profile):
     (resources / "ja.lproj/InfoPlist.strings").write_text(
         f'CFBundleDisplayName = "{name}";\nCFBundleName = "{name}";\n', encoding="utf-8")
     # デバッグ用の記号表とエラー表示に残る、ビルドした Mac のフォルダ名を消す。モデルを入れる前に全体を調べる。
-    release.run("strip", "-S", contents / "MacOS/MinutesApp")
+    release.run("strip", "-S", contents / "MacOS/Gijineko")
     release.hide_build_folder(contents / "Helpers/speech")
     release.check_private_paths(app)
     release.copy_models(models, resources / "Models")

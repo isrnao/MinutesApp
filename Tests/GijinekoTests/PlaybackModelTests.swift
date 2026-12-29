@@ -2,7 +2,7 @@ import Foundation
 import MinutesCore
 import Testing
 
-@testable import MinutesApp
+@testable import Gijineko
 @testable import MinutesPipeline
 
 @MainActor

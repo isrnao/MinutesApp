@@ -1,5 +1,5 @@
 #!/bin/bash
-# MinutesApp.app を dist/ に作って署名する。/Applications には置かない（置くのはユーザーの確認を取ってから）。
+# Gijineko.app を dist/ に作って署名する。/Applications には置かない（置くのはユーザーの確認を取ってから）。
 # 通常は固定署名。MINUTES_VERIFY_ONLY=1 のときだけ鍵不要の検証用候補を別に作る。
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
@@ -12,7 +12,7 @@ MINUTES_LLAMA_DIR="$(/usr/bin/python3 -B scripts/prepare_local.py --llama)"
 mkdir -p "$destination"
 stage="$(mktemp -d "$destination/.packing.XXXXXXXX")"
 trap 'rm -rf "$stage"' EXIT
-APP="$stage/MinutesApp.app"
+APP="$stage/Gijineko.app"
 
 if [ "${MINUTES_VERIFY_ONLY:-0}" = 1 ]; then
     if [ "${MINUTES_REQUIRE_SIGNING:-0}" = 1 ]; then
@@ -28,7 +28,9 @@ else
         echo "同名の署名鍵が複数あります。SIGN_NAME を確認してください" >&2
         exit 1
     fi
-    previous="$destination/MinutesApp.app"
+    previous="$destination/Gijineko.app"
+    # 改名前の版（MinutesApp.app）しかなければ、それと証明書を照合する。
+    [ -d "$previous" ] || previous="$destination/MinutesApp.app"
     if [ -d "$previous" ] && [ -n "$identity" ]; then
         old="$(codesign -d -r- "$previous" 2>&1 | sed -n 's/.*certificate leaf = H"\([0-9a-fA-F]*\)".*/\1/p' | tr a-f A-F)"
         if [ -n "$old" ] && [ "$identity" != "$old" ]; then
@@ -44,10 +46,10 @@ fi
 
 scripts/build.sh "$configuration"
 bin_dir="$(minutes_swift build -c "$configuration" --show-bin-path)"
-binary="$bin_dir/MinutesApp"
+binary="$bin_dir/Gijineko"
 
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$binary" "$APP/Contents/MacOS/MinutesApp"
+cp "$binary" "$APP/Contents/MacOS/Gijineko"
 cp Support/Icons/{AppIcon.icns,MenuFrames.json} "$APP/Contents/Resources/"
 for state in Idle Watching Recording Processing Diarizing AwaitingNames Writing PermissionMissing; do
     cp Support/Icons/Menu"${state}"{Template,Template@2x,Frames}.png "$APP/Contents/Resources/"
@@ -100,11 +102,11 @@ codesign --verify --strict "$APP/Contents/Helpers/minutes-asr"
 
 if [ -n "$identity" ]; then
     codesign --force --sign "$identity" --identifier "local.llm-minutes.app" \
-        --entitlements Support/MinutesApp.entitlements "$APP"
+        --entitlements Support/Gijineko.entitlements "$APP"
     echo "署名: $SIGN_NAME ($identity)"
 else
     codesign --force --sign - --identifier "local.llm-minutes.app" \
-        --entitlements Support/MinutesApp.entitlements "$APP"
+        --entitlements Support/Gijineko.entitlements "$APP"
     echo "署名: 簡易署名（ビルド検証専用）"
 fi
 codesign --verify --deep --strict "$APP"
@@ -115,10 +117,10 @@ codesign -d -r- "$APP" 2>&1 | sed -n 's/^designated => /指定要件: /p'
 "$APP/Contents/Helpers/minutes-asr" version
 mkdir "$stage/bin"
 cp "$bin_dir/minutes" "$stage/bin/"
-mkdir "$stage/bin/MinutesApp_MinutesRuntime.bundle"
-cp "$APP/Contents/Resources/"{ja_v4.md,shared_models.json} "$stage/bin/MinutesApp_MinutesRuntime.bundle/"
-ln -s ../MinutesApp.app/Contents/Helpers "$stage/bin/Helpers"
-ln -s ../MinutesApp.app/Contents/Frameworks "$stage/bin/Frameworks"
+mkdir "$stage/bin/Gijineko_MinutesRuntime.bundle"
+cp "$APP/Contents/Resources/"{ja_v4.md,shared_models.json} "$stage/bin/Gijineko_MinutesRuntime.bundle/"
+ln -s ../Gijineko.app/Contents/Helpers "$stage/bin/Helpers"
+ln -s ../Gijineko.app/Contents/Frameworks "$stage/bin/Frameworks"
 "$stage/bin/minutes" version
 
 if [ -d "$HOME/Library/Application Support/MinutesApp/Models/v3" ] && [ "${MINUTES_CANDIDATE_ONLY:-0}" != 1 ]; then
@@ -130,12 +132,14 @@ if [ "${MINUTES_CANDIDATE_ONLY:-0}" = 1 ]; then
     echo "検証用　$candidate"
     exit 0
 fi
-if [ -e "$destination/MinutesApp.app" ] || { [ -d "$stage/bin" ] && [ -e "$destination/bin" ]; }; then
+if [ -e "$destination/Gijineko.app" ] || [ -e "$destination/MinutesApp.app" ] || { [ -d "$stage/bin" ] && [ -e "$destination/bin" ]; }; then
     backup="$(mktemp -d "$destination/previous.XXXXXXXX")"
-    if [ -e "$destination/MinutesApp.app" ]; then mv "$destination/MinutesApp.app" "$backup/"; fi
+    for old in Gijineko MinutesApp; do
+        if [ -e "$destination/$old.app" ]; then mv "$destination/$old.app" "$backup/"; fi
+    done
     if [ -d "$stage/bin" ] && [ -e "$destination/bin" ]; then mv "$destination/bin" "$backup/"; fi
     echo "前の版を保管しました　$backup"
 fi
 mv "$APP" "$destination/"
 if [ -d "$stage/bin" ]; then mv "$stage/bin" "$destination/"; fi
-echo "作成　$destination/MinutesApp.app"
+echo "作成　$destination/Gijineko.app"

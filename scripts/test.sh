@@ -1,7 +1,7 @@
 #!/bin/bash
 # テストを流す。引数はそのまま swift test に渡す（例: scripts/test.sh --filter SegmentBuilder）。
 # モデルを使うテストは、モデルがあるときだけ動く（.enabled(if:)）。モデルを使うテストも流すときは、
-# 普段使いの MinutesApp が録音・処理中でないことを先に確かめる。
+# 普段使いの Gijineko が録音・処理中でないことを先に確かめる。
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 minutes_check_toolchain

@@ -107,7 +107,7 @@ def render(notices):
         body = "\n".join(line.rstrip() for line in text.splitlines()).strip("\n")
         groups.setdefault(body, []).append(label)
     out = [f"llama-server（llama.cpp {TAG}）に組み込まれた Web 画面の部品とライセンス",
-           "scripts/collect_ui_licenses.py で公開元から集めた。MinutesApp はこの画面を使わない。",
+           "scripts/collect_ui_licenses.py で公開元から集めた。Gijineko はこの画面を使わない。",
            "llama.cpp のロゴの出典は @ggml-org/llama-brand。商用の再配布の条件はその BRAND-USAGE.md にある。"]
     for body, labels in sorted(groups.items(), key=lambda item: sorted(item[1])):
         out += ["", "=" * 78, *sorted(set(labels)), "-" * 78, "", body]

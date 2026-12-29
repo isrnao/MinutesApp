@@ -17,13 +17,13 @@ from verify_haas import FILES as HAAS
 from prepare_local import ROOT, LOCK, FLUID, checksum
 from verify_bundle import verify as verify_frameworks
 
-APP = "MinutesApp.app"
+APP = "Gijineko.app"
 BUNDLE = "local.llm-minutes.app"
 MENU_STATES = ("Idle", "Watching", "Recording", "Processing", "Diarizing", "AwaitingNames", "Writing", "PermissionMissing")
 ICONS = ("AppIcon.icns", "MenuFrames.json") + tuple(
     f"Menu{state}{kind}.png" for state in MENU_STATES for kind in ("Template", "Template@2x", "Frames"))
 NOTICES = {
-    "MinutesApp-LICENSE.txt": ROOT / "LICENSE",
+    "Gijineko-LICENSE.txt": ROOT / "LICENSE",
     "THIRD_PARTY_NOTICES.md": ROOT / "THIRD_PARTY_NOTICES.md",
     "FluidAudio-LICENSE": FLUID / "LICENSE",
     "LocalVQE-LICENSE.txt": ROOT / "Support/LocalVQE-LICENSE.txt",
@@ -36,7 +36,7 @@ NOTICES = {
 UPSTREAM_NOTICES = {
     "CC-BY-4.0.txt": "176bb6930255c9859428728b4b5bdeb2ee40ae21",  # FluidInference/speaker-diarization-coreml LICENSE
     "cpp-httplib-LICENSE.txt": "3e5ed359a2bb16f52c383745c25f14bb7a81c9e4",  # llama.cpp b13030 vendor/cpp-httplib/LICENSE
-    "llama-ui-LICENSES.txt": "82b3a93c196c757f963707333d3447f92faf1341",  # scripts/collect_ui_licenses.py の出力（llama.cpp b13030）
+    "llama-ui-LICENSES.txt": "14fdc0b6f15f0be7fe3e007a2790d19c05b335e5",  # scripts/collect_ui_licenses.py の出力（llama.cpp b13030）
     "nlohmann-json-LICENSE.txt": "b5a10275c1cdff6d2d1b4d84f51922d42499dec5",  # llama.cpp b13030 licenses/LICENSE-jsonhpp
     "BoringSSL-LICENSE.txt": "37a5b7439bf6d245179326da069fa561e20067ef",  # google/boringssl 0.20261105.0 LICENSE
     "OpenMDW-1.1.txt": "ec297ac5456384786644013ec196da33b916be97",  # OpenMDW/OpenMDW 1.1/LICENSE.OpenMDW-1.1
@@ -44,8 +44,8 @@ UPSTREAM_NOTICES = {
 MODELS = "Models"
 LICENSES = "ライセンス"
 GUIDE = "はじめに.html"
-REHEARSAL = "MinutesApp-REHEARSAL-DO-NOT-DISTRIBUTE"
-PERSONAL = "MinutesApp-personal"
+REHEARSAL = "Gijineko-REHEARSAL-DO-NOT-DISTRIBUTE"
+PERSONAL = "Gijineko-personal"
 
 
 def output(*args):
@@ -121,7 +121,7 @@ def guide(personal):
 def inventory(app, notices=()):
     """アプリ以外のデータやリンクを署名・公証に持ち込まない。"""
     expected = {"Contents/" + p for p in (
-        "Info.plist", "_CodeSignature/CodeResources", "MacOS/MinutesApp", "Helpers/llama-server",
+        "Info.plist", "_CodeSignature/CodeResources", "MacOS/Gijineko", "Helpers/llama-server",
         "Helpers/minutes-asr", "Helpers/speech", "Resources/ja_v4.md", "Resources/shared_models.json")}
     expected.update("Contents/Resources/" + name for name in ICONS)
     expected.update("Contents/Frameworks/" + k for k in LOCK["llama_sha256"] if k.endswith(".dylib"))
@@ -143,7 +143,7 @@ def inventory(app, notices=()):
         raise ValueError("配布に必要なファイルが不足しています")
     contents = app / "Contents"
     info = plistlib.loads((contents / "Info.plist").read_bytes())
-    if info.get("CFBundleIdentifier") != BUNDLE or info.get("CFBundleExecutable") != "MinutesApp":
+    if info.get("CFBundleIdentifier") != BUNDLE or info.get("CFBundleExecutable") != "Gijineko":
         raise ValueError("アプリの識別子が一致しません")
     if any(info.get(key) != "議事ねこ" for key in ("CFBundleName", "CFBundleDisplayName")):
         raise ValueError("アプリの表示名が一致しません")
@@ -167,7 +167,7 @@ def sign_and_test(app, identity, notices):
     for p in [app, *app.rglob("*")]:
         p.chmod(0o755 if p.is_dir() or p.parent.name in ("Helpers", "MacOS", "Frameworks") else 0o644)
     # デバッグ用の記号表には、ビルドした Mac のフォルダ名が入る。
-    for name in ("MacOS/MinutesApp", "Helpers/minutes-asr"):
+    for name in ("MacOS/Gijineko", "Helpers/minutes-asr"):
         run("strip", "-S", contents / name)
     hide_build_folder(contents / "Helpers/speech")
     options = ["codesign", "--force", "--sign", identity or "-", "--timestamp" if identity else "--timestamp=none"]
@@ -178,7 +178,7 @@ def sign_and_test(app, identity, notices):
         runtime = ["--options", "runtime"] if identity or name != "llama-server" else []
         run(*options, *runtime, "--identifier", identifier, contents / "Helpers" / name)
     run(*options, "--options", "runtime", "--identifier", BUNDLE,
-        "--entitlements", ROOT / "Support/MinutesApp.entitlements", app)
+        "--entitlements", ROOT / "Support/Gijineko.entitlements", app)
     check_app(app, bool(identity), notices)
 
 
@@ -192,7 +192,7 @@ def check_app(app, distribution, notices):
         if ((distribution or target.name != "llama-server") and "runtime" not in details) or (distribution and (
                 "Authority=Developer ID Application:" not in details or "Timestamp=" not in details)):
             raise ValueError("署名、タイムスタンプまたは Hardened Runtime を確認してください")
-    for path in (contents / "MacOS/MinutesApp", *list((contents / "Helpers").iterdir())):
+    for path in (contents / "MacOS/Gijineko", *list((contents / "Helpers").iterdir())):
         if path.stat().st_mode & 0o555 != 0o555:
             raise ValueError("実行権が不足しています")
     verify_frameworks(contents)
@@ -245,7 +245,7 @@ def make_image(folder, target):
     size = sum(p.stat().st_size for p in folder.rglob("*") if p.is_file() and not p.is_symlink())
     if shutil.disk_usage(target.parent).free < size + 2 * 1024**3:
         raise ValueError(f"ディスクイメージの作成には約 {size / 1e9 + 2:.0f} GB の空き容量が必要です")
-    run("hdiutil", "create", "-quiet", "-srcfolder", folder, "-volname", "MinutesApp",
+    run("hdiutil", "create", "-quiet", "-srcfolder", folder, "-volname", "Gijineko",
         "-fs", "HFS+", "-format", "ULFO", target)
 
 
@@ -308,7 +308,7 @@ def package(args):
             notarize(submission, args.profile)
             submission.unlink()
             run("xcrun", "stapler", "staple", app)
-        name = PERSONAL if personal else "MinutesApp" if real else REHEARSAL
+        name = PERSONAL if personal else "Gijineko" if real else REHEARSAL
         archive = out / (name + (".dmg" if args.models else ".zip"))
         if args.models:
             html = guide(personal)

@@ -229,7 +229,7 @@ class Distribution(unittest.TestCase):
     def test_extra_files_rejected_before_signing(self):
         from package_release import inventory
         with tempfile.TemporaryDirectory() as tmp:
-            app = Path(tmp) / "MinutesApp.app"
+            app = Path(tmp) / "Gijineko.app"
             app.mkdir()
             path = app / "secret.txt"
             path.touch()
@@ -278,7 +278,7 @@ class Distribution(unittest.TestCase):
         rows = [line.split("|")[-2] for line in text.splitlines() if line.startswith("| [")]
         listed = {name for cell in rows for name in re.findall(r"`([^`]+)`", cell)}
         self.assertIn("speech-LICENSE.txt", listed)
-        bundled = {*release.NOTICES, *release.UPSTREAM_NOTICES, *release.haas_notices(Path("MinutesApp.app"))}
+        bundled = {*release.NOTICES, *release.UPSTREAM_NOTICES, *release.haas_notices(Path("Gijineko.app"))}
         self.assertEqual(listed - bundled, set())
 
     def test_ui_licenses_follow_the_bundled_server(self):
@@ -353,7 +353,7 @@ class Distribution(unittest.TestCase):
                 patch.object(release, "sign_and_test"), patch.object(release, "notice_files", return_value={}), \
                 patch.object(release, "stage_image", lambda app, models, notices, html, folder: folder.mkdir()), \
                 patch.object(release, "check_image") as check:
-            args = Namespace(app=Path(tmp) / "MinutesApp.app", destination=Path(tmp) / "out", identity="F" * 40,
+            args = Namespace(app=Path(tmp) / "Gijineko.app", destination=Path(tmp) / "out", identity="F" * 40,
                              profile="example", notarize=True, models=Path(tmp) / "v2", personal=False)
             error = None
             try:
@@ -367,13 +367,13 @@ class Distribution(unittest.TestCase):
         calls, made, error, checked = self.notarized(["Accepted", "Accepted"])
         self.assertIsNone(error)
         self.assertTrue(checked)
-        self.assertEqual(made, ["MinutesApp.dmg", "MinutesApp.dmg.sha256"])
+        self.assertEqual(made, ["Gijineko.dmg", "Gijineko.dmg.sha256"])
         steps = [(c[1], Path(c[3]).name) if c[0] == "xcrun" else (c[0], Path(c[-1]).name)
                  for c in calls if c[0] in ("xcrun", "hdiutil", "spctl") or "--timestamp" in c]
         self.assertEqual(steps, [
-            ("notarytool", "submit.zip"), ("stapler", "MinutesApp.app"), ("hdiutil", "MinutesApp.dmg"),
-            ("codesign", "MinutesApp.dmg"), ("notarytool", "MinutesApp.dmg"), ("stapler", "MinutesApp.dmg"),
-            ("spctl", "MinutesApp.dmg")])
+            ("notarytool", "submit.zip"), ("stapler", "Gijineko.app"), ("hdiutil", "Gijineko.dmg"),
+            ("codesign", "Gijineko.dmg"), ("notarytool", "Gijineko.dmg"), ("stapler", "Gijineko.dmg"),
+            ("spctl", "Gijineko.dmg")])
 
     def test_rejected_notarization_leaves_nothing(self):
         for statuses in (["Invalid"], ["Accepted", "Invalid"]):

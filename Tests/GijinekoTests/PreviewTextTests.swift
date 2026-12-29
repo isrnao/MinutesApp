@@ -4,7 +4,7 @@ import MinutesCore
 import MinutesPipeline
 import Testing
 
-@testable import MinutesApp
+@testable import Gijineko
 
 @MainActor
 @Suite struct PreviewTextTests {

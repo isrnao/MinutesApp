@@ -10,13 +10,13 @@ enum AppResources {
         }
         // SwiftPM の開発用パスへのフォールバックを配布版 CLI で使わない。
         if let binary = main.executableURL, binary.lastPathComponent == "minutes" {
-            return binary.deletingLastPathComponent().appendingPathComponent("MinutesApp_MinutesRuntime.bundle")
+            return binary.deletingLastPathComponent().appendingPathComponent("Gijineko_MinutesRuntime.bundle")
         }
         #if DEBUG
             return Bundle.module.resourceURL ?? Bundle.module.bundleURL
         #else
             // Bundle.module はビルドした Mac のフォルダ名を実行ファイルに埋め込むため、配布版では参照しない。
-            return main.bundleURL.appendingPathComponent("MinutesApp_MinutesRuntime.bundle")
+            return main.bundleURL.appendingPathComponent("Gijineko_MinutesRuntime.bundle")
         #endif
     }
 }

@@ -19,11 +19,11 @@ let cxx: [LinkerSetting] = [.linkedLibrary("c++"), .linkedLibrary("c++abi")]
 let fluidAudio: Target.Dependency = .product(name: "FluidAudio", package: "fluidaudio")
 
 let package = Package(
-    name: "MinutesApp",
+    name: "Gijineko",
     platforms: [.macOS(.v14)],
     products: [
         .executable(name: "minutes", targets: ["minutes"]),
-        .executable(name: "MinutesApp", targets: ["MinutesApp"]),
+        .executable(name: "Gijineko", targets: ["Gijineko"]),
     ],
     dependencies: [
         // scripts/prepare_local.py が固定版のソースを検証し、専用のマニフェストを配置する。
@@ -55,14 +55,14 @@ let package = Package(
             linkerSettings: cxx
         ),
         .executableTarget(
-            name: "MinutesApp",
+            name: "Gijineko",
             dependencies: ["MinutesCore", "MinutesAudio", "MinutesRuntime", "MinutesPipeline"],
             swiftSettings: common + [.defaultIsolation(MainActor.self)],
             linkerSettings: cxx
         ),
         .testTarget(
-            name: "MinutesAppTests",
-            dependencies: ["MinutesApp", "MinutesAudio", "MinutesCore", "MinutesPipeline", "MinutesRuntime"],
+            name: "GijinekoTests",
+            dependencies: ["Gijineko", "MinutesAudio", "MinutesCore", "MinutesPipeline", "MinutesRuntime"],
             swiftSettings: common),
         .testTarget(name: "MinutesCoreTests", dependencies: ["MinutesCore"], swiftSettings: common),
         .testTarget(name: "MinutesAudioTests", dependencies: ["MinutesAudio", "MinutesCore"], swiftSettings: common),

@@ -3,7 +3,7 @@ import Foundation
 import MinutesCore
 import Testing
 
-@testable import MinutesApp
+@testable import Gijineko
 @testable import MinutesPipeline
 
 /// 実際の `AVPlayer` を、音を消して動かす。

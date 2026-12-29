@@ -2,7 +2,7 @@ import AppKit
 import MinutesPipeline
 import Testing
 
-@testable import MinutesApp
+@testable import Gijineko
 
 @MainActor
 @Suite struct MinutesPreviewTests {

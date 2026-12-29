@@ -5,7 +5,7 @@ import SwiftUI
 
 /// メニューバーに常駐するアプリ。
 @main
-struct MinutesApp: App {
+struct Gijineko: App {
     @State private var model = AppModel()
 
     var body: some Scene {

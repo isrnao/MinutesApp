@@ -1,7 +1,7 @@
 import MinutesAudio
 import Testing
 
-@testable import MinutesApp
+@testable import Gijineko
 
 @Suite struct ManualRecordingTests {
     typealias Source = SystemSnapshotProvider.AudioSource

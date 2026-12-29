@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<title>MinutesApp をはじめる</title>
+<title>Gijineko をはじめる</title>
 <style>
 :root { color-scheme: light dark; }
 body { font: 16px/1.8 -apple-system, "Hiragino Sans", sans-serif; max-width: 42em; margin: 3em auto; padding: 0 1.5em; }
@@ -13,7 +13,7 @@ table { border-collapse: collapse; } th, td { text-align: left; padding: .4em 1e
 </style>
 </head>
 <body>
-<h1>MinutesApp をはじめる</h1>
+<h1>Gijineko をはじめる</h1>
 <p>会議の録音から議事録までを、この Mac の中だけで作るメニューバーアプリです。音声、文字起こし、議事録を外部に送りません。</p>
 <!--本人用-->
 <p><b>これは本人の別の Mac で使うためのものです。</b>Apple の公証を受けていないため、最初に開くときに下の手順3が必要です。ほかの人には渡さないでください。</p>
@@ -29,21 +29,21 @@ table { border-collapse: collapse; } th, td { text-align: left; padding: .4em 1e
 
 <h2>入れ方</h2>
 <ol>
-<li><b>MinutesApp</b> を <b>Applications</b> にドラッグします。</li>
+<li><b>Gijineko</b> を <b>Applications</b> にドラッグします。</li>
 <!--配布用-->
-<li>「アプリケーション」フォルダの MinutesApp を開きます。Dock には出ず、画面上のメニューバーにアイコンが出ます。</li>
+<li>「アプリケーション」フォルダの Gijineko を開きます。Dock には出ず、画面上のメニューバーにアイコンが出ます。</li>
 <!--/配布用-->
 <!--本人用-->
-<li>「アプリケーション」フォルダの MinutesApp を開きます。確認できないアプリという警告が出たら、「完了」で閉じます。「ゴミ箱に入れる」は押しません。</li>
-<li>「システム設定」→「プライバシーとセキュリティ」を開き、下のほうにある MinutesApp の「このまま開く」を押します。このボタンは、手順2で開こうとしてから約1時間だけ出ます。確認に答えて開くと、Dock ではなく、画面上のメニューバーにアイコンが出ます。</li>
+<li>「アプリケーション」フォルダの Gijineko を開きます。確認できないアプリという警告が出たら、「完了」で閉じます。「ゴミ箱に入れる」は押しません。</li>
+<li>「システム設定」→「プライバシーとセキュリティ」を開き、下のほうにある Gijineko の「このまま開く」を押します。このボタンは、手順2で開こうとしてから約1時間だけ出ます。確認に答えて開くと、Dock ではなく、画面上のメニューバーにアイコンが出ます。</li>
 <!--/本人用-->
 <li>メニューバーのアイコンから「設定…」を開き、「モデル」の「取り込む…」を押します。</li>
-<li>このディスク（<b>MinutesApp</b>）か、中の <b>Models</b> フォルダを選びます。数分かかることがあります。</li>
+<li>このディスク（<b>Gijineko</b>）か、中の <b>Models</b> フォルダを選びます。数分かかることがあります。</li>
 <li>「検証済み」と出たら完了です。このディスクは取り出してかまいません。</li>
 </ol>
 <!--本人用-->
 <p>取り込みや文字起こしの途中で <code>minutes-asr</code>、<code>speech</code>、<code>llama-server</code> についての警告が出たら、どれもこのアプリの部品です。「完了」で閉じ、手順3と同じ画面で許可してから、もう一度試します。</p>
-<p>前の版の MinutesApp が入っている Mac では、メニューの「終了」で止めてから、手順1で置き換えます。「モデル」に「検証済み」か「取り込み済み」と出ていれば、手順4〜6は要りません。マイクとシステムオーディオ録音の許可は、もう一度求められることがあります。</p>
+<p>前の版が入っている Mac では、メニューの「終了」で止めてから、手順1で置き換えます。前の版の名前が MinutesApp なら置き換わらないので、先に「アプリケーション」の MinutesApp をゴミ箱に入れます。データは残ります。「モデル」に「検証済み」か「取り込み済み」と出ていれば、手順4〜6は要りません。マイクとシステムオーディオ録音の許可は、もう一度求められることがあります。</p>
 <p>専用モデル v2 を使う版から更新したときは、手順4〜6でモデルを取り込みます。話者の名前は残りますが、声は登録し直しが必要です。次の会議で名前を選び、「確定して声を覚える」を押してください。</p>
 <p>覚えた声、用語集、設定、これまでの録音と議事録は入っていません。</p>
 <!--/本人用-->
@@ -63,7 +63,7 @@ table { border-collapse: collapse; } th, td { text-align: left; padding: .4em 1e
 <h2>消し方</h2>
 <ol>
 <li>メニューの「終了」でアプリを止めます。</li>
-<li>「アプリケーション」の MinutesApp をゴミ箱に入れます。</li>
+<li>「アプリケーション」の Gijineko をゴミ箱に入れます。</li>
 <li>モデル、覚えた声、処理の記録も消す場合は、Finder の「移動」→「フォルダへ移動」で <code>~/Library/Application Support/MinutesApp</code> を開き、ゴミ箱に入れます。保存先に選んだフォルダの議事録と録音は残ります。</li>
 </ol>
 </body>

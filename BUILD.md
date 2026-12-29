@@ -1,4 +1,4 @@
-# MinutesApp の組み立て
+# Gijineko の組み立て
 
 Apple シリコンの Mac と、Swift 6.2 以降の6系を使います。基準の環境は初期設定済みの Xcode 27.0（27A266a、Swift 6.4、macOS SDK 27.0）です。Xcode 16.2 と Swift 6.2.4 でも動作を確かめています（[手順](#xcode-16-で組み立てる)）。最低の macOS は Sonoma（14.2）です。Xcode が標準以外の場所にある場合は DEVELOPER_DIR を設定してください。ネットワークを使うのは、最初に依存を取得する `scripts/fetch_assets.py` だけです。組み立て中は何も取得しません。
 
@@ -24,7 +24,7 @@ scripts/fetch_assets.py
 
 ## 組み立てと検証
 
-`scripts/verify_build.sh` は、Xcode の版と依存を照合し、テスト、Release ビルド、簡易署名、同梱ヘルパーの起動検査を行います。最低の macOS（Sonoma）で起動できない部品や、画面を出すときに落ちる型の表記が入っていれば、そこで止まります。固定署名鍵と専用モデルは要りません。最後に「検証用」と表示された `dist/local/candidate.*/` に `MinutesApp.app` と `bin/minutes` ができます。検証用の候補は配布しないでください。
+`scripts/verify_build.sh` は、Xcode の版と依存を照合し、テスト、Release ビルド、簡易署名、同梱ヘルパーの起動検査を行います。最低の macOS（Sonoma）で起動できない部品や、画面を出すときに落ちる型の表記が入っていれば、そこで止まります。固定署名鍵と専用モデルは要りません。最後に「検証用」と表示された `dist/local/candidate.*/` に `Gijineko.app` と `bin/minutes` ができます。検証用の候補は配布しないでください。
 
 開発中は `scripts/build.sh release` で再コンパイルできます。`verify_build.sh` は、基準と違う環境では注意を表示して続けます。
 
@@ -46,14 +46,14 @@ TOOLCHAINS=org.swift.624202602241a scripts/setup_signing.sh
 
 ## 本人の別の Mac に入れる
 
-Xcode のない Mac でも使える、アプリとモデル入りのディスクイメージを作ります。公証は受けないので、ほかの人には渡しません。組み立て済みの `dist/local/MinutesApp.app` をそのまま使い、外部には送信しません。約8 GB の空き容量が必要です。
+Xcode のない Mac でも使える、アプリとモデル入りのディスクイメージを作ります。公証は受けないので、ほかの人には渡しません。組み立て済みの `dist/local/Gijineko.app` をそのまま使い、外部には送信しません。約8 GB の空き容量が必要です。
 
 ```bash
-/usr/bin/python3 -B scripts/package_release.py dist/local/MinutesApp.app dist/personal \
+/usr/bin/python3 -B scripts/package_release.py dist/local/Gijineko.app dist/personal \
   --personal --models "$HOME/Library/Application Support/MinutesApp/Models/v3"
 ```
 
-`dist/personal` に `MinutesApp-personal.dmg`、`.sha256`、`はじめに.html` ができます。渡すのは .dmg だけで足ります。入れ方は、中の `はじめに.html` にあります。出力先が既にあると止まるので、作り直すときは別の名前にします。検査の内容は下の予行演習と同じです。
+`dist/personal` に `Gijineko-personal.dmg`、`.sha256`、`はじめに.html` ができます。渡すのは .dmg だけで足ります。入れ方は、中の `はじめに.html` にあります。出力先が既にあると止まるので、作り直すときは別の名前にします。検査の内容は下の予行演習と同じです。
 
 ## 第三者への配布
 
@@ -63,7 +63,7 @@ Xcode のない Mac でも使える、アプリとモデル入りのディスク
 
 | 名前 | 中身 |
 | --- | --- |
-| `MinutesApp.app`、`Applications` | 公証済みのアプリと、ドラッグ先へのリンク |
+| `Gijineko.app`、`Applications` | 公証済みのアプリと、ドラッグ先へのリンク |
 | `Models/` | 固定ハッシュと一致する専用モデル v3 |
 | `はじめに.html` | 受け取る人向けの導入手順と利用条件。元は `Support/はじめに.html` で、`本人用` と `配布用` の印の付いた所は、作るものに合う片方だけが残る |
 | `ライセンス/` | [第三者のソフトウェアとモデルの一覧](THIRD_PARTY_NOTICES.md)と原文。アプリ内の `Contents/Resources/Licenses` と同じ |
@@ -79,7 +79,7 @@ MINUTES_VERIFY_ONLY=1 scripts/make_app.sh release
 最後の「検証用」に表示されたフォルダを `CANDIDATE` に設定して、次を実行します。
 
 ```bash
-/usr/bin/python3 -B scripts/package_release.py "$CANDIDATE/MinutesApp.app" dist/rehearsal \
+/usr/bin/python3 -B scripts/package_release.py "$CANDIDATE/Gijineko.app" dist/rehearsal \
   --models "$HOME/Library/Application Support/MinutesApp/Models/v3"
 ```
 
@@ -119,12 +119,12 @@ security find-identity -v -p codesigning
 次の操作は、アプリとモデルを含むディスクイメージを Apple に送信します。
 
 ```bash
-/usr/bin/python3 -B scripts/package_release.py "$CANDIDATE/MinutesApp.app" dist/notarized \
+/usr/bin/python3 -B scripts/package_release.py "$CANDIDATE/Gijineko.app" dist/notarized \
   --models "$HOME/Library/Application Support/MinutesApp/Models/v3" \
   --notarize --identity "$DEVELOPER_ID_SHA1" --profile minutes-notary
 ```
 
-[Apple の署名手順](https://developer.apple.com/documentation/xcode/creating-distribution-signed-code-for-the-mac/)と[公証手順](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution/)に沿って、ライブラリ、ヘルパー、アプリの順に署名します。アプリを公証してチケットを添付した後、ディスクイメージも署名・公証します。どちらかが承認されなければ出力を作りません。配布するのは、検査を通った `MinutesApp.dmg` とその `.sha256` だけです。
+[Apple の署名手順](https://developer.apple.com/documentation/xcode/creating-distribution-signed-code-for-the-mac/)と[公証手順](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution/)に沿って、ライブラリ、ヘルパー、アプリの順に署名します。アプリを公証してチケットを添付した後、ディスクイメージも署名・公証します。どちらかが承認されなければ出力を作りません。配布するのは、検査を通った `Gijineko.dmg` とその `.sha256` だけです。
 
 配布前に、開発環境のない別の Mac で、ダウンロード、初回起動、モデルの取り込み、録音の許可、架空会議の議事録保存を順に確認してください。常用版から配布版に替えると署名が変わるため、録音の許可をもう一度求められる場合があります。
 
@@ -140,7 +140,7 @@ scripts/make_store.py
 
 ### サンドボックスの確認
 
-次の動きは、サンドボックスの中でだけ変わりうるので、提出の前に実機で確かめます。二重に録らないよう、普段使いの MinutesApp は、録音や処理がないことを確かめて終了しておきます。
+次の動きは、サンドボックスの中でだけ変わりうるので、提出の前に実機で確かめます。二重に録らないよう、普段使いの Gijineko は、録音や処理がないことを確かめて終了しておきます。
 
 - [ ] Slack などの Electron 系アプリ、Chrome、Safari の会議で、相手の声が入る
 - [ ] 会議の開始と終了を自動で見つける

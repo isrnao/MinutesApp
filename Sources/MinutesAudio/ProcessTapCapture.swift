@@ -104,7 +104,7 @@ package final class ProcessTapCapture: @unchecked Sendable {
 
         let description = CATapDescription(stereoMixdownOfProcesses: objects)
         description.uuid = UUID()
-        description.name = "MinutesApp-tap"
+        description.name = "Gijineko-tap"
         description.isPrivate = true
         description.muteBehavior = .unmuted
         var newTap = AudioObjectID(kAudioObjectUnknown)
@@ -119,7 +119,7 @@ package final class ProcessTapCapture: @unchecked Sendable {
             throw .coreAudio(kAudioHardwareUnknownPropertyError)
         }
         let aggregate: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "MinutesApp-\(pids.first ?? 0)",
+            kAudioAggregateDeviceNameKey: "Gijineko-\(pids.first ?? 0)",
             kAudioAggregateDeviceUIDKey: UUID().uuidString,
             kAudioAggregateDeviceMainSubDeviceKey: outputUID,
             kAudioAggregateDeviceIsPrivateKey: true,

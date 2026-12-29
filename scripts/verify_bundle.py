@@ -46,7 +46,7 @@ def verify(contents, names=HELPERS):
     if set(frameworks.iterdir()) != libraries or set((contents / "Helpers").iterdir()) != helpers:
         raise ValueError("ヘルパーまたはライブラリが固定版の構成と異なります")
     minimum = plistlib.loads((contents / "Info.plist").read_bytes())["LSMinimumSystemVersion"]
-    files = libraries | helpers | {contents / "MacOS/MinutesApp"}
+    files = libraries | helpers | {contents / "MacOS/Gijineko"}
     for file in sorted(files):
         if file.is_symlink() or not file.is_file():
             raise ValueError(f"バンドルに実体がありません　{file}")

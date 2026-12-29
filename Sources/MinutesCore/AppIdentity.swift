@@ -11,7 +11,7 @@ public enum AppIdentity {
     /// テストでは使わず、一時フォルダを外から渡す。
     public static func defaultDataDirectory(fileManager: FileManager = .default) -> URL {
         let base = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        // 商品名を変えても、既存の用語集・話者・モデルの場所は変えない。
+        // 以前のコードネームのまま残す。変えると、既存の用語集・話者・モデルを読めなくなる。
         return base.appendingPathComponent("MinutesApp", isDirectory: true)
     }
 }

@@ -4,7 +4,7 @@ import MinutesCore
 import Testing
 import os
 
-@testable import MinutesApp
+@testable import Gijineko
 @testable import MinutesPipeline
 
 @MainActor

@@ -1,6 +1,6 @@
 # 第三者のソフトウェアとモデル
 
-MinutesApp のソースコードは [MIT License](LICENSE) です。配布物には `MinutesApp-LICENSE.txt` として同梱します。
+Gijineko のソースコードは [MIT License](LICENSE) です。配布物には `Gijineko-LICENSE.txt` として同梱します。
 
 | 置き場所 | 含まれるもの |
 | --- | --- |
@@ -40,7 +40,7 @@ llama-server には、このアプリでは使わない Web 画面も組み込�
 | --- | --- | --- | --- |
 | [Haas-ja-v1.5](https://huggingface.co/third-intelligence/Haas-ja-v1.5) | 日本語の文字起こし。[sakasegawa による GGUF Q8_0 変換版](https://huggingface.co/sakasegawa/Haas-ja-v1.5-GGUF) を同梱 | Apache-2.0 | `FluidAudio-LICENSE` と同じ本文 |
 | [NVIDIA Nemotron 3 Diarizer](https://huggingface.co/FluidInference/nemotron-3-diarization-coreml)（Core ML） | 話者分離。FluidInference による変換版 | OpenMDW-1.1 | `OpenMDW-1.1.txt` |
-| [CAM++](https://www.modelscope.cn/models/iic/speech_campplus_sv_zh-cn_16k-common)（Alibaba / 3D-Speaker） | 声の特徴。Fluid Inference が前処理とモデルを [Core ML v2](https://huggingface.co/FluidInference/campplus-coreml/tree/f316edbc70d9023a94aaf8965538aba4330dc28e) に変換。MinutesApp で帯域ごとに平均を引く | Apache-2.0（元モデルの配布ページの表示） | `FluidAudio-LICENSE` と同じ本文 |
+| [CAM++](https://www.modelscope.cn/models/iic/speech_campplus_sv_zh-cn_16k-common)（Alibaba / 3D-Speaker） | 声の特徴。Fluid Inference が前処理とモデルを [Core ML v2](https://huggingface.co/FluidInference/campplus-coreml/tree/f316edbc70d9023a94aaf8965538aba4330dc28e) に変換。Gijineko で帯域ごとに平均を引く | Apache-2.0（元モデルの配布ページの表示） | `FluidAudio-LICENSE` と同じ本文 |
 | [WeSpeaker VoxCeleb ResNet34-LM](https://huggingface.co/pyannote/wespeaker-voxceleb-resnet34-LM) | 声の特徴。WeSpeaker の重みを pyannote が組み込み、Fluid Inference が前処理を統合して Core ML に変換し、重みを8ビットに圧縮（[wespeaker_v2 の出典](https://huggingface.co/FluidInference/speaker-diarization-coreml/blob/7eab74f3463c736418d0eb10296261ae581146c9/NOTICE.md)） | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | `CC-BY-4.0.txt` |
 | [LocalVQE](https://huggingface.co/LocalAI-io/LocalVQE) v1.4 AEC 200K | エコー除去 | Apache-2.0 | `LocalVQE-LICENSE.txt` |
 | [Gemma 4 E4B](https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF)（Q4_K_M） | 議事録の生成。Google のモデルを unsloth が量子化したもの | Apache-2.0 | `FluidAudio-LICENSE` と同じ本文 |
