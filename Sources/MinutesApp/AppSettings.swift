@@ -25,6 +25,10 @@ final class AppSettings {
     /// 議事録のテンプレートとして選んだファイル（読むだけ）。無ければ内蔵を使う。
     private(set) var template: SavedLocation?
     var templatePath: String { template?.url.path ?? "" }
+    /// メニューと完了通知から議事録を開くときに使う。
+    var openMinutesExternally: Bool {
+        didSet { defaults.set(openMinutesExternally, forKey: Keys.openMinutesExternally) }
+    }
     /// マイク側を議事録に入れるか。聞くだけの会議で、まわりの席の声を入れないときに切る。
     var includeMicrophone: Bool {
         didSet { defaults.set(includeMicrophone, forKey: Keys.includeMicrophone) }
@@ -44,6 +48,7 @@ final class AppSettings {
         static let autoRecord = "autoRecord"
         static let micLabel = "micLabel"
         static let templatePath = "templatePath"
+        static let openMinutesExternally = "openMinutesExternally"
         static let includeMicrophone = "includeMicrophone"
         static let ownName = "ownName"
         static let pane = "settingsPane"
@@ -53,6 +58,7 @@ final class AppSettings {
         self.defaults = defaults
         output = Self.open(defaults, key: Keys.outputFolder, isDirectory: true)
         template = Self.open(defaults, key: Keys.templatePath, isDirectory: false)
+        openMinutesExternally = defaults.bool(forKey: Keys.openMinutesExternally)
         autoRecord = defaults.bool(forKey: Keys.autoRecord)
         micLabel = defaults.string(forKey: Keys.micLabel) ?? "Me"
         let options = Self.currentJobOptions(defaults)

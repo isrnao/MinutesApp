@@ -266,6 +266,13 @@ private struct MinutesSettingsPane: View {
             } footer: {
                 SettingNote("テンプレートの変更は、これから録音を終える会議に反映します。")
             }
+            Section {
+                Toggle(isOn: $settings.openMinutesExternally) {
+                    Text("議事録を既定のアプリで開く")
+                    Text("オフのときは、このアプリで Markdown をプレビューします。")
+                }
+                .toggleStyle(.checkbox)
+            }
             Section("話者") {
                 LabeledContent("登録した話者") {
                     Button("話者を管理…") { managingSpeakers = true }

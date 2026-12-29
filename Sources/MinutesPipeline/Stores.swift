@@ -44,13 +44,15 @@ package struct OutputFolder: Sendable {
         return url
     }
 
+    package static let transcriptSeparator = "\n\n---\n\n## Full Transcript\n\n"
+
     /// 議事録の後ろに、文字起こしの全文を付けて書く。
     @discardableResult
     package func saveMinutes(_ minutes: String, transcript: String, name: String, replace: Bool = true)
         throws(StoreError) -> URL
     {
         let url = minutesURL(name)
-        let data = Data((minutes + "\n\n---\n\n## Full Transcript\n\n" + transcript).utf8)
+        let data = Data((minutes + Self.transcriptSeparator + transcript).utf8)
         if replace {
             try SecureFile.write(data, to: url)
         } else {

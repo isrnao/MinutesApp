@@ -58,6 +58,7 @@ final class AppModel {
     private var menuObservers: [any NSObjectProtocol] = []
     private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "app")
     let naming = NamingWindowController()
+    private let preview = MinutesPreviewWindow()
 
     private var dataDirectory: URL { AppIdentity.defaultDataDirectory() }
     /// 用語集（画面で編集し、議事録を作るたびに読む）。
@@ -228,8 +229,12 @@ final class AppModel {
                 showMissingOutput()
                 return
             }
-            // 開くアプリが決まっていない形式なら、Finder で場所を見せる。
-            if !NSWorkspace.shared.open(url) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+            if case .minutes = meeting.outcome, !settings.openMinutesExternally {
+                preview.open(url)
+            } else {
+                // 開くアプリが決まっていない形式なら、Finder で場所を見せる。
+                if !NSWorkspace.shared.open(url) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+            }
         case .failed(let recording):
             if let recording, FileManager.default.fileExists(atPath: recording.path) {
                 NSWorkspace.shared.activateFileViewerSelecting([recording])
