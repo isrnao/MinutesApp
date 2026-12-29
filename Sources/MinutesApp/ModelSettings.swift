@@ -12,6 +12,8 @@ import SwiftUI
     var working: Bool { work != nil }
     private(set) var message: String?
     private(set) var hasPack = false
+    /// モデルがアプリに入っているか。入っていれば、取り込みの操作と案内を出さない。
+    let isBundled = ModelPack.bundled != nil
 
     func refresh() {
         guard !working else { return }
@@ -102,7 +104,9 @@ struct ModelSettingsPane: View {
                 if let message = state.message { SettingNote(message) }
                 if let problem = state.problem { SettingProblem(problem) }
             } footer: {
-                SettingNote("モデルはこの Mac に保存し、自動ではダウンロードしません。")
+                SettingNote(
+                    state.isBundled
+                        ? "モデルはアプリに入っています。取り込みやダウンロードは要りません。" : "モデルはこの Mac に保存し、自動ではダウンロードしません。")
             }
             Section {
                 LabeledContent("使用するモデル") {
@@ -133,7 +137,7 @@ extension ModelSettings {
         }
         guard hasPack, let status else { return "未導入" }
         switch status.verification {
-        case .unchecked: return "取り込み済み・未検証"
+        case .unchecked: return isBundled ? "アプリに同梱" : "取り込み済み・未検証"
         case .incomplete: return "ファイルが不足しています（\(status.missing.count)項目）"
         case .invalid: return "検証に失敗しました"
         case .verified: return "検証済み"

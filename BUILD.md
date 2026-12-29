@@ -128,6 +128,24 @@ security find-identity -v -p codesigning
 
 配布前に、開発環境のない別の Mac で、ダウンロード、初回起動、モデルの取り込み、録音の許可、架空会議の議事録保存を順に確認してください。常用版から配布版に替えると署名が変わるため、録音の許可をもう一度求められる場合があります。
 
+## Mac App Store 版
+
+モデルを同梱し、サンドボックスの中で動く版を作ります。常用版（`dist/local`）は変えません。識別子や表示名などの設定は [store.json](scripts/store.json)、権限は `Support/Store/` にあります。
+
+```bash
+scripts/make_store.py
+```
+
+`dist/store/` に、手元で試す版ができます。識別子に `.trial` が付くので、設定、データ、録音の許可はほかの版と分かれます。固定署名鍵と専用モデル v3 が必要です。
+
+提出用のパッケージには、Apple Distribution と Mac Installer Distribution の証明書、Mac App Store 用のプロビジョニングプロファイルが必要です。証明書の SHA-1 は `security find-identity -v` で確認します。
+
+```bash
+scripts/make_store.py --identity "$APP_SHA1" --installer "$INSTALLER_SHA1" --profile "$PROFILE"
+```
+
+作るのは `.pkg` までで、Apple には送信しません。作業用にアプリの2倍と 1 GB（約13 GB）の空きが必要で、足りなければ始める前に止まります。証明書の種類、プロファイルのアプリ ID と期限、同梱するファイルの一覧、権限、モデルのハッシュが合わない場合も止まります。
+
 ## 声の照合用モデル
 
 `scripts/fetch_assets.py` が [CAM++](https://huggingface.co/FluidInference/campplus-coreml/tree/f316edbc70d9023a94aaf8965538aba4330dc28e) の前処理と本体、および [WeSpeaker](https://huggingface.co/FluidInference/speaker-diarization-coreml/tree/7eab74f3463c736418d0eb10296261ae581146c9/wespeaker_v2.mlmodelc) を取得します。いずれも変換済みの Core ML 版です。ハッシュは [shared_models.json](Sources/MinutesRuntime/Resources/shared_models.json) に固定しています。アプリから外部へ接続する処理はありません。

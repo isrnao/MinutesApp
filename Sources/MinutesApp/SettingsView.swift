@@ -113,6 +113,16 @@ private struct GeneralSettingsPane: View {
             } footer: {
                 SettingNote("音声・文字起こし・議事録は、この Mac の中だけで処理します。")
             }
+            if GuidePage.privacy != nil || GuidePage.support != nil {
+                Section {
+                    if let page = GuidePage.privacy {
+                        LabeledContent("プライバシーポリシー") { Link("ブラウザで開く", destination: page) }
+                    }
+                    if let page = GuidePage.support {
+                        LabeledContent("使い方とお問い合わせ") { Link("ブラウザで開く", destination: page) }
+                    }
+                }
+            }
         }
         .settingsPane()
         .onAppear {
@@ -151,6 +161,16 @@ private struct GeneralSettingsPane: View {
                 }
                 launchAtLogin = status == .enabled
             })
+    }
+}
+
+/// 案内のページ。Info.plist に書いてあるときだけ出す（Mac App Store 版。審査ガイドライン 5.1.1）。
+private enum GuidePage {
+    static let privacy = page("MinutesPrivacyPolicyURL")
+    static let support = page("MinutesSupportURL")
+
+    private static func page(_ key: String) -> URL? {
+        (Bundle.main.object(forInfoDictionaryKey: key) as? String).flatMap(URL.init(string:))
     }
 }
 

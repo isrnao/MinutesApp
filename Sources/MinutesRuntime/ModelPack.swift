@@ -8,8 +8,19 @@ package struct ModelPack: Sendable {
     package let root: URL
     package init(root: URL) { self.root = root }
 
+    /// 使うモデル。アプリに同梱されていればそれを直接読み、無ければ取り込んだものを使う。
     package static var installed: ModelPack {
-        ModelPack(root: AppIdentity.defaultDataDirectory().appendingPathComponent("Models/v3", isDirectory: true))
+        bundled
+            ?? ModelPack(
+                root: AppIdentity.defaultDataDirectory().appendingPathComponent("Models/v3", isDirectory: true))
+    }
+
+    /// アプリに同梱したモデル。Mac App Store 版だけが持ち、署名の範囲に入るので書き換えない。
+    package static var bundled: ModelPack? { bundled(in: AppResources.directory) }
+
+    static func bundled(in resources: URL) -> ModelPack? {
+        let root = resources.appendingPathComponent("Models", isDirectory: true)
+        return FileManager.default.fileExists(atPath: root.path) ? ModelPack(root: root) : nil
     }
 
     var models: ModelLocations {

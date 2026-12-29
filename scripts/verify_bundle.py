@@ -36,10 +36,13 @@ def check_macos(file, commands, minimum):
                 "保持する async のクロージャに @MainActor か @concurrent を付けてください")
 
 
-def verify(contents):
+HELPERS = ("minutes-asr", "llama-server", "speech")
+
+
+def verify(contents, names=HELPERS):
     frameworks = contents / "Frameworks"
     libraries = {frameworks / name for name in LOCK["llama_sha256"] if name.endswith(".dylib")}
-    helpers = {contents / "Helpers" / name for name in ("minutes-asr", "llama-server", "speech")}
+    helpers = {contents / "Helpers" / name for name in names}
     if set(frameworks.iterdir()) != libraries or set((contents / "Helpers").iterdir()) != helpers:
         raise ValueError("ヘルパーまたはライブラリが固定版の構成と異なります")
     minimum = plistlib.loads((contents / "Info.plist").read_bytes())["LSMinimumSystemVersion"]

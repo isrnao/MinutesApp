@@ -95,6 +95,18 @@ import Testing
         #expect(try ModelPack.digest(pack.echo) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
     }
 
+    @Test func bundledModelsAreUsedOnlyWhenTheAppContainsThem() throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let models = directory.appendingPathComponent("Models", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        #expect(ModelPack.bundled(in: directory) == nil)
+        try FileManager.default.createDirectory(at: models, withIntermediateDirectories: true)
+        #expect(ModelPack.bundled(in: directory)?.root.path == models.path)
+        // 同梱していない組み立てでは、これまでの場所を使う。
+        #expect(ModelPack.bundled == nil)
+        #expect(ModelPack.installed.root.path.hasSuffix("/MinutesApp/Models/v3"))
+    }
+
     @Test func defaultPackAlwaysUsesDedicatedDirectory() {
         let config = PipelineConfiguration(outputRoot: directory)
         #expect(config.workflow.pack.root == ModelPack.installed.root)

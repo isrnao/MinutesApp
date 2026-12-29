@@ -23,5 +23,6 @@ if actual != expected:
 PY
 /usr/bin/python3 -B scripts/prepare_local.py --llama >/dev/null
 /usr/bin/python3 -B scripts/test_build.py
+/usr/bin/python3 -B scripts/test_store.py
 scripts/test.sh --no-parallel
 MINUTES_VERIFY_ONLY=1 scripts/make_app.sh release
