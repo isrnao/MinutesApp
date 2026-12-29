@@ -7,7 +7,7 @@ import SwiftUI
 /// AppKit のウィンドウで持つのは、メニューバーだけのアプリでも確実に前に出すため。
 final class NamingWindowController {
     private var window: NSWindow?
-    private let player = SnippetPlayer()
+    let player = SnippetPlayer()
 
     func show(_ job: AnalyzedJob, model: AppModel) {
         player.stop()
@@ -187,8 +187,10 @@ struct NamingView: View {
                 .imageScale(.large)
         }
         .buttonStyle(.borderless)
-        .disabled(source == nil)
-        .help(source == nil ? "試聴できる区間がありません" : "この話者の声を試聴する")
+        .disabled(source == nil || player.isRecording)
+        .help(
+            player.isRecording
+                ? "録音中は試聴できません" : source == nil ? "試聴できる区間がありません" : "この話者の声を試聴する")
     }
 
     private func exclusionBinding(for label: String) -> Binding<Bool> {

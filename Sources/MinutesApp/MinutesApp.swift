@@ -29,6 +29,7 @@ struct MinutesApp: App {
 /// メニューバーの印。優先する順と読み上げの文は `MenuBarIcon` が決める。
 private struct MenuBarLabel: View {
     let model: AppModel
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         let icon = MenuBarIcon(
@@ -39,7 +40,13 @@ private struct MenuBarLabel: View {
             recording: model.phase.isRecording, permissionProblem: model.permissionProblem,
             watching: model.phase == .watching, summary: model.monitor.summary)
         MenuAnimation(icon: icon, label: label)
-            .task { model.start() }
+            .task {
+                model.openSettings = {
+                    openSettings()
+                    NSApp.activate(ignoringOtherApps: true)
+                }
+                model.start()
+            }
     }
 }
 
@@ -58,6 +65,7 @@ struct MenuContent: View {
             processing
             Divider()
         }
+        Button("議事録と録音…") { model.library.openList() }
         Button("用語集…") {
             openWindow(id: "glossary")
             NSApp.activate(ignoringOtherApps: true)

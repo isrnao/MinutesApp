@@ -1,29 +1,54 @@
 import AppKit
+import MinutesCore
 import MinutesPipeline
 
 /// 文字起こしは長く、発言中の記号にも意味があるので、Markdown として解析しない。
 struct MinutesPreview: Sendable {
-    private let body: AttributedString
+    /// 議事録の無い会議で、残っている文字起こしだけを開いたときは nil。
+    private let body: AttributedString?
     private let transcript: String?
+    /// 文字起こしの行頭の時刻（`transcript` の中の位置）。
+    private let timestamps: [TranscriptTimestamp]
 
     nonisolated init(_ text: String) {
         let separator = text.range(of: OutputFolder.transcriptSeparator)
         let markdown = String(text[..<(separator?.lowerBound ?? text.endIndex)])
         body = (try? AttributedString(markdown: markdown)) ?? AttributedString(markdown)
         transcript = separator.map { String(text[$0.upperBound...]) }
+        timestamps = transcript.map(TranscriptTimestamp.all) ?? []
     }
 
-    @concurrent static func read(_ url: URL) async -> Self? {
+    nonisolated init(transcript: String) {
+        body = nil
+        self.transcript = transcript
+        timestamps = TranscriptTimestamp.all(in: transcript)
+    }
+
+    @concurrent static func read(_ url: URL, as kind: MeetingFileKind = .minutes) async -> Self? {
         guard url.isFileURL, (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true,
             let text = try? String(contentsOf: url, encoding: .utf8)
         else { return nil }
-        return Self(text)
+        return kind == .transcript ? Self(transcript: text) : Self(text)
+    }
+
+    /// 表示する文と、押すと録音のその時刻へ移る所の対応表。
+    func document(keepsPosition: Bool = false) -> PreviewDocument {
+        let text = render()
+        // 文字起こしは、必ず文の最後に置く。
+        let offset = text.length - (transcript.map { ($0 as NSString).length } ?? 0)
+        return PreviewDocument(
+            text: text,
+            timestamps: timestamps.map {
+                TranscriptTimestamp(
+                    range: NSRange(location: $0.range.location + offset, length: $0.range.length), seconds: $0.seconds)
+            }, keepsPosition: keepsPosition)
     }
 
     /// 表示に必要な書式だけを写す。リンク先や画像を開かない。
     func render() -> NSAttributedString {
         let result = NSMutableAttributedString()
         var table: PreviewTable?
+        let body = body ?? AttributedString()
         for (intent, range) in body.runs[\.presentationIntent] {
             let style = NSMutableParagraphStyle()
             style.lineSpacing = 3
@@ -99,7 +124,7 @@ struct MinutesPreview: Sendable {
         if let transcript {
             result.append(
                 NSAttributedString(
-                    string: "\n文字起こし全文\n\n",
+                    string: self.body == nil ? "文字起こし\n\n" : "\n文字起こし全文\n\n",
                     attributes: [
                         .font: NSFont.systemFont(ofSize: 19, weight: .semibold), .foregroundColor: NSColor.labelColor,
                     ]))
@@ -162,57 +187,39 @@ private final class PreviewTable {
     }
 }
 
-/// 開いている間だけウインドウを持つ。別の議事録を開いたときと、閉じたときに読み込みを取り消す。
-final class MinutesPreviewWindow: NSObject, NSWindowDelegate {
-    private var window: NSWindow?
-    private var loading: Task<Void, Never>?
+/// 画面に出す 1 つの文書。同じものなら、本文を差し替えない。
+final class PreviewDocument {
+    let text: NSAttributedString
+    /// 文の順。
+    let timestamps: [TranscriptTimestamp]
+    /// 同じ会議を読み直したもの。読んでいた位置を保つ。
+    let keepsPosition: Bool
 
-    func open(_ url: URL) {
-        loading?.cancel()
-        loading = Task { [weak self] in
-            let preview = await MinutesPreview.read(url)
-            guard let self, !Task.isCancelled else { return }
-            self.loading = nil
-            guard let preview else {
-                NSWorkspace.shared.activateFileViewerSelecting([url])
-                return
-            }
-            self.show(preview)
-        }
+    init(text: NSAttributedString, timestamps: [TranscriptTimestamp], keepsPosition: Bool) {
+        self.text = text
+        self.timestamps = timestamps
+        self.keepsPosition = keepsPosition
     }
 
-    private func show(_ preview: MinutesPreview) {
-        let window =
-            self.window
-            ?? NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 740, height: 640),
-                styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-        if self.window == nil {
-            window.title = "議事録のプレビュー"
-            window.minSize = NSSize(width: 360, height: 260)
-            window.isReleasedWhenClosed = false
-            window.delegate = self
-            window.center()
-            self.window = window
-        }
-        let scroll = NSTextView.scrollableTextView()
-        guard let view = scroll.documentView as? NSTextView else { return }
-        // NSTextTable のセルを横に並べるため、本文を入れる前に TextKit 1 に切り替える。
-        _ = view.layoutManager
-        view.isEditable = false
-        view.isSelectable = true
-        view.usesFindBar = true
-        view.textContainerInset = NSSize(width: 26, height: 22)
-        view.textStorage?.setAttributedString(preview.render())
-        window.contentView = scroll
-        NSApp.activate(ignoringOtherApps: true)
-        window.makeKeyAndOrderFront(nil)
-        window.makeFirstResponder(view)
+    /// その文字の所にある時刻。
+    func timestamp(at character: Int) -> TranscriptTimestamp? {
+        guard let found = last(startingAtOrBefore: character) else { return nil }
+        return NSLocationInRange(character, found.range) ? found : nil
     }
 
-    func windowWillClose(_ notification: Notification) {
-        loading?.cancel()
-        loading = nil
-        window = nil
+    /// その文字を含む行の頭にある時刻。
+    func timestamp(onLineAt character: Int) -> TranscriptTimestamp? {
+        guard character <= text.length, let found = last(startingAtOrBefore: character) else { return nil }
+        let line = (text.string as NSString).lineRange(for: NSRange(location: character, length: 0))
+        return found.range.location == line.location ? found : nil
+    }
+
+    private func last(startingAtOrBefore character: Int) -> TranscriptTimestamp? {
+        var (low, high) = (0, timestamps.count)
+        while low < high {
+            let middle = (low + high) / 2
+            if timestamps[middle].range.location <= character { low = middle + 1 } else { high = middle }
+        }
+        return low > 0 ? timestamps[low - 1] : nil
     }
 }

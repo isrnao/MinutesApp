@@ -19,7 +19,7 @@ final class AppModel {
         case recording(app: String, confirmingEnd: Bool)
     }
 
-    let settings = AppSettings()
+    let settings: AppSettings
     let modelSettings = ModelSettings()
     private(set) var phase: Phase = .idle
     private(set) var pendingNaming: [AnalyzedJob] = []
@@ -46,6 +46,9 @@ final class AppModel {
     private(set) var recordingCandidates = SystemSnapshotProvider.recordingCandidates()
     private var recordingAppID: String?
     private var recordingID: UUID?
+    /// 準備を始めてから、順番待ちに入れるか破棄し終えるまでの録音。この間は、ほかの音を出さない（録音に混ざるため）。
+    /// 前の録音の仕上げの間に次の録音が始まることがあるので、集合で持つ。
+    @ObservationIgnored private var unfinishedRecordings: Set<UUID> = []
     /// 自動で始めた録音を、取り消して破棄できる間だけ true。
     private(set) var canDecline = false
     /// 録音を始めたあとの見守り（取り消しの期限と、相手の音が届いているか）。
@@ -58,22 +61,72 @@ final class AppModel {
     private var menuObservers: [any NSObjectProtocol] = []
     private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "app")
     let naming = NamingWindowController()
-    private let preview = MinutesPreviewWindow()
+    /// 保存した議事録と録音の画面。
+    let library = LibraryWindowController()
+    /// 設定の画面を開く。SwiftUI の環境にある操作なので、常に出ているメニューバーの印から受け取る。
+    @ObservationIgnored var openSettings: () -> Void = {}
 
-    private var dataDirectory: URL { AppIdentity.defaultDataDirectory() }
+    private let dataDirectory: URL
+    @ObservationIgnored private let makeSession: MakeSession
     /// 用語集（画面で編集し、議事録を作るたびに読む）。
-    let glossary = PipelineConfiguration.glossary(in: AppIdentity.defaultDataDirectory())
+    let glossary: GlossaryStore
     private let builtInTemplate: BuiltInTemplate
     /// 内蔵テンプレートの編集画面の状態。
     let templateEditor: TemplateEditor
     /// 名前を付けた人の声。名前付けの候補と設定画面での編集に使う。
-    let speakers = PipelineConfiguration.speakers(in: AppIdentity.defaultDataDirectory())
+    let speakers: SpeakerStore
     private var stagingDirectory: URL { dataDirectory.appendingPathComponent("recordings-staging", isDirectory: true) }
+    private var jobsFile: URL { dataDirectory.appendingPathComponent("jobs.json") }
 
-    init() {
-        let template = PipelineConfiguration.builtInTemplate(in: AppIdentity.defaultDataDirectory())
+    /// 引数はテストで差し替える。
+    init(
+        settings: AppSettings = AppSettings(), dataDirectory: URL = AppIdentity.defaultDataDirectory(),
+        makeSession: @escaping MakeSession = AppModel.makeSession
+    ) {
+        self.settings = settings
+        self.dataDirectory = dataDirectory
+        self.makeSession = makeSession
+        glossary = PipelineConfiguration.glossary(in: dataDirectory)
+        speakers = PipelineConfiguration.speakers(in: dataDirectory)
+        let template = PipelineConfiguration.builtInTemplate(in: dataDirectory)
         builtInTemplate = template
         templateEditor = TemplateEditor(store: template)
+        connectLibrary()
+    }
+
+    /// 履歴の画面と、処理・録音・試聴・通知のつなぎ。
+    private func connectLibrary() {
+        let model = library.model
+        model.currentProtection = { [weak self] in await self?.outputProtection() ?? .unknown }
+        model.openSettings = { [weak self] in
+            self?.settings.pane = .general
+            self?.openSettings()
+        }
+        model.minutesRemoved = { [weak self] url in
+            self?.results.minutesRemoved(url)
+            self?.notifier.withdrawCompletion(of: url)
+        }
+        // 会議の録音と、話者の試聴の音を重ねない。
+        model.playback.willPlay = { [weak self] in self?.naming.player.stop() }
+        naming.player.willPlay = { [weak self] in self?.library.model.playback.pause() }
+    }
+
+    /// 履歴から動かしてはいけない会議。
+    private func outputProtection() async -> OutputProtection {
+        let jobs: OutputProtection
+        if let queue {
+            jobs = await queue.protection
+        } else {
+            let file = jobsFile
+            jobs = await Task.detached(priority: .userInitiated) { JobQueue.savedProtection(at: file) }.value
+        }
+        return jobs.adding(unfinishedRecordings)
+    }
+
+    private func soundsChanged() {
+        let recording = !unfinishedRecordings.isEmpty
+        library.model.playback.setRecording(recording)
+        naming.player.setRecording(recording)
     }
 
     /// 起動したときに 1 回呼ぶ（アイコンが変わって呼び直されても、2 回目からは何もしない）。
@@ -136,6 +189,7 @@ final class AppModel {
 
     /// 出力フォルダとテンプレートから、部品を組み立てる。設定が変わったら呼び直す。
     func configurePipeline() {
+        library.model.setRoot(settings.outputFolder)
         guard queue == nil else { return }
         activeProblems.subtract([
             .outputFolderMissing, .outputFolderUnusable, .speechModelMissing, .builtInTemplateUnreadable,
@@ -171,8 +225,7 @@ final class AppModel {
         dependencies.isRecording = { [weak self] in
             await MainActor.run { self?.session != nil }
         }
-        let queue = JobQueue(
-            fileURL: dataDirectory.appendingPathComponent("jobs.json"), runner: JobRunner(dependencies: dependencies))
+        let queue = JobQueue(fileURL: jobsFile, runner: JobRunner(dependencies: dependencies))
         self.queue = queue
         // 保管した録音は、このあとの recoverRecordings() が拾い直す。
         activeProblems.remove(.recordingHeld)
@@ -211,11 +264,13 @@ final class AppModel {
             let meeting = FinishedMeeting(report: report, recordings: recordings)
             results.add(meeting)
             notifier.minutesCompleted(meeting)
+            library.model.refreshSoon()
         case .storageFailure:
             activeProblems.insert(.queueNotSaved)
         case .changed:
             if monitor.busy, results.latest != nil { results.processingStarted() }
         }
+        await library.model.updateProtection()
     }
 
     /// 終わった会議の議事録・文字起こし・録音を開く。失敗と警告は、開いたらメニューから消す。
@@ -230,7 +285,7 @@ final class AppModel {
                 return
             }
             if case .minutes = meeting.outcome, !settings.openMinutesExternally {
-                preview.open(url)
+                library.open(url)
             } else {
                 // 開くアプリが決まっていない形式なら、Finder で場所を見せる。
                 if !NSWorkspace.shared.open(url) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
@@ -414,7 +469,7 @@ final class AppModel {
             RecordingTarget(audio: current.target, appID: current.appID, appName: current.name, meeting: nil))
     }
 
-    private func startRecording(_ target: RecordingTarget) {
+    func startRecording(_ target: RecordingTarget) {
         guard session == nil else { return }
         guard #available(macOS 14.2, *) else {
             activeProblems.insert(.systemTooOld)
@@ -424,11 +479,17 @@ final class AppModel {
         let start = Date()
         let title = Self.provisionalTitle
         let name = OutputNaming.basename(title: title, start: start, id: id)
-        do throws(CaptureError) {
-            session = try RecordingSessionControl(
+        // 録音の部品を作る前に、再生と試聴を止める。作っている間に鳴り始めると、録音に入る。
+        unfinishedRecordings.insert(id)
+        soundsChanged()
+        switch makeSession(
+            NewRecording(
                 id: id, directory: stagingDirectory, name: name, title: title, appName: target.appName,
-                target: target.audio, startedAt: start)
-        } catch {
+                target: target.audio, startedAt: start))
+        {
+        case .success(let started): session = started
+        case .failure(let error):
+            finishedRecording(id)
             checkPermissions()
             activeProblems.insert(error == .permissionDenied ? .meetingAudioMissing : .recordingNotStarted)
             // 同じ会議で、失敗する録音を数秒ごとに繰り返さない。
@@ -475,6 +536,12 @@ final class AppModel {
         recordingChecks = [deadline, sound]
     }
 
+    /// ファイルの仕上げと受け渡しも済んだ。止めていた再生は、自動では再開しない。
+    private func finishedRecording(_ id: UUID) {
+        unfinishedRecordings.remove(id)
+        soundsChanged()
+    }
+
     /// 録音が終わったときの状態の片付け。
     private func clearRecording() {
         for check in recordingChecks { check.cancel() }
@@ -499,8 +566,10 @@ final class AppModel {
             return
         }
         if let recordingAppID { detector.suppressUntilEnd(recordingAppID) }
+        let current = recordingID
         clearRecording()
         await Task.detached(priority: .userInitiated) { session.discard() }.value
+        if let current { finishedRecording(current) }
         updateActivity()
         logger.notice("recording_declined")
     }
@@ -511,9 +580,11 @@ final class AppModel {
         logger.notice("recording_stopping reason=\(reason, privacy: .public)")
         if session.hasMeetingAudio { activeProblems.remove(.meetingAudioMissing) }
         if reason == "manual", let recordingAppID { detector.suppressUntilEnd(recordingAppID) }
+        let current = recordingID
         clearRecording()
         let finished = await Task.detached(priority: .userInitiated) { session.finish(at: Date()) }.value
         await enqueue(finished)
+        if let current { finishedRecording(current) }
         updateActivity()
         logger.notice("recording_stopped")
     }
@@ -608,6 +679,32 @@ final class AppModel {
             ProcessInfo.processInfo.endActivity(token)
             activity = nil
         }
+    }
+}
+
+extension AppModel {
+    /// これから始める録音。
+    nonisolated struct NewRecording {
+        var id: UUID
+        var directory: URL
+        var name: String
+        var title: String
+        var appName: String
+        var target: ProcessSelection.Target
+        var startedAt: Date
+    }
+
+    typealias MakeSession = @MainActor (NewRecording) -> Result<any RecordingControl, CaptureError>
+
+    static func makeSession(_ new: NewRecording) -> Result<any RecordingControl, CaptureError> {
+        // 古い macOS の案内は、呼ぶ前に startRecording が出す。
+        guard #available(macOS 14.2, *) else { return .failure(.unsupportedFormat) }
+        do throws(CaptureError) {
+            return .success(
+                try RecordingSessionControl(
+                    id: new.id, directory: new.directory, name: new.name, title: new.title, appName: new.appName,
+                    target: new.target, startedAt: new.startedAt))
+        } catch { return .failure(error) }
     }
 }
 

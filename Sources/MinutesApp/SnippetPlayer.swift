@@ -7,6 +7,10 @@ import Observation
 final class SnippetPlayer {
     /// 再生中のラベル（ボタンの表示を切り替える）。
     private(set) var playingLabel: String?
+    /// 会議を録音している間は、試聴の音が録音に入るので鳴らさない。
+    private(set) var isRecording = false
+    /// 会議の録音の再生と音を重ねないよう、試聴の直前に呼ぶ。
+    @ObservationIgnored var willPlay: (() -> Void)?
     private var engine: AVAudioEngine?
     private var node: AVAudioPlayerNode?
     /// 再生を始めるたびに増やす。前の再生の終わりの知らせで、今の再生の表示を消さないため。
@@ -19,6 +23,8 @@ final class SnippetPlayer {
             return
         }
         stop()
+        guard !isRecording else { return }
+        willPlay?()
         do {
             let file = try AVAudioFile(forReading: source.url)
             let rate = file.processingFormat.sampleRate
@@ -46,6 +52,12 @@ final class SnippetPlayer {
         } catch {
             stop()
         }
+    }
+
+    /// 録音の準備を始める前に呼ぶ。
+    func setRecording(_ recording: Bool) {
+        if recording { stop() }
+        if recording != isRecording { isRecording = recording }
     }
 
     func stop() {
