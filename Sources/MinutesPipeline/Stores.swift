@@ -37,10 +37,30 @@ package struct OutputFolder: Sendable {
     package func transcriptURL(_ name: String) -> URL { protocolsDirectory.appendingPathComponent(name + ".txt") }
     package func minutesURL(_ name: String) -> URL { protocolsDirectory.appendingPathComponent(name + ".md") }
 
+    /// 保存先への書き込みと、履歴からの片付け（`MeetingTrash`）を、アプリとコマンド版を通して重ねない。
+    /// 利用者のフォルダに余計なファイルを増やさないよう、フォルダそのものをロックする。使用中なら nil。
+    func lease() throws -> FileLease? {
+        try FileLease(at: root.resolvingSymlinksInPath(), create: false, readOnly: true)
+    }
+
+    /// 片付けの側がロックを持つのは一瞬なので、少しだけ待つ。取れなくても、処理の結果を失わないよう書き込みは進める
+    /// （片付けの側は、移す直前にファイルが変わっていないかを確かめる）。
+    private func exclusively<T>(_ body: () throws(StoreError) -> T) throws(StoreError) -> T {
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let deadline = ContinuousClock.now + Tuning.outputLockWait
+        var lease: FileLease?
+        repeat {
+            do { lease = try self.lease() } catch { break }
+            if lease == nil { usleep(20_000) }
+        } while lease == nil && ContinuousClock.now < deadline
+        defer { withExtendedLifetime(lease) {} }
+        return try body()
+    }
+
     @discardableResult
     package func saveTranscript(_ text: String, name: String) throws(StoreError) -> URL {
         let url = transcriptURL(name)
-        try SecureFile.write(Data(text.utf8), to: url)
+        try exclusively { () throws(StoreError) in try SecureFile.write(Data(text.utf8), to: url) }
         return url
     }
 
@@ -53,36 +73,46 @@ package struct OutputFolder: Sendable {
     {
         let url = minutesURL(name)
         let data = Data((minutes + Self.transcriptSeparator + transcript).utf8)
-        if replace {
-            try SecureFile.write(data, to: url)
-        } else {
-            let temporary = protocolsDirectory.appendingPathComponent(".\(UUID().uuidString).tmp")
-            defer { try? FileManager.default.removeItem(at: temporary) }
-            try SecureFile.write(data, to: temporary)
-            do {
-                try FileManager.default.moveItem(at: temporary, to: url)
-            } catch {
-                throw .writeFailed(url.lastPathComponent)
+        return try exclusively { () throws(StoreError) in
+            if replace {
+                try SecureFile.write(data, to: url)
+            } else {
+                let temporary = protocolsDirectory.appendingPathComponent(".\(UUID().uuidString).tmp")
+                defer { try? FileManager.default.removeItem(at: temporary) }
+                try SecureFile.write(data, to: temporary)
+                do {
+                    try FileManager.default.moveItem(at: temporary, to: url)
+                } catch {
+                    throw .writeFailed(url.lastPathComponent)
+                }
             }
+            return url
         }
-        return url
     }
 
     /// 録音を `recordings/` へ移す（アプリが録ったものだけ。コマンド版は入力のファイルを動かさない）。
     package func moveRecording(_ source: URL, as fileName: String) throws(StoreError) -> URL {
         let destination = recordingsDirectory.appendingPathComponent(fileName)
-        do {
-            try FileManager.default.createDirectory(at: recordingsDirectory, withIntermediateDirectories: true)
-            try FileManager.default.moveItem(at: source, to: destination)
-        } catch {
-            throw .writeFailed(fileName)
+        return try exclusively { () throws(StoreError) in
+            do {
+                try FileManager.default.createDirectory(at: recordingsDirectory, withIntermediateDirectories: true)
+                try FileManager.default.moveItem(at: source, to: destination)
+            } catch {
+                throw .writeFailed(fileName)
+            }
+            return destination
         }
-        return destination
     }
 
     /// 会議名が決まったときに、文字起こしと移し終えた録音の名前を付け直す。
     /// 1 つでも変えられなければ全部を元に戻して false（同じ会議のファイルの名前をそろえておく）。
     package func rename(_ old: String, to new: String, title: String, recordings: RecordingFiles?) -> Bool {
+        (try? exclusively { () throws(StoreError) in
+            renameFiles(old, to: new, title: title, recordings: recordings)
+        }) ?? false
+    }
+
+    private func renameFiles(_ old: String, to new: String, title: String, recordings: RecordingFiles?) -> Bool {
         let fileManager = FileManager.default
         var moves = [(from: transcriptURL(old), to: transcriptURL(new))]
         var meta: URL?

@@ -97,4 +97,18 @@ import Testing
         results.resolve(first.id)
         #expect(results.attention == [second])
     }
+
+    @Test func trashedMinutesLeaveTheMenu() {
+        let latest = finished(report(transcript: transcript, minutes: minutes))
+        let warned = finished(report(transcript: transcript, minutes: minutes, warnings: ["a"]))
+        let failed = finished(report(transcript: transcript, warnings: [JobRunner.minutesFailedWarning]))
+        var results = MeetingResults()
+        for meeting in [latest, warned, failed] { results.add(meeting) }
+        results.minutesRemoved(URL(fileURLWithPath: "/tmp/架空/protocols/別の会議.md"))
+        #expect(results.latest == latest)
+        #expect(results.attention.count == 2)
+        results.minutesRemoved(URL(fileURLWithPath: minutes))
+        #expect(results.latest == nil)
+        #expect(results.attention == [failed])
+    }
 }

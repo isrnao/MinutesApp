@@ -62,6 +62,11 @@ package struct FinishedMeeting: Sendable, Equatable, Identifiable {
         return "クリックすると開きます。" + (warningCount > 0 ? "警告が\(warningCount)件あります。" : "")
     }
 
+    package func isMinutes(at url: URL) -> Bool {
+        guard case .minutes(let own) = outcome else { return false }
+        return own.standardizedFileURL.path == url.standardizedFileURL.path
+    }
+
     package var actionTitle: String {
         switch outcome {
         case .minutes: "議事録を開く"
@@ -96,5 +101,11 @@ package struct MeetingResults: Sendable, Equatable {
     package mutating func resolve(_ id: FinishedMeeting.ID) {
         attention.removeAll { $0.id == id }
         if latest?.id == id { latest = nil }
+    }
+
+    /// 履歴の画面で議事録をゴミ箱へ移した。開けないボタンを残さない。
+    package mutating func minutesRemoved(_ url: URL) {
+        attention.removeAll { $0.isMinutes(at: url) }
+        if latest?.isMinutes(at: url) == true { latest = nil }
     }
 }

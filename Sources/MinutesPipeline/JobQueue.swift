@@ -121,6 +121,8 @@ package actor JobQueue {
     }
 
     package var snapshot: [Entry] { entries }
+    /// 一覧が、実際の処理の様子を表しているか。
+    var isTracking: Bool { restored && !suspended }
 
     /// 画面に出す進み具合のもと。
     package struct Progress: Sendable, Equatable {

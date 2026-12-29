@@ -42,6 +42,20 @@ public enum Tuning {
 
     /// ファイル名に入れる会議名の長さ。日本語 40 字は 120 バイトで、日時・ID・録音の種類（約 45 バイト）を足しても収まる。
     package static let fileTitleLength = 40
+    /// 保存先のロックを書き込みの側が待つ上限。相手は 1 ファイルを移す間だけ持つので、ふつうは数ミリ秒で空く。
+    /// 外付けのディスクなどで長引いても、会議の結果の保存は止めない。
+    package static let outputLockWait: Duration = .seconds(5)
+
+    // MARK: 履歴と再生
+
+    /// 一覧の読み直しをまとめる時間。会議の処理が終わると、いくつかの知らせが続けて届く。
+    package static let libraryRefreshDelay: Duration = .milliseconds(300)
+    /// 「10秒戻す」「10秒進む」の秒数。
+    package static let playbackSkip = 10.0
+    /// 再生位置のスライダーを、キーで動かす秒数。
+    package static let playbackKeyStep = 1.0
+    /// 再生位置の表示を直す間隔（実際の時間の秒）。秒の表示が飛ばず、負荷も小さい。
+    package static let playbackProgressInterval = 0.25
 
     // MARK: 処理の進み具合
 
