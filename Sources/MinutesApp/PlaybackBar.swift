@@ -20,7 +20,8 @@ struct PlaybackBar: View {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 14) {
                         transport
-                        timeline(minWidth: 180)
+                        // 幅は右の操作を優先し、残りをスライダーに使う。同じ優先度だと、録音合計の文字が省略される。
+                        timeline(minWidth: 180).layoutPriority(-1)
                         options
                     }
                     VStack(spacing: 6) {
