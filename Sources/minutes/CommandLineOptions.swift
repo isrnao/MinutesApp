@@ -33,7 +33,7 @@ struct RunOptions {
                              [--glossary <glossary.json>|none]（既定はアプリの用語集。none で使わない）
           minutes memwatch --pid <番号> [--interval <秒>]   ほかのプロセスの footprint の最大を外から測る
           minutes install-models <フォルダ>   検証して専用領域に初回取り込み
-          minutes doctor [フォルダ]   単独動作用のモデル・同梱サーバー・内蔵テンプレートを検査（JSON）
+          minutes doctor [フォルダ]   単独動作用のモデル・同梱サーバー・標準テンプレートを検査（JSON）
           minutes verify-models [フォルダ]   モデルの検査
           minutes version
 

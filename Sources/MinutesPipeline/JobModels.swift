@@ -155,7 +155,7 @@ package struct JobSettings: Sendable, Codable, Equatable {
     package var outputBookmark: Data?
     package var micLabel: String
     package var options: JobOptions
-    /// nil はアプリの標準テンプレートを使用する。選んだファイルか、編集した内蔵テンプレートの内容だけを保存する。
+    /// nil はアプリの標準テンプレートを使用する。選んだファイルか、編集した標準テンプレートの内容だけを保存する。
     package var customTemplate: String?
 
     package init(output: SavedLocation, micLabel: String, options: JobOptions, customTemplate: String?) {

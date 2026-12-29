@@ -22,7 +22,7 @@ final class AppSettings {
     var micLabel: String {
         didSet { defaults.set(micLabel, forKey: Keys.micLabel) }
     }
-    /// 議事録のテンプレートとして選んだファイル（読むだけ）。無ければ内蔵を使う。
+    /// 議事録のテンプレートとして選んだファイル（読むだけ）。無ければ標準を使う。
     private(set) var template: SavedLocation?
     var templatePath: String { template?.url.path ?? "" }
     /// メニューと完了通知から議事録を開くときに使う。
@@ -33,7 +33,7 @@ final class AppSettings {
     var includeMicrophone: Bool {
         didSet { defaults.set(includeMicrophone, forKey: Keys.includeMicrophone) }
     }
-    /// 自分の名前（名前付けで自分の声を覚えさせた名前）。あれば、マイク側でこの声に当たらない話者に「議事録から外す」の案を付ける。
+    /// 自分の名前（名前付けで自分の声を覚えさせた名前）。あれば、マイク側でこの声に当たらない話者に「議事録から除外」の案を付ける。
     var ownName: String {
         didSet { defaults.set(ownName, forKey: Keys.ownName) }
     }
@@ -74,7 +74,7 @@ final class AppSettings {
         output = folder
     }
 
-    /// 選択画面で選んだテンプレートに替える。nil なら内蔵に戻す。
+    /// 選択画面で選んだテンプレートに替える。nil なら標準に戻す。
     func chooseTemplate(_ url: URL?) {
         template = url.map(SavedLocation.init(choosing:))
         if let template {

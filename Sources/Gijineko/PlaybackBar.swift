@@ -39,34 +39,28 @@ struct PlaybackBar: View {
                     }
                 }
             }
-            if !captions.isEmpty {
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(captions, id: \.self) { Text($0) }
-                }
+            // 知らせが出入りしても本文が上下しないよう、1 行分の場所をいつも空けておく。
+            Text(captions.isEmpty ? " " : captions)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            }
+                .accessibilityHidden(captions.isEmpty)
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+        .padding(.top, 10)
+        .padding(.bottom, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
         .disabled(library.isTrashing)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("録音の再生")
     }
 
-    private var captions: [String] {
-        var lines: [String] = []
-        if playback.isRecording { lines.append("録音中は再生できません。録音が終わると再生できます。") }
-        if playback.phase == .preparing, playback.duration == nil { lines.append("準備中…") }
-        if let notice = playback.notice { lines.append(notice) }
-        // 今の設定から、過去の録音の中身は決められない。
-        if playback.track == .mix { lines.append("マイク音声を含む場合があります") }
-        if playback.duration != nil, !playback.canJump {
-            lines.append("録音との時刻の対応を確認できないため、文字起こしの時刻からは移動できません")
-        }
-        return lines
+    /// 途中で出入りする知らせは 1 行にまとめ、行の数を変えない。
+    private var captions: String {
+        let passing = [playback.isRecording ? "録音中は再生できません" : nil, playback.notice].compactMap(\.self)
+            .joined(separator: "　")
+        guard playback.duration != nil, !playback.canJump else { return passing }
+        return "録音と時刻が対応しないため、文字起こしの時刻からは移動できません" + (passing.isEmpty ? "" : "\n" + passing)
     }
 
     // MARK: 操作
@@ -146,16 +140,21 @@ struct PlaybackBar: View {
         Menu {
             ForEach(RecordingTrack.allCases.filter { playback.files[$0] != nil }, id: \.self) { track in
                 Toggle(
-                    track.label + (playback.problem(of: track).map { "（\($0.message)）" } ?? ""),
+                    Self.sourceLabel(track) + (playback.problem(of: track).map { "（\($0.message)）" } ?? ""),
                     isOn: Binding(get: { playback.track == track }, set: { _ in library.selectTrack(track) }))
             }
         } label: {
             Text(playback.track.map { "音源：\($0.label)" } ?? "音源を選択")
         }
         .fixedSize()
-        .help("聞き取りにくいときは、音源を切り替えて同じ箇所を聞き直せます")
+        .help("音源")
         .accessibilityLabel("音源")
-        .accessibilityValue(playback.track?.label ?? "選んでいません")
+        .accessibilityValue(playback.track?.label ?? "未選択")
+    }
+
+    /// 今の設定から、過去の録音の中身は決められない。
+    private static func sourceLabel(_ track: RecordingTrack) -> String {
+        track == .mix ? track.label + "（マイク音声を含む場合あり）" : track.label
     }
 
     /// 選んだ音源だけでなく、会議の録音の全部の大きさ。

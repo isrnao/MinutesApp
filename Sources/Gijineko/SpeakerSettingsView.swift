@@ -12,74 +12,104 @@ struct SpeakerSettingsView: View {
     @State private var message: String?
     @State private var selected: Int?
     @State private var draft = ""
-    @State private var confirmingDelete = false
-    @State private var confirmingReset = false
+    @State private var confirming: Removal?
+
+    /// 確かめてから消すもの。画面の上に確認の画面を重ねず、操作の段の中で確かめる。
+    private enum Removal { case voice, speaker }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("話者を管理").font(.title2.bold())
+                Text("登録済みの話者").font(.title2.bold())
                 Spacer()
                 Button("再読み込み", systemImage: "arrow.clockwise") { Task { await reload() } }
+                    .labelStyle(.iconOnly)
+                    .help("再読み込み")
             }
-            Text("変更は次の声の照合から使います。過去の文字起こしや議事録は変わりません。")
-                .foregroundStyle(.secondary)
             List(selection: $selected) {
                 ForEach(Array(speakers.enumerated()), id: \.offset) { index, speaker in
                     if !speaker.isSynthetic {
                         HStack {
                             Text(speaker.name).lineLimit(1)
                             Spacer()
-                            Text(speaker.hasCurrentVoice ? "声を登録済み" : (hasVoice(speaker) ? "声の再登録が必要" : "名前のみ"))
-                                .foregroundStyle(.secondary)
-                        }.tag(index)
+                            // 声を登録済みなら何も付けない。
+                            if !hasVoice(speaker) {
+                                Text("声は未登録").foregroundStyle(.secondary)
+                            } else if !speaker.hasCurrentVoice {
+                                AttentionValue("声の再登録が必要")
+                            }
+                        }
+                        .listRowSeparator(.visible)
+                        .tag(index)
                     }
                 }
             }
+            .disabled(confirming != nil)
             .overlay {
                 if ready && speakers.allSatisfy(\.isSynthetic) {
-                    Text("登録した話者はいません").foregroundStyle(.secondary)
+                    Text("登録済みの話者はいません").foregroundStyle(.secondary)
                 }
             }
             .onChange(of: selected) { _, index in draft = index.map { speakers[$0].name } ?? "" }
             HStack {
-                Button("新規", systemImage: "plus") {
-                    selected = nil
-                    draft = ""
-                }
                 TextField("話者名", text: $draft).textFieldStyle(.roundedBorder)
-                Button(selected == nil ? "追加" : "名前を変更") {
+                Button(selected == nil ? "話者を追加" : "名前を変更") {
                     apply(selected.map { .rename($0, draft) } ?? .add(draft))
                 }
                 .disabled(name.isEmpty || selected.map { speakers[$0].name == name } == true)
-            }.disabled(!ready)
-            if let message { Text(message).foregroundStyle(.red) }
-            HStack {
-                if let index = selected {
-                    Button("声だけ消す…") { confirmingReset = true }
-                        .disabled(!hasVoice(speakers[index]))
-                        .alert("「\(speakers[index].name)」の声の記録を消しますか？", isPresented: $confirmingReset) {
-                            Button("声だけ消す", role: .destructive) { apply(.forgetVoice(index)) }
-                            Button("キャンセル", role: .cancel) {}
-                        } message: {
-                            Text("名前は候補に残ります。声の記録は元に戻せません。")
-                        }
-                    Button("話者を削除…", role: .destructive) { confirmingDelete = true }
-                        .alert("「\(speakers[index].name)」を削除しますか？", isPresented: $confirmingDelete) {
-                            Button("削除", role: .destructive) { apply(.delete(index)) }
-                            Button("キャンセル", role: .cancel) {}
-                        } message: {
-                            Text("名前と声の記録が消えます。「自分の登録名」が同じ場合は、その設定も空になります。この操作は元に戻せません。")
-                        }
+                Button("新しい話者") { selected = nil }
+                    .disabled(selected == nil)
+            }
+            .disabled(!ready || confirming != nil)
+            // 出ていないときも場所を空けておき、一覧の高さを変えない。
+            Text(message ?? " ").foregroundStyle(.red).lineLimit(2, reservesSpace: true).font(.callout)
+            Divider()
+            actions.frame(height: 52)
+        }
+        .padding(20).frame(width: 520, height: 480)
+        .disabled(busy)
+        .interactiveDismissDisabled(busy)
+        .task { await reload() }
+    }
+
+    /// 選んだ話者の操作。確認も同じ場所に出す。
+    @ViewBuilder private var actions: some View {
+        if let confirming, let index = selected {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    // 長い名前で注意が隠れないよう、名前の行と分ける。
+                    Text(question(confirming, speakers[index])).lineLimit(1).truncationMode(.middle)
+                    Text(warning(confirming, speakers[index])).font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+                Spacer(minLength: 8)
+                Button("キャンセル") { self.confirming = nil }.keyboardShortcut(.cancelAction)
+                Button(confirming == .voice ? "声を削除" : "話者を削除", role: .destructive) {
+                    self.confirming = nil
+                    apply(confirming == .voice ? .forgetVoice(index) : .delete(index))
+                }
+                .tint(.red)
+            }
+        } else {
+            HStack {
+                Button("声を削除…") { confirming = .voice }
+                    .disabled(selected.map { !hasVoice(speakers[$0]) } ?? true)
+                Button("話者を削除…") { confirming = .speaker }
+                    .disabled(selected == nil)
                 Spacer()
                 Button("閉じる") { dismiss() }.keyboardShortcut(.cancelAction)
             }
         }
-        .padding(20).frame(width: 520, height: 440)
-        .disabled(busy)
-        .interactiveDismissDisabled(busy)
-        .task { await reload() }
+    }
+
+    private func question(_ removal: Removal, _ speaker: KnownVoice) -> String {
+        removal == .voice ? "「\(speaker.name)」の声を削除しますか？" : "「\(speaker.name)」を削除しますか？"
+    }
+
+    private func warning(_ removal: Removal, _ speaker: KnownVoice) -> String {
+        guard removal == .speaker else { return "元に戻せません。名前は残ります。" }
+        let own = speaker.name == settings.ownName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return "名前と声を削除します。元に戻せません。" + (own ? "\n「自分の名前」も未設定になります。" : "")
     }
 
     private var name: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -91,6 +121,7 @@ struct SpeakerSettingsView: View {
     private func reload() async {
         busy = true
         defer { busy = false }
+        confirming = nil
         selected = nil
         draft = ""
         do {

@@ -5,7 +5,7 @@ import SwiftUI
 
 /// メニューバーに常駐するアプリ。
 @main
-struct Gijineko: App {
+struct GijinekoApp: App {
     @State private var model = AppModel()
 
     var body: some Scene {
@@ -20,7 +20,7 @@ struct Gijineko: App {
         Window("用語集", id: "glossary") {
             GlossaryView(store: model.glossary, outputFolder: model.settings.outputFolder)
         }
-        Window("内蔵テンプレート", id: "template") {
+        Window("標準テンプレート", id: "template") {
             TemplateEditorView(editor: model.templateEditor, settings: model.settings)
         }
     }
@@ -81,7 +81,7 @@ struct MenuContent: View {
         case .recording(let app, let confirmingEnd):
             Text("録音中（\(app)）" + (confirmingEnd ? "・終了を確認中" : ""))
             Button("録音を停止") { Task { await model.stopRecording() } }
-            if model.canDecline { Button("録音しない（この録音を破棄）") { Task { await model.declineRecording() } } }
+            if model.canDecline { Button("録音を停止して削除") { Task { await model.declineRecording() } } }
         case .watching:
             Button("自動録音を停止") { model.stopWatching() }
             manualRecording
@@ -101,7 +101,7 @@ struct MenuContent: View {
             if !others.isEmpty {
                 Section("その他のアプリ") { recordingButtons(others) }
             }
-            if model.recordingCandidates.isEmpty { Text("録音したいアプリで音声を再生してください") }
+            if model.recordingCandidates.isEmpty { Text("録音するアプリで音声を再生してください") }
         }
     }
 
@@ -121,7 +121,7 @@ struct MenuContent: View {
     @ViewBuilder private var attention: some View {
         if let problem = model.permissionProblem {
             Text(problem)
-            Button("権限を確認…") { showSettings(.general) }
+            Button("アクセス許可を設定…") { showSettings(.general) }
         }
         ForEach(model.problems, id: \.self) { problem in
             Text(problem.message)

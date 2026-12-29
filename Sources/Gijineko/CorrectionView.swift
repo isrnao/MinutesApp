@@ -14,42 +14,74 @@ struct CorrectionView: View {
     @State private var message: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Text(document.url.lastPathComponent).font(.headline).lineLimit(1).truncationMode(.middle)
-            Text("本文の直したい語を選択してください。修正はこのファイルに保存し、末尾の文字起こしと録音は変更しません。")
-                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            SelectionText(document: document, selected: $selected, editing: $editing)
-                .frame(minHeight: 290)
-                .overlay(RoundedRectangle(cornerRadius: 4).stroke(.quaternary))
-            if let message { Text(message).fixedSize(horizontal: false, vertical: true) }
+            HStack(alignment: .top, spacing: 16) {
+                SelectionText(document: document, selected: $selected, editing: $editing)
+                    .frame(minWidth: 380, maxWidth: .infinity, minHeight: 490, maxHeight: .infinity)
+                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(.quaternary))
+                Divider()
+                panel.frame(width: 320).frame(maxHeight: .infinity, alignment: .top)
+            }
             HStack {
-                Text("1行の中で選択　⌘F で検索").font(.caption).foregroundStyle(.secondary)
+                Text(message ?? " ").lineLimit(2)
                 Spacer()
-                Button("閉じる") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("選択箇所を修正…") { editing = selected }
-                    .disabled(selected == nil).keyboardShortcut(.defaultAction)
+                // 入力の途中で閉じて、書いた内容を失わせない。
+                Button("閉じる") { dismiss() }
+                    .keyboardShortcut(editing == nil ? .cancelAction : nil)
+                    .disabled(editing != nil)
             }
         }
         .padding(18)
-        .frame(minWidth: 650, idealWidth: 760, minHeight: 440, idealHeight: 550)
-        .sheet(item: $editing) { selection in
-            GlossaryForm(correction: .init(document: document, selection: selection), existing: entries) { entry, add in
-                do {
-                    document = try await document.replacing(selection, with: entry.term)
-                } catch MinutesCorrection.Failure.changed {
-                    return "ファイルが変更されています。閉じてからもう一度開いてください。"
-                } catch {
-                    return "修正を保存できませんでした。ファイルの状態を確認してください。"
+        .frame(minWidth: 780, idealWidth: 880, minHeight: 610, idealHeight: 640)
+        .interactiveDismissDisabled(editing != nil)
+    }
+
+    /// 右側の欄。語を選ぶ所から保存まで、本文を見ながら同じ画面で進める。
+    @ViewBuilder private var panel: some View {
+        if let editing {
+            GlossaryForm(
+                correction: .init(document: document, selection: editing), existing: entries,
+                onClose: { self.editing = nil },
+                submit: { entry, add in await save(entry, for: editing, registers: add) }
+            )
+            .id(editing.id)
+        } else {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("語の修正").font(.headline)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("修正前").font(.caption).foregroundStyle(.secondary)
+                    Text(selected?.original ?? "本文の語を選択してください")
+                        .foregroundStyle(selected == nil ? .secondary : .primary)
+                        .lineLimit(1).truncationMode(.middle)
                 }
-                selected = nil
-                if add, let error = await register(entry) {
-                    message = "本文は修正しましたが、用語は未登録です。\(error)"
-                } else {
-                    message = add ? "本文を修正し、用語集にも登録しました。" : "選択した箇所を修正しました。"
+                Text("1行以内で選択　⌘Fで検索").font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    Spacer()
+                    Button("選択した語を修正") { editing = selected }
+                        .disabled(selected == nil).keyboardShortcut(.defaultAction)
                 }
-                return nil
             }
         }
+    }
+
+    private func save(
+        _ entry: GlossaryEntry, for selection: MinutesCorrection.Selection, registers: Bool
+    ) async -> String? {
+        do {
+            document = try await document.replacing(selection, with: entry.term)
+        } catch MinutesCorrection.Failure.changed {
+            return "ファイルが変更されています。閉じてからもう一度開いてください。"
+        } catch {
+            return "修正を保存できませんでした。ファイルの状態を確認してください。"
+        }
+        selected = nil
+        if registers, let error = await register(entry) {
+            message = "議事録は修正しましたが、用語は未登録です。\(error)"
+        } else {
+            message = registers ? "議事録を修正し、用語を追加しました" : "議事録を修正しました"
+        }
+        return nil
     }
 }
 
@@ -60,11 +92,13 @@ private struct SelectionText: NSViewRepresentable {
 
     final class TextView: NSTextView {
         var correct: ((NSRange) -> Void)?
+        /// 右の欄で入力している間は、別の語に切り替えて入力を失わせない。
+        var canCorrect = true
 
         override func menu(for event: NSEvent) -> NSMenu? {
             let menu = super.menu(for: event) ?? NSMenu()
-            if selectedRange().length > 0 {
-                let item = NSMenuItem(title: "選択箇所を修正…", action: #selector(startCorrection), keyEquivalent: "")
+            if canCorrect, selectedRange().length > 0 {
+                let item = NSMenuItem(title: "選択した語を修正", action: #selector(startCorrection), keyEquivalent: "")
                 item.target = self
                 menu.insertItem(item, at: 0)
             }
@@ -115,7 +149,9 @@ private struct SelectionText: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
-        guard let view = scroll.documentView as? TextView, view.string != document.body else { return }
+        guard let view = scroll.documentView as? TextView else { return }
+        view.canCorrect = editing == nil
+        guard view.string != document.body else { return }
         let origin = scroll.contentView.bounds.origin
         view.delegate = nil
         view.string = document.body

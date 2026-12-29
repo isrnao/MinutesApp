@@ -44,7 +44,7 @@ package struct PipelineConfiguration: Sendable {
         return AppResources.directory.appendingPathComponent("ja_v4.md")
     }
 
-    /// アプリの中で編集できる内蔵テンプレート（編集した写しはアプリのデータの場所）。
+    /// アプリの中で編集できる標準テンプレート（編集した写しはアプリのデータの場所）。
     package static func builtInTemplate(in directory: URL) -> BuiltInTemplate {
         BuiltInTemplate(original: defaultTemplateURL, edited: directory.appendingPathComponent("template.md"))
     }

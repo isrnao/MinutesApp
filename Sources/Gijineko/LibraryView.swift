@@ -36,6 +36,7 @@ private struct LibrarySidebar: View {
         List(selection: $library.selection) {
             ForEach(library.meetings) { meeting in
                 MeetingRow(meeting: meeting, isProcessing: library.protection.isProcessing(meeting))
+                    .listRowSeparator(.visible)
             }
         }
         .listStyle(.sidebar)
@@ -75,18 +76,18 @@ private struct LibrarySidebar: View {
         case .loading: ProgressView().controlSize(.small).accessibilityLabel("一覧を読み込み中")
         case .ready:
             if library.meetings.isEmpty {
-                Text("ここに保存した議事録と録音が表示されます").placeholder()
+                Text("会議はありません").placeholder()
             }
         case .notChosen:
             VStack(spacing: 10) {
-                Text("議事録と録音の保存先が設定されていません").placeholder()
-                Button("設定を開く") { library.openSettings() }
+                Text("保存先が未設定です").placeholder()
+                Button("保存先を設定…") { library.openSettings() }
             }
         case .failed(let problem):
             VStack(spacing: 10) {
                 Text(problem.message).placeholder()
                 Button("再読み込み") { Task { await library.refresh() } }
-                Button("設定を開く") { library.openSettings() }
+                Button("保存先を設定…") { library.openSettings() }
             }
         }
     }
@@ -142,8 +143,6 @@ private struct MeetingRow: View {
             Spacer(minLength: 4)
             if let state { Text(state) }
             if !meeting.recordings.isEmpty { Text(size).monospacedDigit() }
-            if meeting.document != nil { Image(systemName: "doc.text") }
-            if !meeting.recordings.isEmpty { Image(systemName: "waveform") }
         }
     }
 
@@ -215,9 +214,9 @@ private struct StorageDetails: View {
             }
             VStack(alignment: .leading, spacing: 4) {
                 if snapshot.unrecognized > 0 {
-                    Text("名前の形が違うファイル \(snapshot.unrecognized)件は、一覧と合計に含めていません。")
+                    Text("名前の形式が異なる\(snapshot.unrecognized)件は、一覧と合計に含まれていません。")
                 }
-                Text("ファイルサイズの合計です。ディスクの使用量や、ゴミ箱を空にして増える空き容量とは異なる場合があります。")
+                Text("ゴミ箱を空にして増える空き容量とは、異なる場合があります。")
             }
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -250,7 +249,7 @@ private struct LibraryDetail: View {
                 Divider()
             }
             if library.isFromPreviousFolder {
-                Label("今の保存先の会議ではないため、閲覧だけができます。", systemImage: "folder.badge.questionmark")
+                Label("別の保存先の会議です（閲覧のみ）", systemImage: "folder.badge.questionmark")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -298,17 +297,14 @@ private struct LibraryDetail: View {
         case .text: EmptyView()
         case .none:
             if library.showsSidebar, library.listing == .ready, !library.meetings.isEmpty {
-                Text("会議を選んでください").placeholder()
+                Text("会議を選択してください").placeholder()
             } else {
                 Color.clear
             }
         case .loading: ProgressView().controlSize(.small).accessibilityLabel("議事録を読み込み中")
         case .audioOnly:
             VStack(spacing: 14) {
-                Image(systemName: "waveform").font(.system(size: 34)).foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
-                Text("録音だけが残っています").font(.headline)
-                if let meeting = library.meeting { RecordingSizes(meeting: meeting) }
+                Text("議事録はありません").font(.headline)
                 Button("Finderに表示") { library.revealInFinder() }
             }
             .padding(20)
@@ -332,8 +328,11 @@ private struct MessageBanner: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Label(message.text, systemImage: message.isProblem ? "exclamationmark.triangle" : "checkmark.circle")
-                .fixedSize(horizontal: false, vertical: true)
+            // 問題があるときだけ印を付ける。
+            if message.isProblem {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).accessibilityHidden(true)
+            }
+            Text(message.text).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
             if !message.reveals.isEmpty {
                 Button("Finderに表示") { library.revealInFinder(message.reveals) }
@@ -344,7 +343,8 @@ private struct MessageBanner: View {
                 Image(systemName: "xmark")
             }
             .buttonStyle(.borderless)
-            .accessibilityLabel("案内を閉じる")
+            .help("閉じる")
+            .accessibilityLabel("閉じる")
         }
         .font(.callout)
         .padding(.horizontal, 16)

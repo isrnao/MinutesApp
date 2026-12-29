@@ -18,9 +18,9 @@ enum AppProblem: CaseIterable {
     var message: String {
         switch self {
         case .outputFolderMissing: "議事録の保存先が未設定です"
-        case .outputFolderUnusable: "議事録の保存先を使えません。選び直してください"
+        case .outputFolderUnusable: "議事録の保存先を使用できません"
         case .speechModelMissing: "文字起こしのモデルが見つかりません。録音は保管します"
-        case .builtInTemplateUnreadable: "内蔵テンプレートを読めません"
+        case .builtInTemplateUnreadable: "標準テンプレートを読めません"
         case .customTemplateUnreadable: "テンプレートを読めません。録音は保管済みです"
         case .queueUnavailable: "処理一覧を読み書きできません。録音は作業フォルダに残します"
         case .queueNotSaved: "処理一覧を保存できません。空き容量を確認して再起動してください"
@@ -35,10 +35,10 @@ enum AppProblem: CaseIterable {
     /// 直せる設定があるときだけ、開くボタンを出す。
     var action: (title: String, pane: SettingsPane)? {
         switch self {
-        case .outputFolderMissing, .outputFolderUnusable: ("保存先を選ぶ…", .general)
-        case .speechModelMissing, .builtInTemplateUnreadable: ("モデルを確認…", .models)
-        case .meetingAudioMissing: ("許可を確認…", .general)
-        case .customTemplateUnreadable: ("テンプレートを確認…", .minutes)
+        case .outputFolderMissing, .outputFolderUnusable: ("保存先を設定…", .general)
+        case .speechModelMissing: ("モデルを設定…", .models)
+        case .meetingAudioMissing: ("アクセス許可を設定…", .general)
+        case .builtInTemplateUnreadable, .customTemplateUnreadable: ("テンプレートを設定…", .minutes)
         case .queueUnavailable, .queueNotSaved, .recordingHeld, .recordingNotQueued, .recordingNotStarted,
             .systemTooOld:
             nil

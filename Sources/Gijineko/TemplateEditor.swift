@@ -2,7 +2,7 @@ import AppKit
 import MinutesPipeline
 import SwiftUI
 
-/// 内蔵テンプレートの編集中の内容。ウインドウを閉じても、保存していない編集はアプリの終了まで残す。
+/// 標準テンプレートの編集中の内容。ウインドウを閉じても、保存していない編集はアプリの終了まで残す。
 @Observable final class TemplateEditor {
     private let store: BuiltInTemplate
     var text = "" {
@@ -41,8 +41,8 @@ import SwiftUI
             customized = error == .editedUnreadable
             problem =
                 customized
-                ? "編集したテンプレートを読めません。「初期状態に戻す…」で直せます。"
-                : "内蔵テンプレートを読めません。アプリの構成を確認してください。"
+                ? "編集したテンプレートを読めません。初期状態に戻してください。"
+                : "標準テンプレートを読めません。アプリを入れ直してください。"
         }
     }
 
@@ -53,7 +53,7 @@ import SwiftUI
             customized = try store.editedText() != nil
             message = "保存しました"
         } catch {
-            message = "保存できませんでした。空き容量を確認してください"
+            message = "保存できませんでした。空き容量を確認してください。"
         }
     }
 
@@ -78,18 +78,13 @@ struct TemplateEditorView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("議事録を作るときの指示と見出しです。保存すると、これから録音を終える会議に反映します。処理中の会議は変わりません。")
-                .font(.callout)
-                .fixedSize(horizontal: false, vertical: true)
             if !settings.templatePath.isEmpty {
-                SettingProblem("いまは選んだファイルを使っています。内蔵を使うには、設定の「議事録」で「内蔵を使う」を押してください。")
+                SettingProblem("現在は別のテンプレートを使用しています。設定の「議事録」で「標準」に変更できます。")
             }
             if let problem = editor.problem { SettingProblem(problem) }
             PlainTextEditor(text: $editor.text, editable: editor.problem == nil)
                 .frame(minHeight: 280)
-            SettingNote(
-                "{LANGUAGE}・{MEETING_DATE}・{MEETING_TIME} は、言語と会議の日時に置き換わります。「## 決定事項」と「## タスク」の見出しは、期限と次回日程の自動確認に使うため、残すことをおすすめします。"
-            )
+            syntax
             HStack {
                 Button("初期状態に戻す…") { confirmingReset = true }
                     .disabled(!editor.customized && !editor.edited)
@@ -105,11 +100,31 @@ struct TemplateEditorView: View {
         .padding()
         .frame(minWidth: 620, minHeight: 480)
         .onAppear { editor.load() }
-        .confirmationDialog("内蔵テンプレートを初期状態に戻しますか？", isPresented: $confirmingReset) {
+        .confirmationDialog("標準テンプレートを初期状態に戻しますか？", isPresented: $confirmingReset) {
             Button("初期状態に戻す", role: .destructive) { editor.reset() }
             Button("キャンセル", role: .cancel) {}
         } message: {
-            Text("編集した内容は消え、元に戻せません。「ファイルを選ぶ…」で選んだファイルは変わりません。")
+            Text("編集した内容は元に戻せません。")
+        }
+    }
+}
+
+extension TemplateEditorView {
+    /// 書き方の決まり。文章にせず、書く記号と意味を対にして並べる。
+    fileprivate var syntax: some View {
+        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 4) {
+            rule("{LANGUAGE}", "言語")
+            rule("{MEETING_DATE}　{MEETING_TIME}", "会議の日付と時刻")
+            rule("## 決定事項　## タスク", "見出しを変えると、期限と次回日程を自動で確認できません")
+            Text("処理中の会議には適用されません")
+        }
+        .font(.callout)
+    }
+
+    private func rule(_ code: String, _ meaning: String) -> some View {
+        GridRow {
+            Text(code).font(.callout.monospaced()).foregroundStyle(.secondary)
+            Text(meaning)
         }
     }
 }
@@ -135,7 +150,7 @@ private struct PlainTextEditor: NSViewRepresentable {
         view.isAutomaticSpellingCorrectionEnabled = false
         view.font = .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
         view.textContainerInset = NSSize(width: 4, height: 6)
-        view.setAccessibilityLabel("内蔵テンプレートの本文")
+        view.setAccessibilityLabel("標準テンプレートの本文")
         return scroll
     }
 

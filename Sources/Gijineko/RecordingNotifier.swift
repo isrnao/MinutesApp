@@ -3,12 +3,12 @@ import MinutesPipeline
 import Observation
 import UserNotifications
 
-/// 自動で録音を始めたこと（その場で「録音しない」を選べる）と、議事録の完成を知らせる。会議名は出さない。
+/// 自動で録音を始めたこと（その場で「録音を停止して削除」を選べる）と、議事録の完成を知らせる。会議名は出さない。
 @Observable
 final class RecordingNotifier: NSObject, UNUserNotificationCenterDelegate {
-    /// 通知を許可していない。録音中の印と「録音しない」は、メニューにも出す。
+    /// 通知を許可していない。録音中の印と「録音を停止して削除」は、メニューにも出す。
     private(set) var isDenied = false
-    /// 「録音しない」が選ばれた録音の ID。
+    /// 「録音を停止して削除」が選ばれた録音の ID。
     @ObservationIgnored var onDecline: ((UUID) -> Void)?
     /// 完成の通知が押された。前の起動で出した通知なら nil。
     @ObservationIgnored var onOpen: ((FinishedMeeting?) -> Void)?
@@ -28,7 +28,7 @@ final class RecordingNotifier: NSObject, UNUserNotificationCenterDelegate {
     func start() {
         guard let center else { return }
         center.delegate = self
-        let decline = UNNotificationAction(identifier: Self.decline, title: "録音しない", options: [.destructive])
+        let decline = UNNotificationAction(identifier: Self.decline, title: "録音を停止して削除", options: [.destructive])
         center.setNotificationCategories([
             UNNotificationCategory(identifier: Self.category, actions: [decline], intentIdentifiers: [])
         ])

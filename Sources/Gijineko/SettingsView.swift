@@ -25,6 +25,7 @@ struct SettingsView: View {
                 .tag(SettingsPane.models)
         }
         .frame(width: 520)
+        .background(NoInitialFocus())
     }
 }
 
@@ -37,90 +38,60 @@ extension View {
     }
 }
 
-/// 説明の行。長い日本語も省略せずに折り返す。
-struct SettingNote: View {
-    let text: String
-    init(_ text: String) { self.text = text }
-
-    var body: some View {
-        Text(text)
-            .font(.callout)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// すぐに直せる問題の行。色だけに頼らず、印を添える。
-struct SettingProblem: View {
-    let text: String
-    init(_ text: String) { self.text = text }
-
-    var body: some View {
-        Label(text, systemImage: "exclamationmark.triangle")
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
 // MARK: - 一般
 
 private struct GeneralSettingsPane: View {
     let model: AppModel
     let settings: AppSettings
+    @Environment(\.openURL) private var openURL
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var launchProblem: String?
 
     var body: some View {
         Form {
             Section {
-                if settings.outputFolder == nil {
-                    SettingProblem("はじめに、議事録と録音の保存先を選んでください。")
-                } else if model.problems.contains(.outputFolderUnusable) {
-                    SettingProblem("保存先を使えません。フォルダを選び直してください。")
-                }
                 LabeledContent("保存先") {
                     HStack {
-                        Text(settings.outputFolder?.lastPathComponent ?? "未設定")
-                            .lineLimit(1).truncationMode(.middle)
-                            .help(settings.outputFolder?.path ?? "")
-                        Button("選ぶ…") { chooseOutputFolder() }
+                        if let folder = settings.outputFolder {
+                            Label(folder.lastPathComponent, systemImage: "folder")
+                                .lineLimit(1).truncationMode(.middle)
+                                .help(folder.path)
+                        } else {
+                            AttentionValue("未設定")
+                        }
+                        Button(settings.outputFolder == nil ? "選択…" : "変更…") { chooseOutputFolder() }
                     }
+                }
+                if settings.outputFolder != nil, model.problems.contains(.outputFolderUnusable) {
+                    SettingProblem("このフォルダは使用できません。別のフォルダを選択してください。")
                 }
                 if !model.modelSettings.hasPack {
-                    LabeledContent("モデル") {
-                        HStack {
-                            Text("未導入")
-                            Button("モデルを設定…") { settings.pane = .models }
-                        }
-                    }
+                    NavigationRow("モデル", value: "未追加", needsAttention: true) { settings.pane = .models }
                 }
             }
-            Section("録音に必要な許可") {
-                PermissionRow(
-                    title: "マイク", note: "自分の声を録るために使います。", state: model.microphonePermission,
-                    request: model.requestMicrophonePermission)
-                LabeledContent {
-                    Button("システム設定を開く…") { model.openSystemAudioSettings() }
-                } label: {
-                    Text("システムオーディオ録音")
-                    Text("相手の声を録るために使います。はじめて録音するときに macOS が確認します。許可の状態は、ここには表示できません。")
-                }
+            Section("アクセス許可") {
+                AccessRow(
+                    title: "マイク", source: "自分の声", isDenied: model.microphonePermission == .denied,
+                    button: model.microphonePermission == .undecided ? "アクセスを許可…" : "システム設定を開く…",
+                    action: model.requestMicrophonePermission)
+                // 許可の状態を録音の前に確かめる方法が macOS に無いので、足りなくてもここには印を出せない。
+                AccessRow(
+                    title: "システムオーディオ録音", source: "相手の声", isDenied: false, button: "システム設定を開く…",
+                    action: model.openSystemAudioSettings
+                )
+                .help("はじめて録音するときに、macOS が許可を確認します")
             }
             Section {
                 Toggle("ログイン時に起動", isOn: launchBinding)
                 if let launchProblem { SettingProblem(launchProblem) }
-            } footer: {
-                SettingNote("音声・文字起こし・議事録は、この Mac の中だけで処理します。")
             }
-            if GuidePage.privacy != nil || GuidePage.support != nil {
-                Section {
-                    if let page = GuidePage.privacy {
-                        LabeledContent("プライバシーポリシー") { Link("ブラウザで開く", destination: page) }
-                    }
-                    if let page = GuidePage.support {
-                        LabeledContent("使い方とお問い合わせ") { Link("ブラウザで開く", destination: page) }
-                    }
+            Section("プライバシーとサポート") {
+                LabeledContent("音声と議事録の処理", value: "このMac内のみ")
+                if let page = GuidePage.privacy {
+                    NavigationRow("プライバシーポリシー", value: "ブラウザ") { openURL(page) }
+                }
+                if let page = GuidePage.support {
+                    NavigationRow("使い方とお問い合わせ", value: "ブラウザ") { openURL(page) }
                 }
             }
         }
@@ -137,7 +108,8 @@ private struct GeneralSettingsPane: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
-        panel.message = "議事録・文字起こし・録音を保存するフォルダを選んでください。"
+        panel.message = "議事録・文字起こし・録音の保存先"
+        panel.prompt = "選択"
         if panel.runModal() == .OK, let url = panel.url {
             settings.chooseOutputFolder(url)
             model.configurePipeline()
@@ -174,28 +146,23 @@ private enum GuidePage {
     }
 }
 
-private struct PermissionRow: View {
+/// 録音の許可。許可済みの印は付けず、足りないときだけ知らせる。
+private struct AccessRow: View {
     let title: String
-    let note: String
-    let state: AppModel.PermissionState
-    let request: () -> Void
+    let source: String
+    let isDenied: Bool
+    let button: String
+    let action: () -> Void
 
     var body: some View {
         LabeledContent {
-            switch state {
-            case .granted:
-                Label("許可済み", systemImage: "checkmark.circle").foregroundStyle(.secondary)
-            case .undecided:
-                Button("許可する…", action: request)
-            case .denied:
-                HStack {
-                    Label("未許可", systemImage: "exclamationmark.triangle")
-                    Button("システム設定を開く…", action: request)
-                }
+            HStack {
+                if isDenied { AttentionValue("許可されていません") }
+                Button(button, action: action)
             }
         } label: {
             Text(title)
-            Text(note)
+            Text(source)
         }
     }
 }
@@ -210,28 +177,35 @@ private struct RecordingSettingsPane: View {
         Form {
             Section {
                 Toggle(isOn: $settings.autoRecord) {
-                    Text("起動時に自動録音を有効にする")
-                    Text("アプリがマイクと音声を同時に使うと、会議とみなして録音します。")
+                    Text("起動時に自動録音を開始")
+                    Text("マイクと音声を同時に使うアプリを録音します")
                 }
                 if model.notifier.isDenied {
-                    SettingProblem("通知が許可されていないため、自動録音の開始と議事録の完成をお知らせできません。")
-                    Button("通知の設定を開く…") { model.openNotificationSettings() }
+                    LabeledContent {
+                        HStack {
+                            AttentionValue("許可されていません")
+                            Button("システム設定を開く…") { model.openNotificationSettings() }
+                        }
+                    } label: {
+                        Text("通知")
+                        Text("録音の開始と議事録の完成")
+                    }
                 }
             } footer: {
-                SettingNote("開始の通知から「録音しない」を選ぶと、その録音は残しません。録音は相手に通知されないので、参加者の同意を得てください。")
+                SettingNote("録音は相手に通知されません。参加者の同意を得てください。")
             }
             Section {
                 Toggle(isOn: $settings.includeMicrophone) {
                     Text("マイク音声を議事録に含める")
-                    Text("オフでも、マイクの録音は残ります。")
+                    Text("オフでも、マイクの録音は残ります")
                 }
-                TextField(text: $settings.micLabel) {
-                    Text("マイクの表示名")
-                    Text("下書きと、マイク側の話者を分けられないときに使います。")
+                TextField(text: $settings.micLabel, prompt: Text("Me")) {
+                    Text("マイクの話者名")
+                    Text("話者を判別できないときに使用")
                 }
                 .disabled(!settings.includeMicrophone)
             } footer: {
-                SettingNote("これから録音を終える会議に反映します。処理中の会議は変わりません。")
+                SettingNote("処理中の会議には適用されません。")
             }
         }
         .settingsPane()
@@ -241,68 +215,51 @@ private struct RecordingSettingsPane: View {
 // MARK: - 議事録
 
 private struct MinutesSettingsPane: View {
+    private enum TemplateChoice: Hashable { case standard, file, other }
+
     let model: AppModel
     @Bindable var settings: AppSettings
     @Environment(\.openWindow) private var openWindow
     @State private var managingSpeakers = false
     @State private var names: [String] = []
+    @State private var template: TemplateChoice = .standard
     @State private var templateProblem: String?
 
     var body: some View {
         Form {
             Section {
-                LabeledContent("テンプレート") {
-                    HStack {
-                        Text(templateName).lineLimit(1).truncationMode(.middle).help(settings.templatePath)
-                        if !settings.templatePath.isEmpty {
-                            Button("内蔵を使う") {
-                                settings.chooseTemplate(nil)
-                                templateProblem = nil
-                            }
-                        }
-                        Button("ファイルを選ぶ…") { chooseTemplate() }
+                Picker("テンプレート", selection: $template) {
+                    Text("標準").tag(TemplateChoice.standard)
+                    if !settings.templatePath.isEmpty {
+                        Text(URL(fileURLWithPath: settings.templatePath).lastPathComponent).tag(TemplateChoice.file)
                     }
+                    Divider()
+                    Text("ファイルを選択…").tag(TemplateChoice.other)
                 }
+                .help(settings.templatePath)
                 if let templateProblem { SettingProblem(templateProblem) }
-                LabeledContent {
-                    Button("編集…") {
-                        openWindow(id: "template")
-                        NSApp.activate(ignoringOtherApps: true)
-                    }
-                } label: {
-                    Text("内蔵テンプレート")
-                    Text(model.templateEditor.customized ? "編集済み。編集画面で初期状態に戻せます。" : "初期状態")
+                NavigationRow("標準テンプレートを編集", value: model.templateEditor.customized ? "編集済み" : nil) {
+                    open("template")
                 }
                 if settings.templatePath.isEmpty, let problem = model.templateEditor.problem { SettingProblem(problem) }
-                LabeledContent {
-                    Button("用語集を開く…") {
-                        openWindow(id: "glossary")
-                        NSApp.activate(ignoringOtherApps: true)
-                    }
-                } label: {
-                    Text("用語集")
-                    Text("議事録の表記を直します。文字起こしの原文は残ります。")
-                }
             } footer: {
-                SettingNote("テンプレートの変更は、これから録音を終える会議に反映します。")
+                SettingNote("処理中の会議には適用されません。")
             }
-            Section {
-                Toggle(isOn: $settings.openMinutesExternally) {
-                    Text("議事録を既定のアプリで開く")
-                    Text("オフのときは、このアプリで Markdown をプレビューします。")
-                }
-                .toggleStyle(.checkbox)
-            }
-            Section("話者") {
-                LabeledContent("登録した話者") {
-                    Button("話者を管理…") { managingSpeakers = true }
-                }
+            Section("用語と話者") {
+                NavigationRow("用語集") { open("glossary") }
+                NavigationRow("登録済みの話者") { managingSpeakers = true }
                 Picker(selection: $settings.ownName) {
                     Text("未設定").tag("")
                     ForEach(ownNameChoices, id: \.self) { Text($0).tag($0) }
                 } label: {
-                    Text("自分の登録名")
-                    Text("設定すると、マイクに入った周囲の人の声を、話者の確認で除外の候補にします。")
+                    Text("自分の名前")
+                    Text("マイクに入ったほかの人の声を、除外の候補にします")
+                }
+            }
+            Section {
+                Picker("議事録を開くアプリ", selection: $settings.openMinutesExternally) {
+                    Text(AppIdentity.displayName).tag(false)
+                    Text("既定のアプリ").tag(true)
                 }
             }
         }
@@ -311,6 +268,10 @@ private struct MinutesSettingsPane: View {
         .onAppear {
             checkTemplate()
             model.templateEditor.load()
+        }
+        .onChange(of: template) { _, choice in
+            // 選択画面を、表示の更新の途中で開かない。
+            Task { apply(choice) }
         }
         .onChange(of: managingSpeakers) { _, open in
             // 管理の画面で足した名前や変えた名前を、選択肢に出す。
@@ -321,30 +282,45 @@ private struct MinutesSettingsPane: View {
         }
     }
 
-    private var templateName: String {
-        guard settings.templatePath.isEmpty else {
-            return URL(fileURLWithPath: settings.templatePath).lastPathComponent
-        }
-        return model.templateEditor.customized ? "内蔵（編集済み）" : "内蔵"
-    }
+    private var currentTemplate: TemplateChoice { settings.templatePath.isEmpty ? .standard : .file }
 
     /// 前の版では登録していない名前も入力できたので、今の値は一覧に無くても残す。
     private var ownNameChoices: [String] {
         settings.ownName.isEmpty || names.contains(settings.ownName) ? names : [settings.ownName] + names
     }
 
+    private func open(_ id: String) {
+        openWindow(id: id)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
     private func loadNames() async {
         names = (try? await model.speakers.load())?.selectableNames ?? []
+    }
+
+    private func apply(_ choice: TemplateChoice) {
+        switch choice {
+        case .file: return
+        case .standard:
+            guard !settings.templatePath.isEmpty else { return }
+            settings.chooseTemplate(nil)
+            templateProblem = nil
+        case .other:
+            chooseTemplate()
+            // 選ばずに閉じたら、元の選択に戻す。
+            template = currentTemplate
+        }
     }
 
     private func chooseTemplate() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
-        panel.message = "議事録のテンプレート（UTF-8 のテキスト）を選んでください。"
+        panel.message = "議事録のテンプレート（UTF-8 のテキスト）"
+        panel.prompt = "選択"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         guard Self.isReadable(url.path) else {
-            templateProblem = "選んだファイルを読めないため、変更していません。UTF-8 のテキストを選んでください。"
+            templateProblem = "ファイルを読めないため、変更していません。UTF-8 のテキストを選択してください。"
             return
         }
         settings.chooseTemplate(url)
@@ -354,9 +330,10 @@ private struct MinutesSettingsPane: View {
     private func checkTemplate() {
         // 開いている間に移動や改名をしていたら、今の場所を出す。
         settings.updateTemplate(settings.template, to: settings.template?.opened())
+        template = currentTemplate
         templateProblem =
             settings.templatePath.isEmpty || Self.isReadable(settings.templatePath)
-            ? nil : "テンプレートを読めません。選び直すか、内蔵を使ってください。保管済みの録音は、次に起動したときに処理します。"
+            ? nil : "テンプレートを読めません。別のテンプレートを選択してください。保管済みの録音は、次に起動したときに処理します。"
     }
 
     /// 議事録を作るときと同じ条件で確かめる（`AppModel.enqueue`）。

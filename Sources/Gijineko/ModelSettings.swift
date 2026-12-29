@@ -12,8 +12,6 @@ import SwiftUI
     var working: Bool { work != nil }
     private(set) var message: String?
     private(set) var hasPack = false
-    /// モデルがアプリに入っているか。入っていれば、取り込みの操作と案内を出さない。
-    let isBundled = ModelPack.bundled != nil
 
     func refresh() {
         guard !working else { return }
@@ -42,8 +40,8 @@ import SwiftUI
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
-        panel.message = "信頼できるモデル一式（Models フォルダ、または配布用ディスクイメージ）を選んでください。検証してアプリ専用の場所にコピーします。"
-        panel.prompt = "取り込む"
+        panel.message = "「Models」フォルダか配布用ディスクイメージを選択してください。信頼できる配布元のものだけを追加してください。"
+        panel.prompt = "追加"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         work = .importing
         message = nil
@@ -60,9 +58,9 @@ import SwiftUI
                 message = model.activateImportedPack()
             } catch let error as ModelPack.PackError {
                 switch error {
-                case .alreadyInstalled: message = "取り込み済みのモデルは変更していません。"
+                case .alreadyInstalled: message = "モデルは追加済みのため、変更していません。"
                 case .noSpace: message = "コピー用の空き容量が足りません。"
-                case .incomplete: message = "選んだフォルダに必要なモデルがそろっていません。Models フォルダを選んでください。"
+                case .incomplete: message = "必要なモデルがそろっていません。「Models」フォルダを選択してください。"
                 case .invalidFile, .incompatible: message = "ファイル形式やモデルの版を確認してください。"
                 }
             } catch {
@@ -74,7 +72,6 @@ import SwiftUI
 
 struct ModelSettingsPane: View {
     let model: AppModel
-    @State private var showingSteps = false
     private var state: ModelSettings { model.modelSettings }
 
     /// 第三者のソフトウェアとモデルの一覧。原文と一緒に、配布用に作ったアプリにだけ入る。
@@ -88,69 +85,71 @@ struct ModelSettingsPane: View {
     var body: some View {
         Form {
             Section {
-                LabeledContent {
+                LabeledContent("モデル") {
+                    // 状態はボタンの左に出し、行の高さとボタンの位置を変えない。
                     HStack {
                         if state.working { ProgressView().controlSize(.small) }
+                        if let status = state.statusText {
+                            if state.needsAttention {
+                                AttentionValue(status)
+                            } else {
+                                Text(status).foregroundStyle(.secondary).fixedSize()
+                            }
+                        }
                         if state.hasPack {
-                            Button("検証") { state.verify() }.disabled(state.working)
+                            Button("モデルを検証") { state.verify() }.disabled(state.working)
                         } else {
-                            Button("取り込む…") { state.choosePack(for: model) }.disabled(state.working)
+                            Button("モデルを追加…") { state.choosePack(for: model) }.disabled(state.working)
                         }
                     }
-                } label: {
-                    Text("ローカルモデル")
-                    Text(state.title)
                 }
                 if let message = state.message { SettingNote(message) }
                 if let problem = state.problem { SettingProblem(problem) }
-            } footer: {
-                SettingNote(
-                    state.isBundled
-                        ? "モデルはアプリに入っています。取り込みやダウンロードは要りません。" : "モデルはこの Mac に保存し、自動ではダウンロードしません。")
             }
-            Section {
-                LabeledContent("使用するモデル") {
-                    Button("処理の流れを見る…") { showingSteps = true }
-                }
-                if let licenses = Self.licenses {
-                    LabeledContent("ライセンス") {
-                        Button("Finder で表示") { NSWorkspace.shared.activateFileViewerSelecting([licenses]) }
+            ModelListSection(steps: PipelineConfiguration.standardSteps)
+            if let licenses = Self.licenses {
+                Section {
+                    NavigationRow("ライセンス", value: "Finder") {
+                        NSWorkspace.shared.activateFileViewerSelecting([licenses])
                     }
                 }
             }
         }
         .settingsPane()
         .onAppear { state.refresh() }
-        .sheet(isPresented: $showingSteps) {
-            WorkflowSheet(steps: PipelineConfiguration.standardSteps)
-        }
     }
 }
 
 extension ModelSettings {
-    /// 今の利用状態。
-    fileprivate var title: String {
+    /// 作業中か、対応が必要か、検証を終えたときだけ出す。追加済みで問題が無ければ nil。
+    fileprivate var statusText: String? {
         switch work {
-        case .importing: return "取り込み中"
-        case .verifying: return "検証中"
+        case .importing: return "追加中…"
+        case .verifying: return "検証中…"
         case nil: break
         }
-        guard hasPack, let status else { return "未導入" }
+        guard hasPack, let status else { return "未追加" }
         switch status.verification {
-        case .unchecked: return isBundled ? "アプリに同梱" : "取り込み済み・未検証"
-        case .incomplete: return "ファイルが不足しています（\(status.missing.count)項目）"
+        case .unchecked: return nil
+        case .incomplete: return "ファイル不足（\(status.missing.count)項目）"
         case .invalid: return "検証に失敗しました"
         case .verified: return "検証済み"
         }
     }
 
-    /// 同梱の部品の問題。取り込みでは直らないので、モデルの状態とは分けて出す。
+    fileprivate var needsAttention: Bool {
+        guard !working else { return false }
+        guard hasPack, let status else { return true }
+        return status.verification == .incomplete || status.verification == .invalid
+    }
+
+    /// 同梱の部品の問題。モデルを追加しても直らないので、モデルの状態とは分けて出す。
     fileprivate var problem: String? {
         guard !working, let status else { return nil }
         var parts: [String] = []
         if !status.transcriberExecutable { parts.append("文字起こし") }
         if !status.helperExecutable { parts.append("議事録の作成") }
-        if !status.templateReadable { parts.append("内蔵テンプレート") }
-        return parts.isEmpty ? nil : "アプリに同梱の部品を利用できません（\(parts.joined(separator: "・"))）。アプリの構成を確認してください。"
+        if !status.templateReadable { parts.append("標準テンプレート") }
+        return parts.isEmpty ? nil : "アプリに必要なファイルを使用できません（\(parts.joined(separator: "・"))）。アプリを入れ直してください。"
     }
 }

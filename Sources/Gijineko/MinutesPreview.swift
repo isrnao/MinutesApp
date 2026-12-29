@@ -177,7 +177,7 @@ private final class PreviewTable {
 
     private func block(_ column: Int) -> NSTextTableBlock {
         let cell = NSTextTableBlock(table: table, startingRow: row, rowSpan: 1, startingColumn: column, columnSpan: 1)
-        // 内蔵テンプレートのタスク表は、作業内容の列に幅を取る。
+        // 標準テンプレートのタスク表は、作業内容の列に幅を取る。
         if table.numberOfColumns == 4 { cell.setContentWidth(column == 0 ? 46 : 18, type: .percentageValueType) }
         cell.setWidth(6, type: .absoluteValueType, for: .padding)
         cell.setWidth(0.5, type: .absoluteValueType, for: .border)

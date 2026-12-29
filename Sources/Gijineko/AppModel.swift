@@ -71,7 +71,7 @@ final class AppModel {
     /// 用語集（画面で編集し、議事録を作るたびに読む）。
     let glossary: GlossaryStore
     private let builtInTemplate: BuiltInTemplate
-    /// 内蔵テンプレートの編集画面の状態。
+    /// 標準テンプレートの編集画面の状態。
     let templateEditor: TemplateEditor
     /// 名前を付けた人の声。名前付けの候補と設定画面での編集に使う。
     let speakers: SpeakerStore
@@ -178,11 +178,11 @@ final class AppModel {
     /// 既に動いているキューは処理途中で差し替えない。
     func activateImportedPack() -> String {
         if queue != nil {
-            return "モデルを取り込みました。処理が終わってからアプリを再起動してください。"
+            return "モデルを追加しました。処理が終わってからアプリを再起動してください。"
         }
         configurePipeline()
         return queue == nil
-            ? "モデルを取り込みました。" + (problems.first.map { $0.message + "。" } ?? "") : "モデルを取り込みました。処理を開始できます。"
+            ? "モデルを追加しました。" + (problems.first.map { $0.message + "。" } ?? "") : "モデルを追加しました。"
     }
 
     // MARK: - 順番待ち

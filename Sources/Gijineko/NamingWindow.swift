@@ -3,7 +3,7 @@ import MinutesCore
 import MinutesPipeline
 import SwiftUI
 
-/// 名前付けの画面。Dock のアイコンが無いので、出すときは前に持ってきて、ほかのウィンドウの後ろに隠れて忘れられないようにする。
+/// 話者の確認の画面。Dock のアイコンが無いので、出すときは前に持ってきて、ほかのウィンドウの後ろに隠れて忘れられないようにする。
 /// AppKit のウィンドウで持つのは、メニューバーだけのアプリでも確実に前に出すため。
 final class NamingWindowController {
     private var window: NSWindow?
@@ -30,7 +30,7 @@ final class NamingWindowController {
             ?? NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 560, height: 440), styleMask: [.titled, .closable, .resizable],
                 backing: .buffered, defer: false)
-        window.title = "話者の名前付け"
+        window.title = "話者の確認"
         window.isReleasedWhenClosed = false
         let content = NSHostingController(rootView: view)
         // 話者の一覧はスクロールするので、そのままでは最小の高さで開く。一覧が収まる高さ（上限あり）で開く。
@@ -60,7 +60,7 @@ struct NamingView: View {
     let loadKnownNames: @MainActor () async -> [String]
     let onDone: ([String: String], Bool, Set<String>) -> Void
     @State private var names: [String: String] = [:]
-    /// 覚えている人の名前（候補に無い人を「ほかの名前」から選ぶ）。
+    /// 覚えている人の名前（候補に無い人を「登録済みの名前」から選ぶ）。
     @State private var knownNames: [String] = []
     /// 照合で名前が決まらなかったラベルごとの、候補の名前。覚えている名前を読んだら作り直す。
     @State private var candidates: [String: [String]]
@@ -99,77 +99,82 @@ struct NamingView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("会議の話者に名前を付けてください。空欄の人はラベルのまま議事録に出ます。")
-                .font(.callout)
-            Text("まわりの席の声など、議事録に入れない話者は「外す」に印を付けてください。24 時間たつと、照合の結果のまま自動で確定します（声は覚えず、外す印も付けません）。")
-                .font(.caption)
-                .foregroundStyle(.secondary)
             ScrollView {
-                Form {
+                VStack(spacing: 0) {
                     ForEach(labels, id: \.self) { label in
-                        LabeledContent {
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack {
-                                    playButton(for: label)
-                                    TextField("名前", text: binding(for: label))
-                                        .disabled(excluded.contains(label))
-                                    Toggle("外す", isOn: exclusionBinding(for: label))
-                                        .toggleStyle(.checkbox)
-                                        .help("この話者の行を議事録と文字起こしから外し、声も覚えない")
-                                }
-                                candidateLabels(for: label)
-                            }
-                        } label: {
-                            VStack(alignment: .leading) {
-                                Text(label)
-                                Text(detail(for: label)).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
+                        if label != labels.first { Divider() }
+                        row(for: label).padding(.vertical, 10)
                     }
                 }
             }
+            Divider()
+            SettingNote("24時間操作しないと、照合結果のまま自動で確定します。声の登録と除外は行いません。")
             HStack {
-                Button("確かめずに進める") { onDone(enteredNames(), false, excluded) }
-                    .help("欄の名前を議事録に使い、声は覚えない")
                 Spacer()
-                Button("確定して声を覚える") { onDone(enteredNames(), true, excluded) }
+                Button("声を登録せずに議事録を作成") { onDone(enteredNames(), false, excluded) }
+                Button("声を登録して議事録を作成") { onDone(enteredNames(), true, excluded) }
                     .keyboardShortcut(.defaultAction)
             }
         }
         .padding()
-        .frame(minWidth: 520, idealWidth: 600, minHeight: 380)
+        .frame(minWidth: 560, idealWidth: 620, minHeight: 380)
         .task {
             knownNames = await loadKnownNames()
             candidates = Self.candidates(for: job, mentioned: mentioned, known: knownNames)
         }
     }
 
-    /// 照合で名前が決まらなかった話者の、候補の名前。押すと欄に入り、もう一度押すと空に戻る。
-    /// 押し間違えても選び直せるよう、欄に名前が入っても消さない。
-    @ViewBuilder
-    private func candidateLabels(for label: String) -> some View {
-        if let candidates = candidates[label] {
-            let others = knownNames.filter { !candidates.contains($0) }
-            if !candidates.isEmpty || !others.isEmpty {
-                FlowLayout {
-                    ForEach(candidates, id: \.self) { name in
-                        Toggle(name, isOn: candidateBinding(name, for: label))
-                            .toggleStyle(.button)
-                            .lineLimit(1)
-                    }
-                    if !others.isEmpty {
-                        Menu("ほかの名前") {
-                            ForEach(others, id: \.self) { name in
-                                Button(name) { names[label] = name }
-                            }
-                        }
+    private func row(for label: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label)
+                Text(detail(for: label)).font(.caption).foregroundStyle(.secondary)
+            }
+            .frame(width: 130, alignment: .leading)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    playButton(for: label)
+                    // 空欄なら議事録に出るラベルを、欄の中に薄く見せる。
+                    TextField("名前", text: binding(for: label), prompt: Text(label))
+                        .textFieldStyle(.roundedBorder)
+                        .disabled(excluded.contains(label))
+                    Toggle("議事録から除外", isOn: exclusionBinding(for: label))
+                        .toggleStyle(.checkbox)
                         .fixedSize()
-                    }
+                        .help("議事録と文字起こしに発言を載せず、声も登録しません")
                 }
-                .controlSize(.small)
-                .disabled(excluded.contains(label))
+                // 登録済みの名前を読み終えても行の高さが変わらないよう、先に場所を空けておく。
+                if let candidates = candidates[label] {
+                    // 再生のボタンの分だけ下げ、名前の欄と左端をそろえる。
+                    candidateLabels(candidates, for: label)
+                        .frame(minHeight: 22, alignment: .leading)
+                        .padding(.leading, 30)
+                }
             }
         }
+    }
+
+    /// 照合で名前が決まらなかった話者の、候補の名前。押すと欄に入り、もう一度押すと空に戻る。
+    /// 押し間違えても選び直せるよう、欄に名前が入っても消さない。
+    private func candidateLabels(_ candidates: [String], for label: String) -> some View {
+        let others = knownNames.filter { !candidates.contains($0) }
+        return FlowLayout {
+            ForEach(candidates, id: \.self) { name in
+                Toggle(name, isOn: candidateBinding(name, for: label))
+                    .toggleStyle(.button)
+                    .lineLimit(1)
+            }
+            if !others.isEmpty {
+                Menu("登録済みの名前") {
+                    ForEach(others, id: \.self) { name in
+                        Button(name) { names[label] = name }
+                    }
+                }
+                .fixedSize()
+            }
+        }
+        .controlSize(.small)
+        .disabled(excluded.contains(label))
     }
 
     private func candidateBinding(_ name: String, for label: String) -> Binding<Bool> {
@@ -185,12 +190,13 @@ struct NamingView: View {
         } label: {
             Image(systemName: player.playingLabel == label ? "stop.circle.fill" : "play.circle")
                 .imageScale(.large)
+                .frame(width: 22, height: 22)
         }
         .buttonStyle(.borderless)
         .disabled(source == nil || player.isRecording)
         .help(
             player.isRecording
-                ? "録音中は試聴できません" : source == nil ? "試聴できる区間がありません" : "この話者の声を試聴する")
+                ? "録音中は試聴できません" : source == nil ? "試聴できる区間がありません" : "声を試聴")
     }
 
     private func exclusionBinding(for label: String) -> Binding<Bool> {
@@ -206,9 +212,9 @@ struct NamingView: View {
     }
 
     private func detail(for label: String) -> String {
-        let time = "話した時間 \(Int(job.naming?.speakingTimes[label] ?? 0)) 秒"
+        let time = "発話 " + LibraryText.spoken(job.naming?.speakingTimes[label] ?? 0)
         // 名前が決まらなかった話者の候補は、欄の下のラベルで見せる。
-        if let candidates = candidates[label] { return candidates.isEmpty ? time + "・候補なし" : time }
+        if candidates[label] != nil { return time }
         return time + (job.naming?.matches[label]?.topCandidates.first.map { "・候補: \($0.name)" } ?? "")
     }
 

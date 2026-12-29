@@ -1,6 +1,6 @@
 import Foundation
 
-/// 内蔵テンプレートと、アプリの中で編集した写し。
+/// 標準テンプレートと、アプリの中で編集した写し。
 /// 署名済みのアプリに入っている原本は変えず、編集した内容だけをアプリのデータに置く。写しを消せば初期状態に戻る。
 package struct BuiltInTemplate: Sendable {
     package enum Failure: Error, Equatable {

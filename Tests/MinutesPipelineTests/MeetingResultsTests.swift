@@ -36,9 +36,9 @@ import Testing
 
     @Test func onlyCompletedMinutesAreAnnounced() {
         let done = finished(report(transcript: transcript, minutes: minutes))
-        #expect(done.completionNotice == "クリックすると開きます。")
+        #expect(done.completionNotice == "")
         let warned = finished(report(transcript: transcript, minutes: minutes, warnings: ["a", "b"]))
-        #expect(warned.completionNotice == "クリックすると開きます。警告が2件あります。")
+        #expect(warned.completionNotice == "警告が2件あります")
         #expect(finished(report(transcript: transcript)).completionNotice == nil)
         #expect(finished(report("error")).completionNotice == nil)
     }

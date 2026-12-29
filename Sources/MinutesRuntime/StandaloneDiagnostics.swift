@@ -73,7 +73,7 @@ package struct StandaloneDiagnostics: Codable, Equatable, Sendable {
         }
         if !helperExecutable { messages.append("同梱 llama-server が利用できません") }
         if !transcriberExecutable { messages.append("同梱の \(SpeechModel.standard.name) が利用できません") }
-        if !templateReadable { messages.append("内蔵テンプレートが読めません") }
+        if !templateReadable { messages.append("標準テンプレートが読めません") }
         return messages.joined(separator: "。")
     }
 }

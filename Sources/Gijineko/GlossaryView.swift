@@ -36,25 +36,22 @@ struct GlossaryView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("会議でよく出る言葉の、正しい書き方を登録します。音の似た別の言葉に書き起こされた所を、話の流れを確かめてから直し、議事録を作ります。文字起こしの原文は変えません。")
-                .font(.callout)
-                .fixedSize(horizontal: false, vertical: true)
             HStack {
                 TextField("検索", text: $query)
                     .textFieldStyle(.roundedBorder)
                     .frame(maxWidth: 220)
                 Spacer()
                 Text("\(rows.count) 件").foregroundStyle(.secondary)
-                Button("議事録を修正…") { chooseMinutes() }
+                Button("議事録の誤りを修正…") { chooseMinutes() }
                     .disabled(edited || unreadable)
-                    .help("Markdownの議事録から誤認識を直し、用語集にも登録できます")
             }
             HStack {
                 Text("用語").frame(width: 180, alignment: .leading)
-                Text("補足（読み。意味や所属など）").frame(maxWidth: .infinity, alignment: .leading)
+                Text("補足").frame(maxWidth: .infinity, alignment: .leading)
             }
             .font(.caption)
             .foregroundStyle(.secondary)
+            .padding(.horizontal, 16)
             List {
                 ForEach(filtered) { $row in
                     HStack {
@@ -63,53 +60,49 @@ struct GlossaryView: View {
                             .accessibilityLabel("用語")
                         TextField("例: ポップ。店頭に設置する販促物", text: $row.entry.note)
                             .accessibilityLabel("補足")
-                        if row.entry.needsReading {
-                            Image(systemName: "exclamationmark.triangle")
-                                .foregroundStyle(.orange)
-                                .help("補足の先頭に、読みをかなで書いてください。読みが無いと、書き間違いを見つけられません。")
-                                .accessibilityLabel("読みがありません")
-                        }
-                        Button {
-                            editing = row
-                        } label: {
-                            Image(systemName: "sparkles")
-                        }
-                        .buttonStyle(.borderless).help("Mac内で補足の候補を作成")
-                        .accessibilityLabel("補足の候補を作成")
-                        .disabled(edited)
+                        // 印の場所は空けておき、入力の途中で欄の幅を変えない。
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                            .help("補足の先頭に、読みをかなで入力してください。読みが無いと、誤りを見つけられません。")
+                            .accessibilityLabel("読みがありません")
+                            .opacity(row.entry.needsReading ? 1 : 0)
+                            .accessibilityHidden(!row.entry.needsReading)
+                        Button("候補を作成…") { editing = row }
+                            .controlSize(.small)
+                            .accessibilityLabel("補足の候補を作成")
+                            .disabled(edited)
                         Button {
                             rows.removeAll { $0.id == row.id }
                         } label: {
                             Image(systemName: "trash")
                         }
                         .buttonStyle(.borderless)
-                        .help("この用語を消す")
-                        .accessibilityLabel("この用語を消す")
+                        .help("用語を削除")
+                        .accessibilityLabel("用語を削除")
                     }
+                    .listRowSeparator(.visible)
                 }
             }
             .frame(minHeight: 240)
             .overlay {
                 if rows.isEmpty, !unreadable {
-                    Text("まだ用語がありません。「用語を足す」で登録します。").foregroundStyle(.secondary)
+                    Text("用語はありません").foregroundStyle(.secondary)
                 }
             }
-            Text(
-                "用語だけで登録できます。英語や独自の読みには、補足の先頭にかなを入れてください（例　ピーオーシー、ポック。概念実証）。きらめきのボタンで補足の候補を作れます。"
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+            Text("補足の書き方: 読み（かな）。意味や所属　例: ピーオーシー、ポック。概念実証")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             HStack {
-                Button("用語を足す") { adding = true }
+                Button("用語を追加…") { adding = true }
                     .disabled(unreadable || edited)
                 Spacer()
                 if let message {
                     Text(message).font(.caption).foregroundStyle(.secondary)
                 } else if edited {
-                    Text("別の操作の前に変更を保存してください。").font(.caption)
+                    Text("未保存の変更があります").font(.caption)
                 }
-                Button("元に戻す") { rows = saved.map { Row(entry: $0) } }
+                Button("変更を取り消す") { rows = saved.map { Row(entry: $0) } }
                     .disabled(!edited)
                 Button("保存") {
                     // 確定した編集は画面を閉じても保存を続ける。
@@ -148,17 +141,17 @@ struct GlossaryView: View {
             unreadable = false
         } catch {
             unreadable = true
-            message = "用語集のファイルを読めません。上書きを防ぐため、編集を止めています"
+            message = "用語集のファイルを読めません。上書きを防ぐため、編集できません。"
         }
     }
 
     private func add(_ entry: GlossaryEntry) async -> String? {
         guard !unreadable else { return "用語集を読み込めません。" }
-        guard !saved.contains(where: { $0.term == entry.term }) else { return "すでに登録されています。" }
+        guard !saved.contains(where: { $0.term == entry.term }) else { return "登録済みの用語です。" }
         let result = await persist(saved + [entry])
         if result == nil {
             query = ""
-            message = "登録しました（次の議事録から効きます）"
+            message = "用語を追加しました"
         }
         return result
     }
