@@ -43,6 +43,7 @@ final class AppModel {
     private var detector = MeetingDetector()
     private var endPolicy = MeetingEndPolicy()
     private var activeMeeting: DetectedMeeting?
+    private(set) var recordingCandidates = SystemSnapshotProvider.recordingCandidates()
     private var recordingAppID: String?
     private var recordingID: UUID?
     /// 自動で始めた録音を、取り消して破棄できる間だけ true。
@@ -54,7 +55,7 @@ final class AppModel {
     private var signalLostAt: ContinuousClock.Instant?
     private var activity: (any NSObjectProtocol)?
     private var wakeObserver: (any NSObjectProtocol)?
-    private var permissionObservers: [any NSObjectProtocol] = []
+    private var menuObservers: [any NSObjectProtocol] = []
     private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "app")
     let naming = NamingWindowController()
 
@@ -102,7 +103,7 @@ final class AppModel {
         logger.notice(
             "menu_bar_started pipeline=\(ready, privacy: .public) permissionIssues=\(problems, privacy: .public)")
         observeWake()
-        observePermissionChanges()
+        observeMenuAndActivation()
         if settings.autoRecord { startWatching() }
     }
 
@@ -361,7 +362,8 @@ final class AppModel {
         guard session == nil, let meeting = detector.check(snapshot, at: now) else { return false }
         startRecording(
             RecordingTarget(
-                pid: meeting.pid, appID: meeting.appID, appName: SystemSnapshotProvider.appName(of: meeting.pid),
+                audio: .application(meeting.pid), appID: meeting.appID,
+                appName: SystemSnapshotProvider.appName(of: meeting.pid),
                 meeting: meeting))
         return false
     }
@@ -384,7 +386,7 @@ final class AppModel {
 
     /// 録る相手。自動で見つけた会議なら `meeting` があり、会議が終わったら自動で止める。手動なら nil で、ユーザーが止める。
     struct RecordingTarget {
-        var pid: pid_t
+        var audio: ProcessSelection.Target
         var appID: String
         var appName: String
         var meeting: DetectedMeeting?
@@ -395,10 +397,16 @@ final class AppModel {
 
     /// メニューから手動で録る（会議でも、架空の会議を再生しているアプリでもよい）。
     func startManualRecording(_ candidate: SystemSnapshotProvider.Candidate) {
+        // メニューを開いている間に、ブラウザの音声プロセスが切り替わることがある。
+        guard let current = SystemSnapshotProvider.recordingCandidates().first(where: { $0.appID == candidate.appID })
+        else {
+            activeProblems.insert(.recordingNotStarted)
+            return
+        }
         // 議事録の完成を知らせるため。
         Task { await notifier.requestPermission() }
         startRecording(
-            RecordingTarget(pid: candidate.pid, appID: candidate.appID, appName: candidate.name, meeting: nil))
+            RecordingTarget(audio: current.target, appID: current.appID, appName: current.name, meeting: nil))
     }
 
     private func startRecording(_ target: RecordingTarget) {
@@ -414,7 +422,7 @@ final class AppModel {
         do throws(CaptureError) {
             session = try RecordingSessionControl(
                 id: id, directory: stagingDirectory, name: name, title: title, appName: target.appName,
-                rootPID: target.pid, startedAt: start)
+                target: target.audio, startedAt: start)
         } catch {
             checkPermissions()
             activeProblems.insert(error == .permissionDenied ? .meetingAudioMissing : .recordingNotStarted)
@@ -568,12 +576,16 @@ final class AppModel {
         NSWorkspace.shared.open(url)
     }
 
-    /// システム設定から戻ったときと、メニューを開いたときに確かめ直す。
-    private func observePermissionChanges() {
-        permissionObservers = [NSApplication.didBecomeActiveNotification, NSMenu.didBeginTrackingNotification].map {
-            NotificationCenter.default.addObserver(forName: $0, object: nil, queue: .main) { [weak self] _ in
+    /// 許可を確かめ直す。手動の録音候補は、自動録音がオフでもメニューを開くたびに更新する。
+    private func observeMenuAndActivation() {
+        menuObservers = [NSApplication.didBecomeActiveNotification, NSMenu.didBeginTrackingNotification].map {
+            let menu = $0 == NSMenu.didBeginTrackingNotification
+            return NotificationCenter.default.addObserver(forName: $0, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
                     guard let self else { return }
+                    if menu, self.session == nil {
+                        self.recordingCandidates = SystemSnapshotProvider.recordingCandidates()
+                    }
                     self.checkPermissions()
                     Task { await self.notifier.refresh() }
                 }
@@ -608,11 +620,14 @@ nonisolated protocol RecordingControl: Sendable {
 nonisolated struct RecordingSessionControl: RecordingControl {
     private let session: RecordingSession
 
-    init(id: UUID, directory: URL, name: String, title: String, appName: String, rootPID: pid_t, startedAt: Date)
+    init(
+        id: UUID, directory: URL, name: String, title: String, appName: String, target: ProcessSelection.Target,
+        startedAt: Date
+    )
         throws(CaptureError)
     {
         session = try RecordingSession(
-            id: id, directory: directory, name: name, title: title, appName: appName, rootPID: rootPID,
+            id: id, directory: directory, name: name, title: title, appName: appName, target: target,
             startedAt: startedAt)
     }
 

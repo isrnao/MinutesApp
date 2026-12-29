@@ -60,6 +60,9 @@ let package = Package(
             swiftSettings: common + [.defaultIsolation(MainActor.self)],
             linkerSettings: cxx
         ),
+        .testTarget(
+            name: "MinutesAppTests", dependencies: ["MinutesApp", "MinutesAudio", "MinutesPipeline"],
+            swiftSettings: common),
         .testTarget(name: "MinutesCoreTests", dependencies: ["MinutesCore"], swiftSettings: common),
         .testTarget(name: "MinutesAudioTests", dependencies: ["MinutesAudio", "MinutesCore"], swiftSettings: common),
         .testTarget(

@@ -85,11 +85,21 @@ struct MenuContent: View {
 
     private var manualRecording: some View {
         Menu("手動で録音") {
-            let candidates = SystemSnapshotProvider.recordingCandidates()
-            if candidates.isEmpty { Text("録音できるアプリがありません") }
-            ForEach(candidates, id: \.appID) { candidate in
-                Button(candidate.name) { model.startManualRecording(candidate) }
+            let playing = model.recordingCandidates.filter(\.isPlaying)
+            let others = model.recordingCandidates.filter { !$0.isPlaying }
+            if !playing.isEmpty {
+                Section("音声出力中") { recordingButtons(playing) }
             }
+            if !others.isEmpty {
+                Section("その他のアプリ") { recordingButtons(others) }
+            }
+            if model.recordingCandidates.isEmpty { Text("録音したいアプリで音声を再生してください") }
+        }
+    }
+
+    private func recordingButtons(_ candidates: [SystemSnapshotProvider.Candidate]) -> some View {
+        ForEach(candidates, id: \.appID) { candidate in
+            Button(candidate.name) { model.startManualRecording(candidate) }
         }
     }
 

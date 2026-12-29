@@ -7,6 +7,23 @@ import Foundation
 /// 2. Chromium の音声サービス（`--utility-sub-type=audio.mojom.AudioService`）があれば、ほかの `--type=` の子を外す
 ///    （音声サービスと video_capture を一緒にタップすると、集約デバイスが IO を回さない。macOS 14.6.1）。
 package enum ProcessSelection {
+    /// 手動で再生中の音源を選んだときは、Core Audio が示す出力プロセスを直接使う。
+    package enum Target: Sendable, Equatable {
+        case application(pid_t)
+        case outputs([pid_t])
+
+        package var pids: [pid_t] {
+            switch self {
+            case .application(let root): ProcessSelection.tapTargets(rootPID: root)
+            case .outputs(let pids): pids
+            }
+        }
+    }
+
+    package static func executableName(of pid: pid_t) -> String? {
+        executablePath(pid).map { URL(fileURLWithPath: $0).lastPathComponent }
+    }
+
     package static func tapTargets(rootPID: pid_t) -> [pid_t] {
         // アプリに属さない共用のプロセス（WebKit の音声など）は、同じ種類のほかのプロセスを巻き込まないよう、それだけを録る。
         guard let app = owningApp(of: rootPID) else { return [rootPID] }

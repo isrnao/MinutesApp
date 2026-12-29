@@ -47,7 +47,8 @@ package final class RecordingSession: Sendable {
 
     /// 録音を始める。
     package init(
-        id: UUID, directory: URL, name: String, title: String, appName: String, rootPID: pid_t, startedAt: Date
+        id: UUID, directory: URL, name: String, title: String, appName: String, target: ProcessSelection.Target,
+        startedAt: Date
     ) throws(CaptureError) {
         let files = RecordingFiles(directory: directory, name: name)
         self.id = id
@@ -76,7 +77,7 @@ package final class RecordingSession: Sendable {
             warnings.append("Microphone could not be opened — recording the meeting app only")
             self.mic = nil
         }
-        tap = ProcessTapCapture(pids: ProcessSelection.tapTargets(rootPID: rootPID), writer: appWriter)
+        tap = ProcessTapCapture(pids: target.pids, writer: appWriter)
         do throws(CaptureError) {
             try tap.start()
         } catch {

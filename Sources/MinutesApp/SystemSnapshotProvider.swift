@@ -39,34 +39,80 @@ nonisolated enum SystemSnapshotProvider {
         }
     }
 
-    /// 手動で録る相手の候補。
-    struct Candidate: Equatable {
+    /// 手動録音は通話の判定から独立させる。出力中ならメニューバー常駐アプリや単独の再生プロセスも選べる。
+    struct AudioSource {
         var pid: pid_t
-        var appID: String
+        var appID: String?
         var name: String
+        var availableBeforePlayback: Bool
+        var input: Bool
+        var output: Bool
     }
 
-    /// 音を扱う、ふつうのアプリ。今マイクか音を使っているアプリを先にする。
+    struct Candidate: Equatable {
+        var appID: String
+        var name: String
+        var target: ProcessSelection.Target
+
+        var isPlaying: Bool {
+            if case .outputs = target { return true }
+            return false
+        }
+    }
+
     static func recordingCandidates() -> [Candidate] {
-        var busy: [String: Int] = [:]
-        for process in audioProcesses() ?? [] {
-            busy[process.appID, default: 0] |= (process.isRunningInput ? 2 : 0) | (process.isRunningOutput ? 1 : 0)
-        }
-        var found: [String: Candidate] = [:]
-        for object in audioObjects() ?? [] {
+        let apps = NSWorkspace.shared.runningApplications
+        let sources = (audioObjects() ?? []).compactMap { object -> AudioSource? in
             guard let pid = value(object, kAudioProcessPropertyPID, as: pid_t.self),
-                let appID = appID(of: pid, bundleID: string(object, kAudioProcessPropertyBundleID)),
-                found[appID] == nil
-            else { continue }
-            if isSharedWebAudio(appID) {
-                if busy[appID] != nil { found[appID] = Candidate(pid: pid, appID: appID, name: appName(of: pid)) }
-            } else if let app = runningApp(of: pid), app.activationPolicy == .regular {
-                found[appID] = Candidate(pid: app.processIdentifier, appID: appID, name: appName(of: pid))
+                pid > 0, pid != ProcessInfo.processInfo.processIdentifier
+            else { return nil }
+            let output = (value(object, kAudioProcessPropertyIsRunningOutput, as: UInt32.self) ?? 0) != 0
+            let input = (value(object, kAudioProcessPropertyIsRunningInput, as: UInt32.self) ?? 0) != 0
+            let bundleID = string(object, kAudioProcessPropertyBundleID)
+            let owner = ProcessSelection.owningApp(of: pid)
+            let app: NSRunningApplication?
+            if let owner {
+                app = apps.first { $0.bundleURL?.path == owner.path }
+            } else {
+                app = apps.first { $0.processIdentifier == pid }
             }
+            let appID =
+                owner.map { Bundle(url: $0)?.bundleIdentifier ?? $0.lastPathComponent }
+                ?? (app?.activationPolicy == .regular ? app?.bundleIdentifier : nil)
+            guard appID != AppIdentity.bundleIdentifier, bundleID != AppIdentity.bundleIdentifier else { return nil }
+            let shared = owner == nil && bundleID == webAudio
+            let regular = app?.activationPolicy == .regular && owner?.path.hasPrefix("/System/Library/") != true
+            let name =
+                app?.localizedName ?? owner?.deletingPathExtension().lastPathComponent
+                ?? ProcessSelection.executableName(of: pid) ?? bundleID ?? "音声プロセス"
+            return AudioSource(
+                pid: pid, appID: shared ? "\(webAudio).\(pid)" : appID,
+                name: shared ? "Webブラウザ（Safari など）" : name,
+                availableBeforePlayback: regular || (shared && input), input: input, output: output)
         }
-        return found.values.sorted {
-            let (left, right) = (busy[$0.appID, default: 0], busy[$1.appID, default: 0])
-            return left == right ? $0.name.localizedStandardCompare($1.name) == .orderedAscending : left > right
+        return candidates(from: sources)
+    }
+
+    /// 同じアプリの出力をまとめる。所属が分からない音源は別々に録れるよう PID ごとに残す。
+    static func candidates(from sources: [AudioSource]) -> [Candidate] {
+        let selectable = sources.filter { $0.output || $0.availableBeforePlayback }
+        let groups = Dictionary(grouping: selectable) { $0.appID ?? "process.\($0.pid)" }
+        var result: [Candidate] = []
+        for (id, group) in groups {
+            let outputs = Set(group.filter(\.output).map(\.pid)).sorted()
+            guard let source = group.first(where: \.output) ?? group.first(where: \.input) ?? group.first else {
+                continue
+            }
+            let target: ProcessSelection.Target = outputs.isEmpty ? .application(source.pid) : .outputs(outputs)
+            result.append(Candidate(appID: id, name: source.name, target: target))
+        }
+        let names = Dictionary(grouping: result, by: \.name)
+        for index in result.indices where (names[result[index].name]?.count ?? 0) > 1 {
+            if let pid = groups[result[index].appID]?.first?.pid { result[index].name += "（PID \(pid)）" }
+        }
+        return result.sorted {
+            if $0.isPlaying != $1.isPlaying { return $0.isPlaying }
+            return $0.name.localizedStandardCompare($1.name) == .orderedAscending
         }
     }
 
@@ -83,7 +129,6 @@ nonisolated enum SystemSnapshotProvider {
     }
 
     private static let webAudio = "com.apple.WebKit.GPU"
-    private static func isSharedWebAudio(_ appID: String) -> Bool { appID.hasPrefix(webAudio) }
 
     /// プロセスが属するアプリの識別子。会議を開くことのないもの（このアプリ・OS の部品）は nil。
     private static func appID(of pid: pid_t, bundleID: String?) -> String? {
