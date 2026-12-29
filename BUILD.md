@@ -70,7 +70,7 @@ Xcode のない Mac でも使える、アプリとモデル入りのディスク
 
 ### 予行演習
 
-外部に送信しません。専用モデルの約6 GBに加えて2 GBの空き容量が必要です。
+外部に送信しません。アプリと専用モデルの約6 GBに加えて、2 GBの空き容量が必要です。
 
 ```bash
 MINUTES_VERIFY_ONLY=1 scripts/make_app.sh release
