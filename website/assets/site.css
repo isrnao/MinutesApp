@@ -1459,94 +1459,6 @@ footer small {
   font-size: 15px;
   line-height: 2;
 }
-.legend,
-.scale,
-.value,
-.stack {
-  display: flex;
-  align-items: center;
-  font-size: 14px;
-  justify-content: space-between;
-  gap: 6px;
-}
-.legend {
-  margin: 14px 0 22px;
-  justify-content: flex-start;
-  flex-wrap: wrap;
-  gap: 8px 20px;
-  font-size: 13px;
-}
-.legend span:before {
-  content: '';
-  display: inline-block;
-  width: 11px;
-  height: 11px;
-  margin-right: 6px;
-  border-radius: 3px;
-}
-.stack {
-  gap: 0;
-  overflow: hidden;
-  border-radius: 6px;
-  margin: 6px 0 17px;
-}
-.stack b {
-  text-align: center;
-  line-height: 36px;
-  color: white;
-  font-size: 15px;
-}
-.legend span:first-child:before,
-.stack b:first-child {
-  background: #ce470f;
-}
-.legend span:nth-child(2):before,
-.stack b:nth-child(2) {
-  background: #424354;
-}
-.legend span:nth-child(3):before,
-.stack b:nth-child(3) {
-  background: #dfdcda;
-  color: var(--ink);
-}
-.stack + .scale {
-  margin-top: -10px;
-}
-.scale {
-  color: var(--grey);
-  font-size: 12px;
-}
-.value {
-  margin: 17px 0 5px;
-}
-.value b {
-  white-space: nowrap;
-}
-.track {
-  background: #e9e5df;
-  border-radius: 5px;
-  overflow: hidden;
-  height: 16px;
-  margin-bottom: 6px;
-}
-.track i {
-  height: 100%;
-  display: block;
-  background: #50505e;
-}
-.own + .track i {
-  background: #ce470f;
-}
-.evidence summary:before {
-  content: none;
-}
-.evidence details {
-  border-block: 1px solid var(--line);
-}
-.evidence details p {
-  padding: 0;
-  margin: 0;
-}
 .table-box {
   overflow-x: auto;
   margin: 20px 0;
@@ -1566,9 +1478,6 @@ th {
 }
 th {
   background: #fff4e5;
-}
-.charts figure strong {
-  font-size: 14px;
 }
 .article pre {
   font:
@@ -1647,9 +1556,6 @@ th {
   .article aside {
     padding: 19px;
   }
-  .charts figure strong {
-    font-size: 13px;
-  }
   .back {
     margin-bottom: 26px;
   }
@@ -1685,7 +1591,6 @@ th {
     font-size: 10px;
   }
 }
-
 .article h2 {
   text-wrap: balance;
 }
@@ -1752,143 +1657,6 @@ th {
 .film-play:hover {
   transform: scale(1.05);
 }
-/* 2種類の測定は同じ画面内で独立した尺度を使う。 */
-.comparison {
-  background: #fff6e9;
-}
-.comparison .wrap {
-  max-width: 1120px;
-}
-.charts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 24px;
-  margin: 42px 0 25px;
-}
-.charts figure {
-  background: #fff;
-  display: flex;
-  flex-direction: column;
-  padding: clamp(22px, 2.5vw, 38px);
-  margin: 0;
-  border-radius: 21px;
-  border: 1px solid #eee3d5;
-  box-shadow: 0 10px 30px -23px #78522150;
-  font-variant-numeric: tabular-nums;
-}
-.charts figcaption {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 5px 12px;
-  font-size: clamp(18px, 1.65vw, 22px);
-  font-weight: 700;
-  line-height: 1.55;
-}
-.charts figcaption span {
-  font-weight: 550;
-  font-size: 12px;
-  background: #fff1e4;
-  color: #ac3508;
-  border-radius: 7px;
-  padding: 3px 9px;
-}
-.charts p {
-  font-size: 14px;
-  line-height: 1.85;
-  margin: 12px 0 0;
-}
-.charts p strong,
-.charts .own b {
-  color: var(--burn);
-}
-.chart-body {
-  margin: auto 0 0;
-  padding: 16px 0 18px;
-}
-.chart-body .value {
-  gap: 8px;
-  justify-content: flex-start;
-  font-size: 16px;
-  line-height: 1.4;
-}
-.chart-body .value b {
-  margin-left: auto;
-}
-.chart-body small {
-  color: var(--grey);
-  font-size: 12px;
-}
-.charts .legend {
-  font-size: 12px;
-  gap: 4px 13px;
-  margin: 12px 0 14px;
-}
-.charts .note {
-  font-size: 13px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
-  margin: 0;
-}
-.evidence {
-  font-size: 13px;
-  line-height: 1.85;
-}
-.evidence > p + p {
-  margin: 7px 0 20px;
-}
-.evidence details {
-  border-color: #e7d9c7;
-  border-bottom-width: 0;
-}
-.evidence details:last-child {
-  border-bottom-width: 1px;
-}
-.evidence details[open] {
-  padding-bottom: 18px;
-}
-.evidence details p,
-.evidence ul {
-  font-size: 14px;
-  color: #514c46;
-}
-.evidence ul {
-  padding-left: 20px;
-  margin: 12px 0;
-}
-.evidence li {
-  margin: 5px 0;
-}
-.evidence a {
-  color: var(--burn);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.evidence summary {
-  padding: 16px 0;
-  font-size: 15px;
-}
-.evidence summary:after {
-  color: var(--burn);
-}
-.evidence table {
-  background: white;
-}
-.evidence .table-box {
-  margin-bottom: 0;
-}
-@media (max-width: 960px) {
-  .charts {
-    grid-template-columns: 1fr;
-    max-width: 600px;
-    margin: 30px auto 20px;
-    gap: 18px;
-  }
-  .evidence {
-    max-width: 600px;
-    margin: auto;
-  }
-}
 @media (max-width: 820px) {
   .demo-layout {
     grid-template-columns: 1fr;
@@ -1912,43 +1680,7 @@ th {
     width: 21px;
     height: 21px;
   }
-  .comparison h2 {
-    font-size: clamp(24px, 5.6vw, 33px);
-  }
 }
-.comparison-break {
-  display: none;
-}
-@media (max-width: 660px) {
-  .comparison-break {
-    display: block;
-  }
-}
-@media (max-width: 520px) {
-  .charts figure {
-    padding: 21px 17px;
-  }
-  .chart-body .value {
-    flex-wrap: wrap;
-    gap: 4px 6px;
-  }
-  .charts .legend {
-    font-size: 11px;
-    gap: 5px 10px;
-  }
-  .legend span:before {
-    width: 8px;
-    height: 8px;
-  }
-  .charts figcaption {
-    gap: 6px;
-  }
-  .charts figcaption span,
-  .chart-body small {
-    font-size: 11px;
-  }
-}
-
 /* メニューバーと同じ8つのシルエット */
 .cats {
   margin-top: clamp(42px, 6vw, 78px);

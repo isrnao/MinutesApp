@@ -53,11 +53,8 @@ class WebsiteTests(unittest.TestCase):
         self.assertIn('<video', home)
         self.assertIn('playsinline', home)
         self.assertNotIn('<dialog', home)
-        self.assertLess(home.index('id="sample"'), home.index('id="comparison"'))
-        comparison = home.split('id="comparison"', 1)[1].split('</section>', 1)[0]
-        self.assertEqual(comparison.count('<figure>'), 2)
-        for label in ('製品K', '製品M', '2.97%', '4.19%', '18.54%'):
-            self.assertIn(label, comparison)
+        # 他製品との精度・速度の比較は、販売版で測り直すまで載せない。
+        self.assertNotRegex(home, r'製品[KM]|誤り率|高精度')
         for path, page in pages.items():
             html = path.read_text(encoding='utf-8')
             self.assertIn('議事ねこ', html)
