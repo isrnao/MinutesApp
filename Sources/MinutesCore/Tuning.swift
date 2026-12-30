@@ -127,6 +127,14 @@ public enum Tuning {
     public static let llmTotalTimeout: Duration = .seconds(1_800)
     /// サーバーに終了の合図（SIGTERM）を送ってから、強制終了するまで待つ時間（12-16 までの 0.1 秒 × 30 回と同じ）。
     package static let llmServerTerminateGrace: Duration = .seconds(3)
+    /// 議事録サーバーの起動を試す回数の上限。ほかのプログラムが使っているポートを引いたときだけ、別のポートで起動し直す。
+    /// 1 回の衝突は 49 回に 1 回（2026-12-30 の比較）だったので、3 回続くのは約 12 万回に 1 回の見込み。
+    package static let llmServerStartAttempts = 3
+    /// ポートの先客が答えたとき、こちらのサーバーが衝突で終わるのを待つ上限。衝突で終わるまでは普段 0.1〜0.2 秒だが、
+    /// 最初の起動で 8.3 秒かかったことがある（2026-12-30）。
+    package static let llmServerBindGrace: Duration = .seconds(10)
+    /// サーバーが終わった後、標準エラーの残りを読み終えるのを待つ上限。書き手はもういないので、すぐ終わる。
+    package static let llmServerOutputGrace: Duration = .seconds(1)
     /// 子プロセス（議事録サーバー・文字起こし）を強制終了（SIGKILL）したあと、終了の知らせを待つ上限。強制終了はすぐ効くので、
     /// 過ぎたら知らせを取りこぼしたとみなし、次の会議の処理を止めないよう待つのをやめる。
     package static let childProcessKillGrace: Duration = .seconds(5)

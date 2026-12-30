@@ -7,14 +7,23 @@ import os
 package struct ManagedMinutesWriter: PreparingMinutesWriter {
     private let executable: URL
     private let model: URL
+    private let pickPort: @Sendable (Set<Int>) -> Int
+    private let bindGrace: Duration
     private let makeSession: @Sendable (String, String) -> URLSession
 
     package init(executable: URL, model: URL) {
         self.init(executable: executable, model: model, makeSession: { _, _ in OpenAIStreamWriter.makeSession() })
     }
 
-    init(executable: URL, model: URL, makeSession: @escaping @Sendable (String, String) -> URLSession) {
+    /// `pickPort` には、もう試したポートを渡す。
+    init(
+        executable: URL, model: URL, pickPort: @escaping @Sendable (Set<Int>) -> Int = Self.randomPort,
+        bindGrace: Duration = Tuning.llmServerBindGrace,
+        makeSession: @escaping @Sendable (String, String) -> URLSession
+    ) {
         self.makeSession = makeSession
+        self.pickPort = pickPort
+        self.bindGrace = bindGrace
         self.executable = executable
         self.model = model
     }
@@ -67,43 +76,17 @@ package struct ManagedMinutesWriter: PreparingMinutesWriter {
             FileManager.default.isReadableFile(atPath: model.path)
         else { throw .connectionFailed("missingLocalRuntime") }
 
-        let port = Int.random(in: 49152...65535)
-        guard let url = URL(string: "http://127.0.0.1:\(port)/v1"), let endpoint = LocalEndpoint(url)
-        else { throw .endpointNotLocal }
-        let token = UUID().uuidString
-        let alias = "minutes-" + UUID().uuidString
-        let server = Process()
-        server.executableURL = executable
-        server.arguments =
-            [
-                "-m", model.path, "--alias", alias, "--host", "127.0.0.1", "--port", String(port),
-                "-ngl", "all", "-np", "1", "-c", "32768", "-fa", "on",
-                "--reasoning", "off", "--cache-ram", "0", "--no-slots", "--temp", "0.3", "--top-p", "0.95",
-                "--top-k", "64", "-ctk", "q8_0", "-ctv", "q8_0",
-            ]
-        // ユーザー環境のプロキシ、モデル取得、別ポートなどの設定は引き継がない。
-        server.environment = ["LLAMA_API_KEY": token, "HOME": NSHomeDirectory(), "TMPDIR": NSTemporaryDirectory()]
-        server.currentDirectoryURL = executable.deletingLastPathComponent()
-        server.standardInput = FileHandle.nullDevice
-        server.standardOutput = FileHandle.nullDevice
-        server.standardError = FileHandle.nullDevice
-        // 終了の知らせは起動の前に受け口を付ける（すぐ落ちた場合も取りこぼさない）。
-        let exit = ProcessExit()
-        server.terminationHandler = { _ in exit.markExited() }
-        let session = makeSession(alias, token)
-        defer { session.invalidateAndCancel() }
+        // 用語の検索は 1 回だけ。サーバーを起動し直しても、続きを使う。
+        async let pending = Self.prepare(preparing)
         let began = ContinuousClock.now
-        do { try server.run() } catch { throw .connectionFailed("startFailed") }
-        let watchdog = Self.watch(server)
+        let server = try await start()
         let outcome: Result<WrittenMinutes, WriterError>
         do throws(WriterError) {
-            async let pending = Self.prepare(preparing)
-            try await Self.ready(server, endpoint: endpoint, alias: alias, token: token, session: session)
             let writer = OpenAIStreamWriter(
-                endpoint: endpoint, model: alias, token: token,
+                endpoint: server.endpoint, model: server.alias, token: server.token,
                 maxOutputTokens: note ? Tuning.glossaryNoteTokens : Tuning.maxOutputTokens,
                 totalTimeout: note ? Tuning.glossaryReviewTimeout : Tuning.llmTotalTimeout,
-                temperature: note ? 0 : nil, session: session)
+                temperature: note ? 0 : nil, session: server.session)
             let readyAt = ContinuousClock.now
             let startup = readyAt - began
             var reply: String?
@@ -113,8 +96,8 @@ package struct ManagedMinutesWriter: PreparingMinutesWriter {
             if let review = search?.prompt ?? review {
                 let start = ContinuousClock.now
                 let reviewer = OpenAIStreamWriter(
-                    endpoint: endpoint, model: alias, token: token, totalTimeout: Tuning.glossaryReviewTimeout,
-                    temperature: 0, session: session)
+                    endpoint: server.endpoint, model: server.alias, token: server.token,
+                    totalTimeout: Tuning.glossaryReviewTimeout, temperature: 0, session: server.session)
                 reply = try? await reviewer.write(review)
                 guard !Task.isCancelled else { throw .cancelled }
                 reviewed = ContinuousClock.now - start
@@ -131,11 +114,102 @@ package struct ManagedMinutesWriter: PreparingMinutesWriter {
             outcome = .failure(error)
         }
         let stopping = ContinuousClock.now
-        await Self.stop(server, exit: exit)
-        watchdog?.dismiss()
+        await server.stop()
         var result = try outcome.get()
         result.serverStop = ContinuousClock.now - stopping
         return result
+    }
+
+    /// 起動したサーバーと、その起動にだけ使う別名・トークン・通信。
+    private struct Server {
+        let process: Process
+        let exit: ProcessExit
+        let bindFailure: ServerBindFailure
+        let watchdog: ServerWatchdog?
+        let session: URLSession
+        let endpoint: LocalEndpoint
+        let alias: String
+        let token: String
+
+        func stop() async {
+            await ManagedMinutesWriter.stop(process, exit: exit)
+            watchdog?.dismiss()
+            session.invalidateAndCancel()
+        }
+
+        /// ポートを取れずに自分から終わったか。先客が答えて照合に落ちたときは、まだ起動の途中のことがあるので、終わるのを待つ。
+        func failedToBind(within grace: Duration) async -> Bool {
+            let deadline = ContinuousClock.now + grace
+            while !exit.hasExited, ContinuousClock.now < deadline {
+                do { try await Task.sleep(for: .milliseconds(50)) } catch { return false }
+            }
+            guard exit.hasExited else { return false }
+            return await bindFailure.detected()
+        }
+    }
+
+    /// サーバーを起動し、自分が起動したものだと確かめて返す。ここではまだ本文を渡さない。
+    /// ほかのプログラムが使っているポートを引いて終わったときだけ、別のポートで起動し直す。
+    /// モデルの読み込みの失敗と取り消しでは、やり直さない。
+    private func start() async throws(WriterError) -> Server {
+        var tried = Set<Int>()
+        while true {
+            let port = pickPort(tried)
+            tried.insert(port)
+            let server = try launch(port: port)
+            do throws(WriterError) {
+                try await Self.ready(server)
+                return server
+            } catch {
+                let collided = await server.failedToBind(within: bindGrace)
+                await server.stop()
+                guard !Task.isCancelled else { throw .cancelled }
+                guard collided else { throw error }
+                let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "minutes")
+                logger.notice("llm_server_port_in_use attempt=\(tried.count, privacy: .public)")
+                guard tried.count < Tuning.llmServerStartAttempts else { throw error }
+            }
+        }
+    }
+
+    /// 一時的な用途の範囲から選ぶ。ほかのサーバーが決まって使う 8080・8081・9876 は、この範囲に入らない。
+    static func randomPort(excluding tried: Set<Int>) -> Int {
+        var port: Int
+        repeat { port = Int.random(in: 49152...65535) } while tried.contains(port)
+        return port
+    }
+
+    /// 別名とトークンは起動のたびに作り直す（前の起動で、先客にトークンを見せていることがあるため）。
+    private func launch(port: Int) throws(WriterError) -> Server {
+        guard let url = URL(string: "http://127.0.0.1:\(port)/v1"), let endpoint = LocalEndpoint(url)
+        else { throw .endpointNotLocal }
+        let token = UUID().uuidString
+        let alias = "minutes-" + UUID().uuidString
+        let process = Process()
+        process.executableURL = executable
+        process.arguments =
+            [
+                "-m", model.path, "--alias", alias, "--host", "127.0.0.1", "--port", String(port),
+                "-ngl", "all", "-np", "1", "-c", "32768", "-fa", "on",
+                "--reasoning", "off", "--cache-ram", "0", "--no-slots", "--temp", "0.3", "--top-p", "0.95",
+                "--top-k", "64", "-ctk", "q8_0", "-ctv", "q8_0",
+            ]
+        // ユーザー環境のプロキシ、モデル取得、別ポートなどの設定は引き継がない。
+        process.environment = ["LLAMA_API_KEY": token, "HOME": NSHomeDirectory(), "TMPDIR": NSTemporaryDirectory()]
+        process.currentDirectoryURL = executable.deletingLastPathComponent()
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        let errors = Pipe()
+        process.standardError = errors
+        // 終了の知らせは起動の前に受け口を付ける（すぐ落ちた場合も取りこぼさない）。
+        let exit = ProcessExit()
+        process.terminationHandler = { _ in exit.markExited() }
+        do { try process.run() } catch { throw .connectionFailed("startFailed") }
+        let bindFailure = ServerBindFailure()
+        bindFailure.watch(errors)
+        return Server(
+            process: process, exit: exit, bindFailure: bindFailure, watchdog: Self.watch(process),
+            session: makeSession(alias, token), endpoint: endpoint, alias: alias, token: token)
     }
 
     /// アプリが生成中に終わっても、サーバーを残さない。見張り役を始められなくても、議事録は作る。
@@ -149,30 +223,27 @@ package struct ManagedMinutesWriter: PreparingMinutesWriter {
     }
 
     /// 別の待受先が同じポートを使用している場合、会議本文を渡す前に失敗させる。
-    private static func ready(
-        _ server: Process, endpoint: LocalEndpoint, alias: String, token: String,
-        session: URLSession
-    ) async throws(WriterError) {
+    private static func ready(_ server: Server) async throws(WriterError) {
         let deadline = ContinuousClock.now + .seconds(120)
-        var probe = URLRequest(url: endpoint.chatCompletionsURL)
+        var probe = URLRequest(url: server.endpoint.chatCompletionsURL)
         probe.httpMethod = "POST"
         probe.setValue("application/json", forHTTPHeaderField: "Content-Type")
         probe.httpBody = Data("{}".utf8)
         probe.timeoutInterval = 2
-        while server.isRunning && ContinuousClock.now < deadline {
+        while server.process.isRunning && ContinuousClock.now < deadline {
             guard !Task.isCancelled else { throw .cancelled }
             // 認証が実際に必要なことを確認してから、起動ごとに異なるモデル名で照合する。
-            if let (_, response) = try? await session.data(for: probe),
+            if let (_, response) = try? await server.session.data(for: probe),
                 let http = response as? HTTPURLResponse, http.statusCode != 503
             {
                 guard http.statusCode == 401 else { throw .connectionFailed("authenticationRequired") }
-                var authorized = URLRequest(url: endpoint.baseURL.appendingPathComponent("models"))
+                var authorized = URLRequest(url: server.endpoint.baseURL.appendingPathComponent("models"))
                 authorized.timeoutInterval = 2
-                authorized.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
-                if let (data, reply) = try? await session.data(for: authorized),
+                authorized.setValue("Bearer " + server.token, forHTTPHeaderField: "Authorization")
+                if let (data, reply) = try? await server.session.data(for: authorized),
                     let reply = reply as? HTTPURLResponse, reply.statusCode != 503
                 {
-                    guard reply.statusCode == 200, matches(data, alias: alias), server.isRunning else {
+                    guard reply.statusCode == 200, matches(data, alias: server.alias), server.process.isRunning else {
                         throw .connectionFailed("unexpectedServer")
                     }
                     return
