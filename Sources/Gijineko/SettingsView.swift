@@ -83,7 +83,11 @@ private struct GeneralSettingsPane: View {
             }
             Section {
                 Toggle("ログイン時に起動", isOn: launchBinding)
-                if let launchProblem { SettingProblem(launchProblem) }
+                if let launchProblem {
+                    SettingProblem(launchProblem, button: "システム設定を開く…") {
+                        SMAppService.openSystemSettingsLoginItems()
+                    }
+                }
             }
             Section("プライバシーとサポート") {
                 LabeledContent("音声と議事録の処理", value: "このMac内のみ")
@@ -99,8 +103,17 @@ private struct GeneralSettingsPane: View {
         .onAppear {
             model.checkPermissions()
             model.modelSettings.refresh()
-            launchAtLogin = SMAppService.mainApp.status == .enabled
+            refreshLaunchAtLogin()
         }
+        // システム設定で許可して戻ったときに、表示を合わせる。
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refreshLaunchAtLogin()
+        }
+    }
+
+    private func refreshLaunchAtLogin() {
+        launchAtLogin = SMAppService.mainApp.status == .enabled
+        if launchAtLogin { launchProblem = nil }
     }
 
     private func chooseOutputFolder() {
@@ -125,11 +138,11 @@ private struct GeneralSettingsPane: View {
                     if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
                     launchProblem = nil
                 } catch {
-                    launchProblem = "ログイン項目を変更できませんでした。システム設定の「ログイン項目」を確認してください。"
+                    launchProblem = "変更できませんでした。「ログイン項目」を確認してください。"
                 }
                 let status = SMAppService.mainApp.status
                 if status == .requiresApproval {
-                    launchProblem = "システム設定の「ログイン項目」で許可すると有効になります。"
+                    launchProblem = "「ログイン項目」で許可すると有効になります。"
                 }
                 launchAtLogin = status == .enabled
             })

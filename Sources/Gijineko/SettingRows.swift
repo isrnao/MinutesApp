@@ -76,16 +76,27 @@ struct SettingNote: View {
 /// すぐに直せる問題の行。
 struct SettingProblem: View {
     let text: String
-    init(_ text: String) { self.text = text }
+    let button: String?
+    let action: () -> Void
+
+    /// アプリの外で直す問題には、その場所を開くボタンを付ける。
+    init(_ text: String, button: String? = nil, action: @escaping () -> Void = {}) {
+        self.text = text
+        self.button = button
+        self.action = action
+    }
 
     var body: some View {
-        Label {
-            Text(text)
-        } icon: {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+        HStack(spacing: 12) {
+            Label {
+                Text(text)
+            } icon: {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let button { Button(button, action: action).fixedSize() }
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
