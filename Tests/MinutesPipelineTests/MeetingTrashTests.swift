@@ -59,22 +59,56 @@ private final class FakeTrash: Sendable {
         #expect(FileManager.default.fileExists(atPath: extra.path))
     }
 
-    @Test func movesOnlyTheMinutesAndThenTheRecordings() throws {
+    /// 会議を移すと、文字起こしも管理情報も残らない。
+    @Test func movesTheWholeMeeting() throws {
         let box = try LibraryFixture()
         defer { box.remove() }
         let name = try box.add("定例")
+        let other = try box.add("定例")
         let fake = try FakeTrash(in: box.root)
         let service = trash(box, fake)
-        #expect(service.execute(try service.plan(.minutes, name: name)).moved == [.minutes])
-        #expect(fake.moved == [name + ".md"])
-        #expect(box.library.meeting(named: name)?.document?.kind == .transcript)
-        #expect(throws: TrashRefusal.nothing) { try service.plan(.minutes, name: name) }
-        #expect(service.execute(try service.plan(.recordings, name: name)).failure == nil)
-        #expect(box.library.meeting(named: name)?.files.keys.count == 2)
+        let plan = try service.plan(.meeting, name: name)
+        #expect(Set(plan.files.map(\.kind)) == Set(MeetingFileKind.allCases))
+        #expect(plan.remaining.isEmpty)
+        #expect(service.execute(plan).failure == nil)
+        #expect(fake.moved.count == MeetingFileKind.allCases.count)
+        #expect(box.library.meeting(named: name) == nil)
+        #expect(try box.library.scan().meetings.map(\.name.text) == [other])
+        #expect(try box.library.scan().metadata.files == 1)
+        #expect(throws: TrashRefusal.nothing) { try service.plan(.meeting, name: name) }
         // 戻したら、また同じ会議として見える。
         try FileManager.default.moveItem(
             at: fake.folder.appendingPathComponent(name + ".md"), to: box.url(.minutes, name))
         #expect(box.library.meeting(named: name)?.document?.kind == .minutes)
+    }
+
+    /// 前に録音と議事録だけを移して、文字起こしが残っている会議も片付けられる。
+    @Test(arguments: [[MeetingFileKind.transcript, .metadata], [.transcript]])
+    func movesALeftoverTranscript(_ kinds: [MeetingFileKind]) throws {
+        let box = try LibraryFixture()
+        defer { box.remove() }
+        let name = try box.add("定例", kinds: kinds)
+        let fake = try FakeTrash(in: box.root)
+        let service = trash(box, fake)
+        let outcome = service.execute(try service.plan(.meeting, name: name))
+        #expect(outcome.failure == nil)
+        #expect(Set(outcome.moved) == Set(kinds))
+        #expect(try box.library.scan().total.files == 0)
+    }
+
+    /// 途中で止まっても、読む文書が残るので一覧から消えず、もう一度移せる。
+    @Test(arguments: ["_app.wav", "_meta.json", ".txt", ".md"])
+    func keepsTheMeetingVisibleAfterAFailure(_ failing: String) throws {
+        let box = try LibraryFixture()
+        defer { box.remove() }
+        let name = try box.add("定例")
+        let service = trash(box, try FakeTrash(in: box.root, failing: failing))
+        let outcome = service.execute(try service.plan(.meeting, name: name))
+        #expect(outcome.failure == .noPermission)
+        #expect(try box.library.scan().meetings.first?.document?.kind == .minutes)
+        let again = trash(box, try FakeTrash(in: box.root.appendingPathComponent("again")))
+        #expect(again.execute(try again.plan(.meeting, name: name)).failure == nil)
+        #expect(try box.library.scan().total.files == 0)
     }
 
     @Test func stopsAtTheFirstFailure() throws {
@@ -96,20 +130,21 @@ private final class FakeTrash: Sendable {
         let name = try box.add("定例")
         let fake = try FakeTrash(in: box.root, failing: ".md", error: CocoaError(.featureUnsupported))
         let service = trash(box, fake)
-        #expect(service.execute(try service.plan(.minutes, name: name)).failure == .unsupported)
+        #expect(service.execute(try service.plan(.meeting, name: name)).failure == .unsupported)
         #expect(box.exists(.minutes, name))
     }
 
     /// 確認の画面を出している間の変化。どれでも、1 つも移さない。
     enum Change: CaseIterable { case edited, replaced, removed, added, renamed, linked, folderReplaced, rootReplaced }
 
-    @Test(arguments: Change.allCases) func refusesWhenAnythingChanged(_ change: Change) throws {
+    @Test(arguments: Change.allCases, [TrashKind.recordings, .meeting])
+    func refusesWhenAnythingChanged(_ change: Change, _ kind: TrashKind) throws {
         let box = try LibraryFixture()
         defer { box.remove() }
         let name = try box.add("定例", kinds: [.minutes, .transcript, .appAudio, .micAudio, .metadata])
         let fake = try FakeTrash(in: box.root.appendingPathComponent("unused"))
         let service = trash(box, fake)
-        let plan = try service.plan(.recordings, name: name)
+        let plan = try service.plan(kind, name: name)
         let files = FileManager.default
         let mic = box.url(.micAudio, name)
         switch change {
@@ -161,11 +196,15 @@ private final class FakeTrash: Sendable {
         // 名前の形が合うだけの、単独のファイル。
         let alone = try box.add("単独", kinds: [.appAudio])
         #expect(throws: TrashRefusal.unverifiedOrigin) { try service.plan(.recordings, name: alone) }
+        #expect(throws: TrashRefusal.unverifiedOrigin) { try service.plan(.meeting, name: alone) }
+        let foreignText = try box.add("ほかのテキスト", kinds: [.transcript])
+        try Data("メモ [00:00] です".utf8).write(to: box.url(.transcript, foreignText))
+        #expect(throws: TrashRefusal.unverifiedOrigin) { try service.plan(.meeting, name: foreignText) }
         let foreign = try box.add("ほかのアプリ", kinds: [.minutes])
         try Data("# メモ".utf8).write(to: box.url(.minutes, foreign))
-        #expect(throws: TrashRefusal.unverifiedOrigin) { try service.plan(.minutes, name: foreign) }
+        #expect(throws: TrashRefusal.unverifiedOrigin) { try service.plan(.meeting, name: foreign) }
         let own = try box.add("議事録だけ", kinds: [.minutes])
-        #expect(try service.plan(.minutes, name: own).files.count == 1)
+        #expect(try service.plan(.meeting, name: own).files.count == 1)
         #expect(throws: TrashRefusal.nothing) { try service.plan(.recordings, name: own) }
         #expect(throws: TrashRefusal.nothing) { try service.plan(.recordings, name: "../../\(own)") }
     }
@@ -177,7 +216,7 @@ private final class FakeTrash: Sendable {
         let name = try box.add("定例")
         let fake = try FakeTrash(in: box.root)
         let service = trash(box, fake)
-        let plan = try service.plan(.minutes, name: name)
+        let plan = try service.plan(.meeting, name: name)
         do {
             let lease = try #require(try box.output.lease())
             defer { withExtendedLifetime(lease) {} }
@@ -210,9 +249,9 @@ private final class FakeTrash: Sendable {
         let box = try LibraryFixture()
         let name = try box.add("定例")
         let service = MeetingTrash(library: box.library, trash: { _ in Issue.record("移してはいけない") })
-        let plan = try service.plan(.minutes, name: name)
+        let plan = try service.plan(.meeting, name: name)
         box.remove()
-        #expect(throws: TrashRefusal.folderUnavailable) { try service.plan(.minutes, name: name) }
+        #expect(throws: TrashRefusal.folderUnavailable) { try service.plan(.meeting, name: name) }
         #expect(service.execute(plan).moved.isEmpty)
     }
 }

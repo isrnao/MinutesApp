@@ -1,14 +1,15 @@
 import Foundation
 import MinutesCore
 
-/// 履歴からゴミ箱へ移すもの。1 つの会議の、録音か議事録のどちらか。
+/// 履歴からゴミ箱へ移すもの。1 つの会議の、録音だけか、残っているもの全部。
 package enum TrashKind: Sendable, Equatable {
-    case recordings, minutes
+    case recordings, meeting
 
+    /// 移す順。途中で止まっても会議が一覧に残り、もう一度移せるよう、読む文書を最後にする。
     package var files: [MeetingFileKind] {
         switch self {
         case .recordings: MeetingFileKind.recordings
-        case .minutes: [.minutes]
+        case .meeting: MeetingFileKind.recordings + [.metadata, .transcript, .minutes]
         }
     }
 }
@@ -45,7 +46,8 @@ package struct TrashPlan: Sendable, Equatable {
     /// 同期している場所。ほかの機器からも消えうる。
     package let isSynced: Bool
     let folder: FileIdentity
-    let directory: FileIdentity
+    /// ファイルのあるフォルダ（`protocols/` と `recordings/`）。
+    let directories: [URL: FileIdentity]
 
     package var total: ByteTotal { files.reduce(into: ByteTotal()) { $0.add($1) } }
 }
@@ -94,13 +96,17 @@ package struct MeetingTrash: Sendable {
             let exists = kind.files.contains { (try? FileIdentity(library.url(of: $0, name: name))) != nil }
             throw exists ? .notRegular : .nothing
         }
-        let directory = try Self.realDirectory(first.url.deletingLastPathComponent())
-        for file in files { try Self.check(file) }
+        var directories: [URL: FileIdentity] = [:]
+        for file in files {
+            let directory = file.url.deletingLastPathComponent()
+            if directories[directory] == nil { directories[directory] = try Self.realDirectory(directory) }
+            try Self.check(file)
+        }
         guard Self.isVerified(meeting, kind: kind) else { throw .unverifiedOrigin }
         return TrashPlan(
             kind: kind, meeting: meeting, files: files,
             remaining: MeetingFileKind.allCases.filter { meeting.files[$0] != nil && !kind.files.contains($0) },
-            isSynced: Self.isSynced(first.url), folder: folder, directory: directory)
+            isSynced: Self.isSynced(first.url), folder: folder, directories: directories)
     }
 
     /// 1 つでも変わっていれば何も移さない。途中で失敗したら、そこで止める。
@@ -148,8 +154,9 @@ package struct MeetingTrash: Sendable {
 
     private func verify(_ file: MeetingFile, _ plan: TrashPlan) throws(TrashRefusal) {
         guard let folder = try? library.folderIdentity() else { throw .folderUnavailable }
-        guard folder.isSameFile(as: plan.folder),
-            try Self.realDirectory(file.url.deletingLastPathComponent()).isSameFile(as: plan.directory),
+        let parent = file.url.deletingLastPathComponent()
+        guard folder.isSameFile(as: plan.folder), let directory = plan.directories[parent],
+            try Self.realDirectory(parent).isSameFile(as: directory),
             (try? FileIdentity(file.url)) == file.identity
         else { throw .changed }
         try Self.check(file)
@@ -173,11 +180,12 @@ package struct MeetingTrash: Sendable {
     /// 名前の形が合うだけでは、このアプリの出力とは限らない。同じ名前のファイルがほかにもあるか、中身で確かめる。
     private static func isVerified(_ meeting: SavedMeeting, kind: TrashKind) -> Bool {
         if meeting.files.count > 1 { return true }
-        guard kind == .minutes, let file = meeting.files[.minutes], let identity = file.identity,
+        guard kind == .meeting, let file = meeting.document, let identity = file.identity,
             !identity.isPlaceholder, identity.size <= 64 * 1024 * 1024,
             let data = try? Data(contentsOf: file.url, options: .mappedIfSafe)
         else { return false }
-        return data.range(of: Data(OutputFolder.transcriptSeparator.utf8)) != nil
+        if file.kind == .minutes { return data.range(of: Data(OutputFolder.transcriptSeparator.utf8)) != nil }
+        return !TranscriptTimestamp.all(in: String(decoding: data, as: UTF8.self)).isEmpty
     }
 
     /// iCloud Drive か、クラウドストレージのアプリの場所。

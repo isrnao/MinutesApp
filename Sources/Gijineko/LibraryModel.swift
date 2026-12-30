@@ -134,7 +134,7 @@ final class LibraryModel {
     @ObservationIgnored var confirm: @MainActor (TrashPlan) async -> Bool = { _ in false }
     /// 確認の対象が無効になったので、画面を閉じる。
     @ObservationIgnored var dismissConfirmation: () -> Void = {}
-    @ObservationIgnored var minutesRemoved: (URL) -> Void = { _ in }
+    @ObservationIgnored var documentRemoved: (URL) -> Void = { _ in }
     @ObservationIgnored var openSettings: () -> Void = {}
     /// サイドバーを出すので、狭ければウインドウを広げる。
     @ObservationIgnored var willShowSidebar: () -> Void = {}
@@ -384,15 +384,18 @@ final class LibraryModel {
         guard shown.isCurrent, !isTrashing, let old = shown.meeting else { return }
         if let same = snapshot.meetings.first(where: { $0.id == old.id }) ?? renamed(old) {
             adopt(same, replacing: old)
-        } else if let next = neighbor(of: old) {
-            let message = message
-            show(next)
-            self.message = message
         } else {
-            invalidate()
-            playback.unload()
-            self.shown = nil
-            document = .none
+            // 移した結果の知らせは、別の会議へ進んでも、何も無くなっても残す。
+            let message = message
+            if let next = neighbor(of: old) {
+                show(next)
+            } else {
+                invalidate()
+                playback.unload()
+                self.shown = nil
+                document = .none
+            }
+            self.message = message
         }
     }
 
@@ -482,11 +485,13 @@ final class LibraryModel {
             return
         }
         guard isValid() else { return }
-        if kind == .recordings { playback.release() }
+        playback.release()
         let outcome =
             await environment.execute(root, plan)
             ?? TrashOutcome(kind: kind, requested: plan.files.map(\.kind), failure: .failed)
-        if outcome.moved.contains(.minutes), let file = plan.files.first { minutesRemoved(file.url) }
+        for file in plan.files where file.kind.isDocument && outcome.moved.contains(file.kind) {
+            documentRemoved(file.url)
+        }
         guard isValid() else {
             // 待つ間に別の会議を開いていた。表示中の会議が同じでも、手放したファイルを読み直す。
             refreshSoon()

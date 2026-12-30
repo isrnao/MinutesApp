@@ -80,8 +80,8 @@ final class RecordingNotifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// 議事録をゴミ箱へ移したら、その完成の通知も消す。
-    func withdrawCompletion(of minutes: URL) {
-        for id in completed.values.filter({ $0.isMinutes(at: minutes) }).map(\.id) { withdrawCompletion(id) }
+    func withdrawCompletion(of document: URL) {
+        for id in completed.values.filter({ $0.isDocument(at: document) }).map(\.id) { withdrawCompletion(id) }
     }
 
     /// 録音の開始の通知と、同じ ID で消し合わないようにする。

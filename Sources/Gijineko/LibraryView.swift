@@ -365,7 +365,7 @@ private struct MoreMenu: View {
             Button("Finderに表示") { library.revealInFinder() }
             Divider()
             trash(.recordings)
-            trash(.minutes)
+            trash(.meeting)
         } label: {
             Label("その他", systemImage: "ellipsis.circle")
         }
@@ -374,8 +374,33 @@ private struct MoreMenu: View {
 
     @ViewBuilder private func trash(_ kind: TrashKind) -> some View {
         let refusal = library.refusal(for: kind)
-        Button("\(kind.label)をゴミ箱に移す…", role: .destructive) { Task { await library.trash(kind) } }
+        Button(kind.menuTitle, role: .destructive) { Task { await library.trash(kind) } }
             .disabled(refusal != nil || library.isTrashing)
         if let refusal { Text(refusal.reason(kind)) }
+    }
+}
+
+/// ゴミ箱へ移す前の確認に出す、移すものと残るもの。
+struct TrashContents: View {
+    let items: [TrashPlan.Item]
+
+    var body: some View {
+        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
+            ForEach(items, id: \.name) { item in
+                GridRow {
+                    Text(item.name).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(item.size).monospacedDigit().foregroundStyle(.secondary).gridColumnAlignment(.trailing)
+                    if item.isMoving {
+                        Label("移す", systemImage: "trash").labelStyle(.titleAndIcon).foregroundStyle(.red)
+                    } else {
+                        Text("残る").foregroundStyle(.secondary).gridColumnAlignment(.trailing)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .font(.callout)
+        // 確認の画面の、文章の幅。
+        .frame(width: 216)
     }
 }

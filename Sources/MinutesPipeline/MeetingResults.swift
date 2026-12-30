@@ -62,9 +62,13 @@ package struct FinishedMeeting: Sendable, Equatable, Identifiable {
         return warningCount > 0 ? "警告が\(warningCount)件あります" : ""
     }
 
-    package func isMinutes(at url: URL) -> Bool {
-        guard case .minutes(let own) = outcome else { return false }
-        return own.standardizedFileURL.path == url.standardizedFileURL.path
+    /// 開くと、このファイルを出すか。
+    package func isDocument(at url: URL) -> Bool {
+        switch outcome {
+        case .minutes(let own), .transcriptOnly(let own, _):
+            own.standardizedFileURL.path == url.standardizedFileURL.path
+        case .failed: false
+        }
     }
 
     package var actionTitle: String {
@@ -103,9 +107,9 @@ package struct MeetingResults: Sendable, Equatable {
         if latest?.id == id { latest = nil }
     }
 
-    /// 履歴の画面で議事録をゴミ箱へ移した。開けないボタンを残さない。
-    package mutating func minutesRemoved(_ url: URL) {
-        attention.removeAll { $0.isMinutes(at: url) }
-        if latest?.isMinutes(at: url) == true { latest = nil }
+    /// 履歴の画面で議事録か文字起こしをゴミ箱へ移した。開けないボタンを残さない。
+    package mutating func documentRemoved(_ url: URL) {
+        attention.removeAll { $0.isDocument(at: url) }
+        if latest?.isDocument(at: url) == true { latest = nil }
     }
 }

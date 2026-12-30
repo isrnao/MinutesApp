@@ -20,7 +20,7 @@ package enum MeetingFileKind: Sendable, Hashable, CaseIterable {
         }
     }
 
-    var isDocument: Bool { self == .minutes || self == .transcript }
+    package var isDocument: Bool { self == .minutes || self == .transcript }
     package var isRecording: Bool { Self.recordings.contains(self) }
 
     package init(_ track: RecordingTrack) {
@@ -83,7 +83,7 @@ package struct ByteTotal: Sendable, Equatable {
 
     package init() {}
 
-    mutating func add(_ file: MeetingFile) {
+    package mutating func add(_ file: MeetingFile) {
         files += 1
         if let size = file.size { bytes += size } else { unknown += 1 }
     }

@@ -116,20 +116,28 @@ final class LibraryWindowController: NSObject, NSWindowDelegate {
 
     private func confirm(_ plan: TrashPlan) async -> Bool {
         guard let window, window.attachedSheet == nil else { return false }
+        let alert = Self.alert(for: plan)
+        confirmation = alert
+        let response = await alert.beginSheetModal(for: window)
+        confirmation = nil
+        return response == .alertFirstButtonReturn
+    }
+
+    static func alert(for plan: TrashPlan) -> NSAlert {
         let alert = NSAlert()
         alert.messageText = plan.question
         alert.informativeText = plan.details
-        let action = alert.addButton(withTitle: plan.actionTitle)
+        let contents = NSHostingView(rootView: TrashContents(items: plan.items))
+        contents.frame.size = contents.fittingSize
+        alert.accessoryView = contents
+        let action = alert.addButton(withTitle: "ゴミ箱に移す")
         action.hasDestructiveAction = true
         // Return では移さない。
         action.keyEquivalent = ""
         let cancel = alert.addButton(withTitle: "キャンセル")
         cancel.keyEquivalent = "\u{1b}"
         alert.window.initialFirstResponder = cancel
-        confirmation = alert
-        let response = await alert.beginSheetModal(for: window)
-        confirmation = nil
-        return response == .alertFirstButtonReturn
+        return alert
     }
 
     private func dismissConfirmation() {

@@ -93,8 +93,23 @@ nonisolated extension TrashKind {
     var label: String {
         switch self {
         case .recordings: "録音"
-        case .minutes: "議事録"
+        case .meeting: "議事録"
         }
+    }
+
+    var menuTitle: String {
+        switch self {
+        case .recordings: "録音だけをゴミ箱に移す…"
+        case .meeting: "議事録をゴミ箱に移す…"
+        }
+    }
+
+    /// 実際に移すものの呼び名。`議事録と録音` など。
+    func summary(of files: [MeetingFileKind]) -> String {
+        if self == .recordings { return "録音だけ" }
+        let document = [MeetingFileKind.minutes, .transcript].first(where: files.contains)?.label
+        let recordings = files.contains(where: \.isRecording) ? "録音" : nil
+        return [document, recordings].compactMap(\.self).joined(separator: "と")
     }
 }
 
@@ -136,7 +151,8 @@ nonisolated extension TrashRefusal {
 extension TrashOutcome {
     func message(for meeting: SavedMeeting) -> LibraryModel.Message {
         guard let failure else {
-            return .init(text: "「\(meeting.title)」の\(kind.label)をゴミ箱に移しました。")
+            let summary = kind == .recordings ? kind.label : kind.summary(of: moved)
+            return .init(text: "「\(meeting.title)」の\(summary)をゴミ箱に移しました。")
         }
         guard !moved.isEmpty else { return failure.message(kind) }
         let left = requested.filter { !moved.contains($0) }
@@ -148,33 +164,35 @@ extension TrashOutcome {
 }
 
 extension TrashPlan {
-    var question: String { "「\(meeting.title)」の\(kind.label)をゴミ箱に移しますか？" }
-    var actionTitle: String { "\(kind.label)をゴミ箱に移す" }
+    /// 録音も一緒に移ることを、見出しで伝える。
+    var question: String {
+        "「\(meeting.title)」の\(kind.summary(of: files.map(\.kind)))をゴミ箱に移しますか？"
+    }
 
-    /// 対象と残るものは、確認の時点で実際にあるファイルから作る。
     var details: String {
-        let format = kind == .recordings ? "WAV" : "Markdown"
-        var lines = [
-            "\(LibraryText.date(meeting.start))　\(format) \(files.count)ファイル・\(LibraryText.total(total))"
-        ]
-        func has(_ kind: MeetingFileKind) -> Bool { remaining.contains(kind) }
-        switch kind {
-        case .recordings:
-            lines.append(files.map(\.kind.label).joined(separator: "、") + "を移します。" + Self.kept(remaining.map(\.label)))
-            lines.append("ゴミ箱に移しただけでは、Macの空き容量は増えません。")
-        case .minutes:
-            var kept: [String] = []
-            if has(.transcript) { kept.append("別に保存した文字起こし（TXT）") }
-            if MeetingFileKind.recordings.contains(where: has) { kept.append("録音") }
-            if has(.metadata) { kept.append("管理情報") }
-            lines.append("議事録に含まれる全文も移ります。" + Self.kept(kept))
-            if !has(.transcript) { lines.append("この会議には、別に保存した文字起こし（TXT）がありません。") }
-        }
+        var lines = ["\(LibraryText.date(meeting.start))　\(LibraryText.total(total))"]
+        if kind == .meeting { lines.append("一覧からも消えます。") }
+        lines.append("ゴミ箱を空にするまで、Macの空き容量は増えません。")
         if isSynced { lines.append("同期しているフォルダのため、ほかの機器からもなくなる場合があります。") }
         return lines.joined(separator: "\n")
     }
 
-    private static func kept(_ names: [String]) -> String {
-        names.isEmpty ? "" : names.joined(separator: "、") + "は残ります。"
+    struct Item: Equatable {
+        let name: String
+        let size: String
+        let isMoving: Bool
+    }
+
+    /// 確認の時点で実際にあるもの。読む順に並べ、録音は 1 行にまとめる。
+    var items: [Item] {
+        let groups: [[MeetingFileKind]] = [[.minutes], [.transcript], MeetingFileKind.recordings, [.metadata]]
+        return groups.compactMap { group in
+            let found = group.compactMap { meeting.files[$0] }
+            guard let first = found.first else { return nil }
+            return Item(
+                name: first.kind.isRecording ? "録音（\(found.count)件）" : first.kind.label,
+                size: LibraryText.total(found.reduce(into: ByteTotal()) { $0.add($1) }),
+                isMoving: files.contains { $0.kind == first.kind })
+        }
     }
 }

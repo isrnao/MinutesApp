@@ -102,8 +102,8 @@ final class AppModel {
             self?.settings.pane = .general
             self?.openSettings()
         }
-        model.minutesRemoved = { [weak self] url in
-            self?.results.minutesRemoved(url)
+        model.documentRemoved = { [weak self] url in
+            self?.results.documentRemoved(url)
             self?.notifier.withdrawCompletion(of: url)
         }
         // 会議の録音と、話者の試聴の音を重ねない。

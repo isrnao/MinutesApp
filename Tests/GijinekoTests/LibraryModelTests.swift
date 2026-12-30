@@ -26,7 +26,7 @@ import os
         var answers = true
         var asked: [TrashPlan] = []
         var protection = OutputProtection.pending([])
-        var removedMinutes: [URL] = []
+        var removedDocuments: [URL] = []
         var beforeAnswer: (@MainActor () async -> Void)?
 
         init(
@@ -59,7 +59,7 @@ import os
             sound.watchAway = { [watches] _ in watches.add() }
             model = LibraryModel(environment: environment, playback: PlaybackModel(environment: sound))
             model.currentProtection = { [weak self] in self?.protection ?? .unknown }
-            model.minutesRemoved = { [weak self] in self?.removedMinutes.append($0) }
+            model.documentRemoved = { [weak self] in self?.removedDocuments.append($0) }
             model.confirm = { [weak self] plan in
                 guard let self else { return false }
                 self.asked.append(plan)
@@ -217,7 +217,7 @@ import os
         rig.protection = .pending([OutputNaming.shortID(id)])
         await rig.model.refresh()
         #expect(rig.model.refusal(for: .recordings) == .processing)
-        #expect(rig.model.refusal(for: .minutes) == .nothing)
+        #expect(rig.model.refusal(for: .meeting) == .processing)
         let new = OutputNaming.basename(title: "決まった名前", start: SampleFolder.start, id: id)
         for kind in [MeetingFileKind.transcript, .mixAudio, .metadata] {
             try FileManager.default.moveItem(at: rig.box.url(kind, old), to: rig.box.url(kind, new))
@@ -332,7 +332,7 @@ import os
         #expect(!rig.model.playback.canJump)
         #expect(rig.text != nil)
         #expect(rig.model.message == .init(text: "「定例」の録音をゴミ箱に移しました。"))
-        #expect(rig.removedMinutes.isEmpty)
+        #expect(rig.removedDocuments.isEmpty)
         #expect(rig.model.refusal(for: .recordings) == .nothing)
         #expect(!rig.model.isTrashing)
         // Finder で戻したら、読み直しで戻る。
@@ -346,20 +346,43 @@ import os
         try await waitUntil { rig.model.playback.canPlay }
     }
 
-    @Test func trashingMinutesSwitchesToTheTranscriptAtTheSamePosition() async throws {
+    /// 録音・文字起こしも一緒に移り、隣の会議へ進む。一覧を出していなくても、ほかに会議が無くても。
+    @Test(arguments: [true, false], [true, false])
+    func trashingTheMeetingLeavesNothing(showsList: Bool, hasNeighbor: Bool) async throws {
         let rig = try Rig()
         defer { rig.box.remove() }
-        let name = try rig.box.add("定例")
+        let other = hasNeighbor ? try rig.box.add("残る会") : nil
+        let name = try rig.box.add("定例", minute: 5)
+        if showsList { try await rig.openList() } else { try await rig.openPreview(name) }
+        try await waitUntil { rig.model.playback.canPlay }
+        #expect(rig.model.meeting?.name.text == name)
+        rig.model.playback.play()
+        await rig.model.trash(.meeting)
+        #expect(!rig.engine.isPlaying)
+        #expect(Set(rig.removedDocuments) == [rig.box.url(.minutes, name), rig.box.url(.transcript, name)])
+        #expect(rig.model.meeting?.name.text == other)
+        #expect(rig.model.snapshot.total.files == (hasNeighbor ? MeetingFileKind.allCases.count : 0))
+        #expect(rig.model.message == .init(text: "「定例」の議事録と録音をゴミ箱に移しました。"))
+        if !hasNeighbor {
+            #expect(rig.text == nil)
+            #expect(!rig.model.playback.canPlay)
+        }
+        rig.model.playback.unload()
+    }
+
+    /// 移せなかったら、同じ会議の同じ位置で待つ。
+    @Test func refusedMeetingKeepsThePosition() async throws {
+        let rig = try Rig(failing: "_app.wav")
+        defer { rig.box.remove() }
+        try rig.box.add("定例")
         try await rig.openList()
         try await waitUntil { rig.model.playback.canPlay }
-        rig.model.selectTrack(.app)
-        try await waitUntil { rig.model.playback.canPlay }
         rig.model.playback.seek(to: 42)
-        await rig.model.trash(.minutes)
-        try await waitUntil { rig.text?.hasPrefix("文字起こし\n") == true }
-        #expect(rig.removedMinutes == [rig.box.url(.minutes, name)])
+        await rig.model.trash(.meeting)
+        #expect(rig.model.message?.isProblem == true)
+        #expect(rig.model.meeting?.files.count == MeetingFileKind.allCases.count)
         #expect(rig.model.playback.position == 42)
-        #expect(rig.model.playback.track == .app)
+        #expect(rig.removedDocuments.isEmpty)
         rig.model.playback.play()
         #expect(rig.engine.seeks == [42])
         rig.model.playback.unload()
@@ -386,10 +409,10 @@ import os
         let only = try rig.box.add("議事録だけ", minute: 5, kinds: [.minutes, .metadata])
         try await rig.openList()
         try await rig.select(only)
-        await rig.model.trash(.minutes)
+        await rig.model.trash(.meeting)
         #expect(rig.model.meeting?.name.text == other)
         #expect(rig.model.message?.text == "「議事録だけ」の議事録をゴミ箱に移しました。")
-        #expect(rig.model.snapshot.metadata.files == 1)
+        #expect(rig.model.snapshot.metadata.files == 0)
     }
 
     /// 確認の画面を出している間に起きること。どれでも移さない。
@@ -411,7 +434,7 @@ import os
         rig.model.dismissConfirmation = { dismissed += 1 }
         rig.beforeAnswer = {
             // 確認の間は、もう一度押しても重ならない。
-            await rig.model.trash(.minutes)
+            await rig.model.trash(.meeting)
             switch interruption {
             case .folderChanged: rig.model.setRoot(other.root)
             case .closed: rig.model.close()
@@ -441,12 +464,12 @@ import os
         try rig.box.add("定例", id: id)
         rig.protection = .unknown
         try await rig.openList()
-        #expect(rig.model.refusal(for: .minutes) == .unknownState)
-        await rig.model.trash(.minutes)
+        #expect(rig.model.refusal(for: .meeting) == .unknownState)
+        await rig.model.trash(.meeting)
         rig.protection = .pending([OutputNaming.shortID(id)])
         await rig.model.updateProtection()
-        #expect(rig.model.refusal(for: .minutes) == .processing)
-        await rig.model.trash(.minutes)
+        #expect(rig.model.refusal(for: .meeting) == .processing)
+        await rig.model.trash(.meeting)
         #expect(rig.asked.isEmpty)
         #expect(rig.model.meeting?.document?.kind == .minutes)
     }
@@ -460,16 +483,24 @@ import os
         let service = MeetingTrash(library: box.library, trash: { _ in })
         let full = try box.add("プロダクト定例", audio: Data(count: 115_200_000 / 1_000))
         let recordings = try service.plan(.recordings, name: full)
-        #expect(recordings.question == "「プロダクト定例」の録音をゴミ箱に移しますか？")
-        #expect(recordings.actionTitle == "録音をゴミ箱に移す")
-        #expect(recordings.details.contains("WAV 3ファイル・346 KB"))
-        #expect(recordings.details.contains("アプリ音声、マイク、ミックスを移します。議事録、文字起こし、管理情報は残ります。"))
+        #expect(recordings.question == "「プロダクト定例」の録音だけをゴミ箱に移しますか？")
+        #expect(recordings.details.contains("346 KB"))
         #expect(recordings.details.contains("空き容量は増えません"))
-        let minutes = try service.plan(.minutes, name: full)
-        #expect(minutes.details.contains("議事録に含まれる全文も移ります。別に保存した文字起こし（TXT）、録音、管理情報は残ります。"))
-        let bare = try service.plan(.minutes, name: try box.add("議事録だけ", kinds: [.minutes]))
-        #expect(bare.details.contains("別に保存した文字起こし（TXT）がありません"))
-        #expect(!bare.details.contains("録音"))
+        #expect(!recordings.details.contains("一覧"))
+        #expect(recordings.items.map(\.name) == ["議事録", "文字起こし", "録音（3件）", "管理情報"])
+        #expect(recordings.items.map(\.isMoving) == [false, false, true, false])
+        #expect(recordings.items[2].size == "346 KB")
+        let meeting = try service.plan(.meeting, name: full)
+        #expect(meeting.question == "「プロダクト定例」の議事録と録音をゴミ箱に移しますか？")
+        #expect(meeting.details.contains("一覧からも消えます"))
+        #expect(meeting.items.map(\.name) == recordings.items.map(\.name))
+        #expect(meeting.items.map(\.isMoving) == [true, true, true, true])
+        let left = try service.plan(.meeting, name: try box.add("残り", kinds: [.transcript, .metadata]))
+        #expect(left.question == "「残り」の文字起こしをゴミ箱に移しますか？")
+        #expect(left.items.map(\.name) == ["文字起こし", "管理情報"])
+        let bare = try service.plan(.meeting, name: try box.add("議事録だけ", kinds: [.minutes]))
+        #expect(bare.question == "「議事録だけ」の議事録をゴミ箱に移しますか？")
+        #expect(bare.items.map(\.name) == ["議事録"])
     }
 
     @Test func formatsSizesAndTimes() {
