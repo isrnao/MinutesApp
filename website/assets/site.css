@@ -242,7 +242,7 @@ h1 {
   color: #fff;
 }
 .orange:hover {
-  background: #d9440b;
+  background: #b03304;
   box-shadow: 0 8px 18px #d2552330;
 }
 .demo-link {
@@ -1557,7 +1557,7 @@ h3,
   font-size: clamp(16px, 1.36vw, 19px);
 }
 .orange {
-  background: linear-gradient(105deg, #dc4a0d, #c83c07);
+  background: linear-gradient(105deg, #cf4508, #bd3905);
 }
 .release b small {
   font-size: 0.55em;
