@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import os
 
 @testable import MinutesPipeline
 
@@ -22,6 +23,30 @@ import Testing
         }
         #expect(try await second.withPermit(.diarizationModel) { 42 } == 42)
         #expect(try FileLease(at: url, create: false) != nil)
+    }
+
+    /// 子プロセスを起動している最中でも、放したロックはすぐに取り直せる。閉じるだけのときは、約 1 割で取れなかった。
+    @Test func releasedLockIsFreeWhileProcessesStart() throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let spawning = OSAllocatedUnfairLock(initialState: true)
+        let spawner = Thread {
+            while spawning.withLock({ $0 }) {
+                var pid: pid_t = 0
+                var arguments: [UnsafeMutablePointer<CChar>?] = [strdup("true"), nil]
+                defer { free(arguments[0]) }
+                if posix_spawn(&pid, "/usr/bin/true", nil, nil, &arguments, nil) == 0 { waitpid(pid, nil, 0) }
+            }
+        }
+        spawner.start()
+        defer { spawning.withLock { $0 = false } }
+        var busy = 0
+        for _ in 0..<200 {
+            let lease = try FileLease(at: directory, create: false, readOnly: true)
+            if lease == nil { busy += 1 }
+            withExtendedLifetime(lease) { _ = usleep(200) }
+        }
+        #expect(busy == 0)
     }
 
     @Test func existingReadOnlyModelLockStillExcludesOtherGates() throws {

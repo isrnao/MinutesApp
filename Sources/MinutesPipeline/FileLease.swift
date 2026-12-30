@@ -30,5 +30,9 @@ package final class FileLease: Sendable {
         descriptor = fd
     }
 
-    deinit { Darwin.close(descriptor) }
+    deinit {
+        // 閉じるだけだと、同じ瞬間に起動した子プロセスが、開いたファイルの写しを一瞬持ち、ロックが残る。先に外す。
+        flock(descriptor, LOCK_UN)
+        Darwin.close(descriptor)
+    }
 }
