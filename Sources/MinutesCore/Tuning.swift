@@ -38,6 +38,9 @@ public enum Tuning {
     /// 録音を始めてからこれだけ相手の音が無ければ、許可の確認を促す。拒否されていると、失敗せずに無音が届くことがある。
     public static let meetingAudioCheckDelay: Duration = .seconds(60)
 
+    /// 相手側の音の周波数が変わったとみなさない差の割合。実機の揺れは 0.002% 以下で、よくある周波数どうしは 8% 以上離れている。
+    package static let tapRateTolerance = 0.01
+
     // MARK: 出力の名前
 
     /// ファイル名に入れる会議名の長さ。日本語 40 字は 120 バイトで、日時・ID・録音の種類（約 45 バイト）を足しても収まる。

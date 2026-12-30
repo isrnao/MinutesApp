@@ -37,13 +37,12 @@ package final class ProcessTapCapture: @unchecked Sendable {
     private var tapID = AudioObjectID(kAudioObjectUnknown)
     private var aggregateID = AudioObjectID(kAudioObjectUnknown)
     private var procID: AudioDeviceIOProcID?
-    private var converter: AVAudioConverter?
-    private var inputFormat: AVAudioFormat?
     private var outputListener: AudioObjectPropertyListenerBlock?
     private var running = false
     /// ioQueue の上で使う、今の集約デバイス（周波数を読むため）。
     private var ioAggregateID = AudioObjectID(kAudioObjectUnknown)
     private var mono: [Float] = []
+    private var resampler = TapResampler()
 
     package var firstBufferTime: Double? { ioQueue.sync { output.firstBufferTime } }
     package var longestSilenceSeconds: Double { ioQueue.sync { output.longestSilenceSeconds } }
@@ -150,7 +149,7 @@ package final class ProcessTapCapture: @unchecked Sendable {
         let device = aggregateID
         ioQueue.sync {
             ioAggregateID = device
-            converter = nil
+            resampler.reset()
         }
         let startStatus = AudioDeviceStart(aggregateID, newProc)
         guard startStatus == noErr else {
@@ -191,52 +190,9 @@ package final class ProcessTapCapture: @unchecked Sendable {
             for channel in 0..<channels { sum += samples[frame * channels + channel] }
             mono.append(sum / Float(channels))
         }
-        guard let converter = converterForCurrentRate() else { return }
-        let converted = Self.convert(mono, with: converter)
-        output.receive(converted, at: time)
-    }
-
-    /// 集約デバイスの実際の周波数から変換器を作る（HFP 中の誤った値を避けるため、nominal ではなく実際の値を読む）。
-    private func converterForCurrentRate() -> AVAudioConverter? {
+        // HFP 中の誤った値を避けるため、nominal ではなく実際の値を読む。
         let rate = Self.actualSampleRate(ioAggregateID) ?? 48_000
-        if let converter, converter.inputFormat.sampleRate == rate { return converter }
-        guard let input = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1),
-            let made = AVAudioConverter(from: input, to: AudioFormats.model())
-        else { return nil }
-        converter = made
-        inputFormat = input
-        return made
-    }
-
-    /// 変換器の状態を呼び出しをまたいで保つ（1 回目だけ `.haveData`、あとは `.noDataNow`）。
-    static func convert(_ samples: [Float], with converter: AVAudioConverter) -> [Float] {
-        guard
-            let input = AVAudioPCMBuffer(
-                pcmFormat: converter.inputFormat, frameCapacity: AVAudioFrameCount(samples.count))
-        else { return [] }
-        input.frameLength = AVAudioFrameCount(samples.count)
-        samples.withUnsafeBufferPointer { source in
-            guard let base = source.baseAddress else { return }
-            input.floatChannelData?[0].update(from: base, count: samples.count)
-        }
-        let ratio = converter.outputFormat.sampleRate / converter.inputFormat.sampleRate
-        guard
-            let output = AVAudioPCMBuffer(
-                pcmFormat: converter.outputFormat, frameCapacity: AVAudioFrameCount(Double(samples.count) * ratio) + 16)
-        else { return [] }
-        var fed = false
-        var error: NSError?
-        converter.convert(to: output, error: &error) { _, status in
-            if fed {
-                status.pointee = .noDataNow
-                return nil
-            }
-            fed = true
-            status.pointee = .haveData
-            return input
-        }
-        guard error == nil, let channel = output.floatChannelData?[0] else { return [] }
-        return Array(UnsafeBufferPointer(start: channel, count: Int(output.frameLength)))
+        output.receive(resampler.convert(mono, measuredRate: rate), at: time)
     }
 
     // MARK: - 出力機器の変化
