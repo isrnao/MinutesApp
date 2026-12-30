@@ -1,3 +1,4 @@
+import Accelerate
 import CLocalVQE
 import Foundation
 import MinutesCore
@@ -32,17 +33,39 @@ package enum EchoCanceller {
         var micHop = [Float](repeating: 0, count: hop)
         var refHop = [Float](repeating: 0, count: hop)
         var outHop = [Float](repeating: 0, count: hop)
-        var start = 0
-        while start < mic.count {
+        func process(at start: Int?) throws(EchoCancellerError) {
             guard !Task.isCancelled else { throw .cancelled }
-            fill(&micHop, from: mic, start: start)
-            fill(&refHop, from: reference, start: start + lead)
+            // nil なら無音を渡す。
+            fill(&micHop, from: mic, start: start ?? mic.count)
+            fill(&refHop, from: reference, start: start.map { $0 + lead } ?? reference.count)
             let code = localvqe_process_frame_f32(context, micHop, refHop, Int32(hop), &outHop)
             guard code == 0 else { throw .processingFailed(code) }
+        }
+
+        // 除去は、相手の声を聞きながら遅れと響きを覚える。覚える前の数秒に相手の声が残るので、
+        // 相手が話し始めた所を先に一度流し、覚えた状態で頭から始める。先に流した分の出力は使わない。
+        if let warmUp = warmUp(reference: reference, lead: lead, count: mic.count, hop: hop) {
+            for start in stride(from: warmUp.lowerBound, to: warmUp.upperBound, by: hop) { try process(at: start) }
+            // 先に流した音の続きが頭に混ざらないよう、間に無音を挟む。
+            for _ in 0..<Tuning.echoWarmUpFlushHops { try process(at: nil) }
+        }
+        for start in stride(from: 0, to: mic.count, by: hop) {
+            try process(at: start)
             output.append(contentsOf: outHop.prefix(min(hop, mic.count - start)))
-            start += hop
         }
         return (output, windows(mic: mic, reference: reference, output: output, lead: lead))
+    }
+
+    /// 先に流す範囲（マイクの時刻の標本）。相手の声が聞こえ始めてから `Tuning.echoWarmUpSeconds` 秒。相手が話さなければ nil。
+    static func warmUp(reference: [Float], lead: Int, count: Int, hop: Int) -> Range<Int>? {
+        var buffer = [Float](repeating: 0, count: hop)
+        let threshold = powf(10, EchoRemoval.speakingLevel / 10) * Float(hop)
+        for start in stride(from: 0, to: count, by: hop) {
+            fill(&buffer, from: reference, start: start + lead)
+            guard vDSP.sumOfSquares(buffer) >= threshold else { continue }
+            return start..<min(count, start + Int(Tuning.echoWarmUpSeconds * Double(ModelAudio.sampleRate)))
+        }
+        return nil
     }
 
     /// 失敗したら 0。

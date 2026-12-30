@@ -49,7 +49,7 @@ package enum EchoRemoval: String, Sendable {
     case unconfirmed
 
     /// 相手が話しているとみなす音量（dBFS）。
-    private static let speakingLevel: Float = -45
+    package static let speakingLevel: Float = -45
     /// 除去できたとみなす下がり方（dB）。話している間の値と、黙っている間との差の両方に使う。
     private static let requiredDrop: Float = 3
     /// 黙っている間に許す音量の増え方（dB）。

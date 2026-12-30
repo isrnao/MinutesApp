@@ -324,6 +324,51 @@ actor PromptBox {
         #expect(!timing.contains("定例"))
     }
 
+    /// 回り込んだ相手の声は、文字起こしに残さず、話者分離にも渡さない。同じ頃に話した自分の発言は残す。
+    @Test func echoedLinesLeaveNoExtraSpeaker() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        struct Loud: AudioLoading {
+            func read(_ url: URL) throws -> DecodedAudio {
+                DecodedAudio(
+                    samples: [Float](repeating: 0.1, count: 6 * ModelAudio.sampleRate), matchesEchoInput: true)
+            }
+            func prefix(_ url: URL, maxSeconds: Double) throws -> (samples: [Float], sampleRate: Int) {
+                (try read(url).samples, ModelAudio.sampleRate)
+            }
+        }
+        struct Diarizer: Diarizing {
+            func diarize(_ tracks: [TrackAudio]) async throws(DiarizationError) -> [Track: Result<
+                Diarization, DiarizationError
+            >] {
+                let rate = ModelAudio.sampleRate
+                let mic = tracks.first { $0.track == .local }?.samples ?? []
+                #expect(mic[..<rate].allSatisfy { $0 == 0.1 })
+                #expect(mic[rate..<(2 * rate)].allSatisfy { $0 == 0 })
+                #expect(mic[(2 * rate)...].allSatisfy { $0 == 0.1 })
+                return [
+                    .remote: .success(Diarization(turns: [.init(start: 0, end: 6, speaker: "SPEAKER_0")])),
+                    .local: .success(Diarization(turns: [.init(start: 3, end: 5, speaker: "SPEAKER_0")])),
+                ]
+            }
+        }
+        var deps = dependencies(
+            transcriber: FakeTranscriber(segments: [
+                .remote: [line(1, 2, "お疲れ様です。"), line(3, 5, "資料を送りました。")],
+                .local: [line(1, 2, "お疲れ様です"), line(3.2, 4.8, "確認します。")],
+            ]),
+            diarizer: FakeDiarizer(results: [:]), writer: FakeWriter(result: .failure(.cancelled)))
+        deps.audio = Loud()
+        deps.diarizer = Diarizer()
+        deps.writer = nil
+        let spec = JobSpec(
+            title: "架空", meetingStart: nil, enqueuedAt: start, audio: .dual(app: root, mic: root, micDelay: 0))
+        let report = await JobRunner(dependencies: deps).run(spec, naming: FixedNamingResolver())
+        #expect(report.state == "done")
+        let transcript = try String(contentsOfFile: try #require(report.transcriptPath), encoding: .utf8)
+        #expect(transcript.components(separatedBy: "お疲れ様です").count == 2)
+        #expect(transcript.contains("確認します。"))
+    }
+
     @Test func importWithoutDateUsesUnknownAndKeepsInputsInPlace() async throws {
         let audio = try FakeAudio.input(in: root, name: "01_poc_kickoff.wav")
         defer { try? FileManager.default.removeItem(at: root) }

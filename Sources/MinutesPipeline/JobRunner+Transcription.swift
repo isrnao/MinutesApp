@@ -51,6 +51,7 @@ extension JobRunner {
         let removeEcho = echo.affected
         let hints = await transcriptionHints()
         var finalTracks = tracks
+        var removal: RemovedLevels?
         let results: [Track: Result<[TranscriptSegment], TranscriptionError>]
         do {
             let requested = ContinuousClock.now
@@ -69,6 +70,7 @@ extension JobRunner {
                 finalTracks = tracks.map { $0.track == .local ? mic.audio : $0 }
                 echo.cancellation = mic.effect?.rawValue
                 echo.removed = mic.effect == .removed
+                removal = mic.removal
                 if let warning = mic.warning { warnings.append(warning) }
                 stages[EchoReport.stageName] = mic.seconds
                 if recognition.overlap {
@@ -109,6 +111,15 @@ extension JobRunner {
             }
         }
         guard !segments.isEmpty else { throw .transcription("all tracks failed") }
+        if let remote = segments[.remote], let local = segments[.local] {
+            let (kept, echoed) = EchoedLines(remote: remote, micDelay: delay, removal: removal).split(local)
+            if !echoed.isEmpty {
+                segments[.local] = kept
+                // 話者分離でも、回り込んだ声を別の話者に数えない。
+                finalTracks = finalTracks.map { $0.track == .local ? $0.silenced(during: echoed) : $0 }
+                logger.info("echoed_lines count=\(echoed.count, privacy: .public)")
+            }
+        }
         return (segments, finalTracks)
     }
 

@@ -9,6 +9,11 @@ public enum Tuning {
     /// エコー除去のスレッド数。自動（4）より、相手側の認識と重ねた解析が4.6〜7.1%短く、CPU 時間が25〜28%少ない。
     /// 波形は同じ。M1 Pro（8コア）で測った値。
     package static let echoThreads = 3
+    /// エコー除去に先に聞かせる、相手の声の長さ（秒）。聞かせないと、始まりの数秒に相手の声が残り、自分が先に話す会議では
+    /// 最後まで効かないことがあった。5 秒では後の方に残る所が増え、15・20 秒では遅れのずれ（1 秒に約 1 ms）で始まりに残った。
+    package static let echoWarmUpSeconds = 10.0
+    /// 先に聞かせた後に挟む無音のフレーム数（1 フレーム 16ms なので約 0.5 秒）。除去が覚えている過去の音は 256ms。
+    package static let echoWarmUpFlushHops = 32
     /// Haas 1.5 の逐語認識で比較した区間上限。
     package static let asrPauseLimit = 30
     /// 用語集のヒントの強さ（Haas の `keywords_alpha`）。省いたときの上流の値は 20 語まで 2 で、語が増えると下がる。
@@ -119,6 +124,24 @@ public enum Tuning {
 
     /// 文字起こしに渡すのに要る最短の長さ（標本の数。16kHz で 0.1 秒）。
     public static let minimumTranscribableFrames = ModelAudio.sampleRate / 10
+
+    /// マイク側の行を、回り込んだ相手の声とみなす条件（`EchoedLines`）。架空会議 01〜04 に、実機のスピーカーと内蔵マイクで
+    /// 測った響き・遅れ・雑音を加えた 8 本（半分は同時に話す）の 223 行で決めた。
+    /// 相手側からの遅れの上限（秒）。実測は 0.14〜0.19 秒で、認識の時刻の揺れの分を足した。
+    package static let echoLineLag = 0.5
+    /// マイク側の行の長さのうち、相手側の行と重なる割合の下限。相手の言葉を聞いた後の復唱を残す。
+    package static let echoLineOverlap = 0.5
+    /// 隣り合う 2 文字の組のうち、同じ時刻の相手側の行にもある割合の下限。回り込みは 0.57 以上、自分の発言は 0.42 以下だった。
+    package static let echoLineSimilarity = 0.5
+    /// 言葉の割合では比べず、始まりがそろうかで見る行の長さ（文字。これより短い行）。
+    package static let echoShortLine = 4
+    /// 行の間に、エコー除去で下がった音量の下限（dB）。20 dB は、マイクの音の 99% が相手の声だったことに当たる。
+    /// 自分の発言は、相手の声と重なっても 12 dB 以下。声が回り込みより 10 dB 小さい別の 3 本では、短い返事が 16 dB まで下がった。
+    package static let echoLineRemoval: Float = 20
+    /// 句点の無いまま切れた行を、次の行と 1 文にまとめて判定する、行と行の間の上限（秒）。
+    package static let echoSentenceGap = 1.0
+    /// 1 文にまとめた判定を使う行の長さ（文字。これより短い行）。長さを限らないと、自分だけの発言が 2 行消えた。
+    package static let echoFragment = 8
 
     // MARK: 議事録
 

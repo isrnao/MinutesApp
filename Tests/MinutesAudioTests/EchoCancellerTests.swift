@@ -4,7 +4,8 @@ import Testing
 
 @testable import MinutesAudio
 
-@Suite struct EchoCancellerTests {
+/// 1 件でも CPU を 3 スレッド使うので、並べて流さない（待ち時間を見るほかのテストが、CPU を待って落ちる）。
+@Suite(.serialized) struct EchoCancellerTests {
     private func window(_ reference: Float, _ reduction: Float) -> EchoReduction {
         EchoReduction(remoteLevel: reference, decibels: reduction)
     }
@@ -51,6 +52,46 @@ import Testing
         #expect(active[active.count / 2] > 6)
     }
 
+    @Test func warmUpStartsWhereTheRemoteSpeaks() {
+        let rate = ModelAudio.sampleRate
+        let speech = [Float](repeating: 0.1, count: 20 * rate)
+        let quiet = [Float](repeating: 0.001, count: 4 * rate)
+        let count = 30 * rate
+        #expect(EchoCanceller.warmUp(reference: quiet + speech, lead: 0, count: count, hop: 256) == 64_000..<224_000)
+        // 相手側の先頭を 1 秒飛ばすときは、その分だけ早い。
+        #expect(
+            EchoCanceller.warmUp(reference: quiet + speech, lead: rate, count: count, hop: 256)?.lowerBound == 47_872)
+        // 録音の終わりを越えない。相手が話さなければ、先に流さない。
+        #expect(
+            EchoCanceller.warmUp(reference: quiet + speech, lead: 0, count: 5 * rate, hop: 256)?.upperBound == 80_000)
+        #expect(EchoCanceller.warmUp(reference: quiet, lead: 0, count: count, hop: 256) == nil)
+        #expect(EchoCanceller.warmUp(reference: [], lead: 0, count: count, hop: 256) == nil)
+    }
+
+    /// 相手が話し始めた最初の 1 秒から除く。先に聞かせないと、この音では約 18 dB しか下がらない（聞かせると約 70 dB）。
+    @Test(.enabled(if: FileManager.default.fileExists(atPath: EchoCancellerTests.modelPath)))
+    func removesEchoFromTheFirstSecond() throws {
+        let rate = ModelAudio.sampleRate
+        // 声に近い音: 高さの揺れる倍音を、0.25 秒ごとの強弱で区切る。相手は 2 秒から話す。
+        let strengths: [Float] = [1, 0.3, 0.7, 1, 0, 0.7, 0.3, 1, 0.7, 0, 1]
+        var phase: Float = 0
+        let reference = (0..<(rate * 5)).map { index -> Float in
+            let time = Float(index) / Float(rate)
+            phase += 2 * .pi * 210 * (1 + 0.15 * sinf(4.4 * time)) / Float(rate)
+            if phase > 2 * .pi { phase -= 2 * .pi }
+            guard index >= rate * 2 else { return 0 }
+            let tone = (1..<20).reduce(Float(0)) { $0 + sinf(Float($1) * phase) / Float($1) }
+            return tone * strengths[index / (rate / 4) % strengths.count] * 0.08
+        }
+        // マイクには 150ms 遅れて、半分の大きさで入る（実機で測った遅れは 0.14〜0.19 秒）。
+        let delay = 2_400
+        let mic = reference.indices.map { $0 >= delay ? reference[$0 - delay] * 0.5 : 0 }
+        let result = try EchoCanceller.cancel(
+            mic: mic, reference: reference, referenceLead: 0, modelPath: Self.modelPath)
+        #expect(result.samples.count == mic.count)
+        #expect(result.windows[2].decibels > 40)
+    }
+
     /// スレッド数を変えても、長さと波形が既定（3）と変わらない。
     @Test(.enabled(if: FileManager.default.fileExists(atPath: EchoCancellerTests.modelPath)), arguments: 0...4)
     func explicitThreadsKeepTheResult(threads: Int) throws {
@@ -59,7 +100,7 @@ import Testing
             state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
             return Float(state >> 40) / Float(1 << 24) * 2 - 1
         }
-        let reference = (0..<(16_000 * 4)).map { index -> Float in (index / 16_000) % 2 == 0 ? noise() * 0.3 : 0 }
+        let reference = (0..<(16_000 * 2)).map { index -> Float in (index / 16_000) % 2 == 0 ? noise() * 0.3 : 0 }
         let mic = reference.indices.map { index in index >= 480 ? reference[index - 480] * 0.5 : 0 }
         let standard = try EchoCanceller.cancel(
             mic: mic, reference: reference, referenceLead: 0, modelPath: Self.modelPath)

@@ -5,6 +5,8 @@ import MinutesCore
 package struct PreparedMicrophone: Sendable {
     package let audio: TrackAudio
     let effect: EchoRemoval?
+    /// 除去で下がった音量。除去した音声を使うときだけ。
+    let removal: RemovedLevels?
     let warning: String?
     let seconds: Double
 }
@@ -25,6 +27,7 @@ extension JobRunner {
         let start = ContinuousClock.now
         var audio = mic
         var effect: EchoRemoval?
+        var removal: RemovedLevels?
         var warning: String?
         do {
             let result = try canceller.cancel(
@@ -33,6 +36,7 @@ extension JobRunner {
             effect = judged
             if judged == .removed {
                 audio = TrackAudio(track: .local, samples: result.samples)
+                removal = RemovedLevels(before: mic.samples, after: result.samples)
             } else {
                 warning = judged.warning
             }
@@ -42,6 +46,7 @@ extension JobRunner {
             warning = "エコー除去に失敗したため、マイクは元の音声を使いました。"
         }
         try Task.checkCancellation()
-        return PreparedMicrophone(audio: audio, effect: effect, warning: warning, seconds: seconds(since: start))
+        return PreparedMicrophone(
+            audio: audio, effect: effect, removal: removal, warning: warning, seconds: seconds(since: start))
     }
 }
