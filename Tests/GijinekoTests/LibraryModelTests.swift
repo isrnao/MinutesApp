@@ -29,7 +29,10 @@ import os
         var removedMinutes: [URL] = []
         var beforeAnswer: (@MainActor () async -> Void)?
 
-        init(failing: String? = nil, scanGate: TestGate = TestGate(open: true)) throws {
+        init(
+            failing: String? = nil, unplayable: [MeetingFileKind: AudioProblem] = [:],
+            scanGate: TestGate = TestGate(open: true)
+        ) throws {
             box = try SampleFolder()
             let trashFolder = box.root.appendingPathComponent("trash")
             try FileManager.default.createDirectory(at: trashFolder, withIntermediateDirectories: true)
@@ -51,7 +54,7 @@ import os
             }
             var sound = PlaybackModel.Environment()
             sound.makeEngine = { [engine] in engine }
-            sound.duration = { _ in .success(100) }
+            sound.duration = { file in unplayable[file.kind].map { .failure($0) } ?? .success(100) }
             sound.watchOutput = { [watches] _ in watches.add() }
             sound.watchAway = { [watches] _ in watches.add() }
             model = LibraryModel(environment: environment, playback: PlaybackModel(environment: sound))

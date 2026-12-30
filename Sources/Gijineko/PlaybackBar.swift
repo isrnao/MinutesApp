@@ -12,36 +12,30 @@ struct PlaybackBar: View {
     private var playback: PlaybackModel { library.playback }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if case .failed(let problem) = playback.phase {
-                failure(problem)
-            } else if playback.track == nil {
-                choice
-            } else {
-                // 狭ければ、操作とスライダーを別の行に分ける。
-                ViewThatFits(in: .horizontal) {
+        VStack(alignment: .leading, spacing: 0) {
+            // 狭ければ、操作とスライダーを別の行に分ける。再生できないときも、同じ並びのままにする。
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 14) {
+                    transport
+                    // 幅は右の操作を優先し、残りをスライダーに使う。同じ優先度だと、録音合計の文字が省略される。
+                    timeline(minWidth: 120, isBesideTransport: true).layoutPriority(-1)
+                    options
+                }
+                VStack(spacing: 6) {
                     HStack(spacing: 14) {
                         transport
-                        // 幅は右の操作を優先し、残りをスライダーに使う。同じ優先度だと、録音合計の文字が省略される。
-                        timeline(minWidth: 120).layoutPriority(-1)
+                        Spacer(minLength: 8)
                         options
                     }
-                    VStack(spacing: 6) {
-                        HStack(spacing: 14) {
-                            transport
-                            Spacer(minLength: 8)
-                            options
-                        }
-                        timeline(minWidth: 120)
-                    }
-                    VStack(alignment: .leading, spacing: 6) {
-                        transport.frame(maxWidth: .infinity)
-                        timeline(minWidth: 60)
-                        FlowLayout(spacing: 10) { optionViews }
-                    }
+                    timeline(minWidth: 120)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    transport.frame(maxWidth: .infinity)
+                    timeline(minWidth: 60)
+                    FlowLayout(spacing: 10) { optionViews }
                 }
             }
-            // 知らせが出入りしても本文が上下しないよう、1 行分の場所をいつも空けておく。
+            // 知らせが出入りしても本文が上下しないよう、1 行分の場所をいつも空けておく。知らせが無い間は、ここが下の余白になる。
             Text(captions.isEmpty ? " " : captions)
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -53,7 +47,7 @@ struct PlaybackBar: View {
         }
         .padding(.horizontal, 16)
         .padding(.top, 10)
-        .padding(.bottom, 4)
+        .padding(.bottom, 1)
         .frame(maxWidth: .infinity, alignment: .leading)
         .disabled(library.isTrashing)
         .accessibilityElement(children: .contain)
@@ -102,7 +96,22 @@ struct PlaybackBar: View {
         .buttonStyle(.borderless)
     }
 
-    private func timeline(minWidth: CGFloat) -> some View {
+    /// 再生できない音源では、同じ場所に理由と次の操作を出す。
+    @ViewBuilder private func timeline(minWidth: CGFloat, isBesideTransport: Bool = false) -> some View {
+        if case .failed(let problem) = playback.phase {
+            ZStack(alignment: .leading) {
+                slider(minWidth: minWidth).hidden()
+                // 文字の長さで、行の分け方が変わらないようにする。
+                failure(problem, isBesideTransport: isBesideTransport)
+                    .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
+            }
+        } else {
+            // 音源を選ぶまでは、読み上げる位置も長さも無い。
+            slider(minWidth: minWidth).accessibilityHidden(playback.track == nil)
+        }
+    }
+
+    private func slider(minWidth: CGFloat) -> some View {
         let long = playback.duration.map(Self.isLong) ?? wasLong
         return HStack(spacing: 8) {
             clock(playback.canControl ? playback.displayedPosition : nil, long: long, alignment: .trailing)
@@ -183,24 +192,46 @@ struct PlaybackBar: View {
 
     // MARK: 再生できないとき
 
-    private var choice: some View {
-        FlowLayout(spacing: 10) {
-            sourceMenu
-            sizes
+    /// 再生ボタンの隣で幅が足りなければ、ボタンの高さに収まる 2 行にする。
+    @ViewBuilder private func failure(_ problem: AudioProblem, isBesideTransport: Bool) -> some View {
+        let line = HStack(spacing: 12) {
+            reason(problem)
+            remedies
+        }
+        if isBesideTransport {
+            ViewThatFits(in: .horizontal) {
+                line
+                VStack(alignment: .leading, spacing: 2) {
+                    reason(problem)
+                    remedies
+                }
+                // スライダーの高さに合わせて文字が縮むのを防ぐ。
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        } else {
+            line
         }
     }
 
-    private func failure(_ problem: AudioProblem) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label("この音源を再生できません：\(problem.message)", systemImage: "exclamationmark.triangle")
-                .fixedSize(horizontal: false, vertical: true)
-            FlowLayout(spacing: 10) {
-                Button("再試行") { if let track = playback.track { library.selectTrack(track) } }
-                sourceMenu
-                Button("Finderに表示") { library.revealInFinder(playback.track.map { [MeetingFileKind($0)] } ?? []) }
-                sizes
-            }
+    private func reason(_ problem: AudioProblem) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            Text(problem.message).lineLimit(1).minimumScaleFactor(0.7)
         }
+        .font(.callout)
+        .help("この音源を再生できません：\(problem.message)")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("この音源を再生できません：\(problem.message)")
+    }
+
+    private var remedies: some View {
+        HStack(spacing: 12) {
+            Button("再試行") { if let track = playback.track { library.selectTrack(track) } }
+            Button("Finderに表示") { library.revealInFinder(playback.track.map { [MeetingFileKind($0)] } ?? []) }
+        }
+        .font(.callout)
+        .buttonStyle(.link)
+        .fixedSize()
     }
 }
 
