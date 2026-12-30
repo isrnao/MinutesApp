@@ -10,7 +10,7 @@
   color: var(--ink);
   font-synthesis: none;
   scroll-behavior: smooth;
-  scroll-padding-top: 20px;
+  scroll-padding-top: 84px;
 }
 * {
   box-sizing: border-box;
@@ -172,6 +172,23 @@ footer a:hover {
 }
 #toggle {
   display: none;
+  align-content: center;
+  justify-items: center;
+  gap: 6px;
+  width: 36px;
+  height: 44px;
+  margin-right: -7px;
+}
+#toggle span {
+  width: 21px;
+  height: 2px;
+  background: var(--ink);
+}
+#toggle[aria-expanded='true'] span:first-child {
+  transform: translateY(4px) rotate(45deg);
+}
+#toggle[aria-expanded='true'] span + span {
+  transform: translateY(-4px) rotate(-45deg);
 }
 h1 {
   font-size: clamp(50px, 4.62vw, 69px);
@@ -316,23 +333,6 @@ footer .marks {
 @media (max-width: 820px) {
   #toggle {
     display: grid;
-    align-content: center;
-    width: 36px;
-    height: 44px;
-    gap: 6px;
-    justify-items: center;
-    margin-right: -7px;
-  }
-  #toggle span {
-    width: 21px;
-    height: 2px;
-    background: var(--ink);
-  }
-  #toggle[aria-expanded='true'] span:first-child {
-    transform: translateY(4px) rotate(45deg);
-  }
-  #toggle[aria-expanded='true'] span + span {
-    transform: translateY(-4px) rotate(-45deg);
   }
   .bar .pill {
     margin-left: auto;
@@ -656,35 +656,65 @@ th {
   width: 100%;
   background: #fff6e9;
 }
+/* 動画の全面が再生と一時停止のボタン。再生中の印は、指したときだけ右上に小さく見せる。 */
 .film-play {
   position: absolute;
   inset: 0;
-  margin: auto;
+  width: 100%;
+  height: 100%;
+}
+.film-play:focus-visible {
+  outline-offset: -6px;
+}
+.film-play svg {
   width: 64px;
   height: 64px;
-  background: var(--orange);
-  color: white;
+  padding: 18px;
   border-radius: 50%;
+  background: var(--orange);
+  fill: #fff;
+  stroke: none;
   box-shadow:
     0 5px 25px #7a290c40,
     0 0 0 5px #fff9;
-  transition: transform 0.2s;
+  transition:
+    opacity 0.2s,
+    transform 0.2s;
 }
-.film-play svg {
-  width: 28px;
-  height: 28px;
-}
-.film-play:hover {
+.film-play:hover svg {
   transform: scale(1.05);
 }
+.film-play .halt,
+.playing .film-play .go {
+  display: none;
+}
+.playing .film-play .halt {
+  display: inline;
+}
+#demo .playing .film-play svg {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 40px;
+  height: 40px;
+  padding: 11px;
+  background: #24232acc;
+  box-shadow: none;
+  opacity: 0;
+}
+#demo .playing .film-play:focus-visible svg {
+  opacity: 1;
+}
+@media (hover: hover) {
+  #demo .playing .film-play:hover svg {
+    opacity: 1;
+  }
+}
 @media (max-width: 820px) {
-  .film-play {
+  .film-play svg {
     width: 48px;
     height: 48px;
-  }
-  .film-play svg {
-    width: 21px;
-    height: 21px;
+    padding: 13px;
   }
 }
 /* 押せる部品と小さな注記 */
@@ -808,7 +838,7 @@ figcaption a {
   text-underline-offset: 3px;
   white-space: nowrap;
 }
-/* Mac App Storeのバッジは公式の画像のまま使う。高さ40px以上、周りの余白は高さの4分の1以上（Appleの決まり）。1ページに1つ。 */
+/* Mac App Storeのバッジは公式の画像のまま使う。高さ40px以上、周りの余白は高さの4分の1以上（Appleの決まり）。冒頭と追従ヘッダーにあり、同時には見せない。 */
 .badge {
   display: block;
   flex: none;
@@ -840,7 +870,9 @@ figcaption a {
   letter-spacing: 0.02em;
   color: #cbc6d1;
 }
+/* 下の線が右端まで伸びたら、次の質問へ進む（site.js）。読んでいる間と、画面の外では止める。 */
 .questions button {
+  position: relative;
   display: block;
   width: 100%;
   padding: 19px 24px 19px 28px;
@@ -858,6 +890,31 @@ figcaption a {
   border-color: #ff8a4c;
   background: #ffffff14;
   color: #fff;
+}
+.questions button[aria-pressed='true']:after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: #ff8a4c;
+  transform-origin: left;
+  animation: next-question 6s linear;
+}
+@keyframes next-question {
+  from {
+    transform: scaleX(0);
+  }
+}
+.ask:not(.in-view) .questions button:after,
+.ask-list:has(:focus-visible) .questions button:after {
+  animation-play-state: paused;
+}
+@media (hover: hover) {
+  .ask-list:hover .questions button:after {
+    animation-play-state: paused;
+  }
 }
 .questions button:focus-visible {
   outline-color: #9cc3ff;
@@ -1069,11 +1126,9 @@ figcaption a {
   border-radius: 16px;
   background: #fffdf9;
 }
-.cats summary {
-  position: relative;
-  padding: 16px 48px 16px 22px;
-  font-weight: 650;
-  list-style: none;
+.cats h3 {
+  padding: 18px 22px 12px;
+  font-size: 17px;
 }
 .cat-states {
   display: grid;
@@ -1101,10 +1156,6 @@ figcaption a {
   color: var(--burn);
 }
 .cat-detail {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px 24px;
   padding: 14px 22px 20px;
 }
 .cat-detail strong {
@@ -1113,15 +1164,6 @@ figcaption a {
 }
 .cat-detail p {
   font-size: 14px;
-}
-#cat-motion {
-  flex: none;
-  min-height: 40px;
-  padding: 0 16px;
-  border: 1px solid #ddd3c8;
-  border-radius: 30px;
-  font-size: 13px;
-  color: var(--grey);
 }
 
 .again {
@@ -1306,10 +1348,6 @@ figcaption a {
 .area details[open] summary:after {
   transform: translateY(4px) rotate(225deg);
 }
-.cats summary:after {
-  right: 24px;
-  top: 24px;
-}
 .faq details p {
   padding: 0 40px 22px 0;
   font-size: 15px;
@@ -1366,6 +1404,82 @@ figcaption a {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+/* 冒頭のバッジが隠れたら、アイコン・名前・バッジ・メニューの帯を画面の上に出す（site.js が .stuck を付ける）。 */
+#top .head {
+  min-height: 92px;
+}
+#top .dock:not(.stuck) :is(.brand, .badge) {
+  display: none;
+}
+.dock.stuck {
+  position: fixed;
+  inset: 0 0 auto;
+  background: var(--paper);
+  box-shadow: 0 1px 0 var(--line), 0 10px 24px -18px #30211160;
+  animation: dock 0.25s ease-out;
+}
+@keyframes dock {
+  from {
+    transform: translateY(-100%);
+  }
+}
+#top .dock.stuck .bar {
+  height: 64px;
+  gap: 10px;
+}
+.stuck .brand {
+  margin-right: auto;
+  gap: 10px;
+  font-size: 20px;
+}
+.stuck .brand img {
+  width: 40px;
+  height: 40px;
+  margin: 0;
+}
+.stuck .badge img {
+  width: 140px;
+  height: 40px;
+}
+#top .stuck .pill {
+  display: none;
+}
+#top .stuck #toggle {
+  display: grid;
+  margin: 0 -9px 0 4px;
+}
+.stuck nav {
+  display: none;
+}
+@media (min-width: 821px) {
+  .stuck .wrap {
+    position: relative;
+  }
+  .stuck nav.open {
+    display: grid;
+    position: absolute;
+    right: 0;
+    top: 100%;
+    gap: 0;
+    min-width: 230px;
+    padding: 8px 22px;
+    background: var(--paper);
+    border-radius: 0 0 14px 14px;
+    box-shadow: 0 18px 30px -14px #30211140;
+  }
+  .stuck nav.open a {
+    padding: 11px 0;
+    font-size: 15px;
+  }
+  .stuck nav.open a + a {
+    border-top: 1px solid var(--line);
+  }
+}
+@media (max-width: 960px) {
+  #top .head {
+    min-height: 78px;
+  }
+}
 /* メニューを畳む幅では、アイコンと名前を一番上に置き、同じ行の右端にメニューの印を重ねる。 */
 @media (max-width: 820px) {
   .top {
@@ -1382,7 +1496,8 @@ figcaption a {
     height: 102px;
   }
   #top .head nav,
-  #toggle {
+  #toggle,
+  .dock.stuck {
     pointer-events: auto;
   }
   #top .head .pill {
@@ -1477,10 +1592,6 @@ figcaption a {
   .buy .cost strong {
     font-size: 72px;
   }
-  .cat-detail {
-    flex-direction: column;
-    align-items: flex-start;
-  }
   .faq details p {
     padding-right: 0;
   }
@@ -1497,9 +1608,18 @@ figcaption a {
     font-size: 11px;
   }
 }
+@media (max-width: 340px) {
+  .stuck .brand {
+    font-size: 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .doc-page,
   .doc-page i {
     transition: none;
+  }
+  .questions button:after,
+  .dock.stuck {
+    animation: none !important;
   }
 }

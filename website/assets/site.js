@@ -17,54 +17,69 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-// 質問を選ぶと、議事録の画面で答えが書いてある場所を囲む。
-const questions = selectAll('.questions button');
-questions.forEach((question) =>
-  question.addEventListener('click', () => {
-    const spot = question.dataset.spot;
-    questions.forEach((el) => el.setAttribute('aria-pressed', String(el === question)));
-    selectAll('[data-answer]').forEach((el) => (el.hidden = el.dataset.answer !== spot));
-    select('.doc-view').dataset.view = spot;
-  }),
-);
+// 冒頭のバッジが帯の高さまで隠れたら、同じバッジの入った帯を画面の上に出す。
+const dock = select('.dock');
+const firstBadge = select('.offer .badge');
+function setDock() {
+  const stuck = firstBadge.getBoundingClientRect().bottom < 64;
+  if (stuck === dock.classList.contains('stuck')) return;
+  setMenu(false);
+  dock.classList.toggle('stuck', stuck);
+}
+addEventListener('scroll', setDock, { passive: true });
+addEventListener('resize', setDock);
+setDock();
 
-// 再生前は表紙の文字に操作バーを重ねない。JS無効時は標準操作を残す。
-const movie = select('#demo video');
+// 質問を選ぶと、議事録の画面で答えが書いてある場所を囲む。選んだ質問の線（site.css）が伸びきったら、次へ進む。
+const ask = select('.ask');
+const questions = [...selectAll('.questions button')];
+function choose(question, byHand) {
+  const spot = question.dataset.spot;
+  select('.answers').ariaLive = byHand ? 'polite' : 'off';
+  questions.forEach((el) => el.setAttribute('aria-pressed', String(el === question)));
+  selectAll('[data-answer]').forEach((el) => (el.hidden = el.dataset.answer !== spot));
+  select('.doc-view').dataset.view = spot;
+}
+questions.forEach((question, index) => {
+  question.addEventListener('click', () => choose(question, true));
+  question.addEventListener('animationend', () => choose(questions[(index + 1) % questions.length], false));
+});
+new IntersectionObserver(([entry]) => ask.classList.toggle('in-view', entry.isIntersecting)).observe(ask);
+
+// 動画は、半分以上見えている間だけ自動で流す。手で止めたときと、OSで動きを減らしているときは流さない。
+const film = select('.film');
+const movie = select('.film video');
 const play = select('.film-play');
-play.hidden = false;
+let wanted = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+const start = () => movie.play().catch(() => {});
 movie.controls = false;
-const startDemo = () => {
-  movie.controls = true;
-  movie.play().catch(() => {
-    play.hidden = false;
+play.hidden = false;
+for (const type of ['play', 'pause']) {
+  movie.addEventListener(type, () => {
+    film.classList.toggle('playing', !movie.paused);
+    play.setAttribute('aria-label', movie.paused ? 'デモを再生' : 'デモを一時停止');
   });
-};
-play.addEventListener('click', startDemo);
-movie.addEventListener('play', () => {
-  play.hidden = true;
+}
+play.addEventListener('click', () => {
+  wanted = movie.paused;
+  if (wanted) start();
+  else movie.pause();
 });
-movie.addEventListener('ended', () => {
-  play.hidden = false;
-});
+new IntersectionObserver(
+  ([entry]) => {
+    if (!entry.isIntersecting) movie.pause();
+    else if (wanted) start();
+  },
+  { threshold: 0.5 },
+).observe(film);
 select('[data-demo]').addEventListener('click', (event) => {
   if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-  startDemo();
+  wanted = true;
+  movie.currentTime = 0;
+  start();
 });
 
-// 初回は picture で OS 設定に合う画像だけを読み込む。
 const cats = selectAll('.cat-states button');
-const motion = select('#cat-motion');
-const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-let moving = !reduced.matches;
-
-function setMotion(enabled) {
-  moving = enabled;
-  selectAll('.cat-states source').forEach((source) => {
-    source.media = moving ? 'all' : 'not all';
-  });
-  motion.textContent = moving ? '動きを止める' : '動きを再生';
-}
-
 cats.forEach((cat) =>
   cat.addEventListener('click', () => {
     cats.forEach((el) => el.setAttribute('aria-pressed', String(el === cat)));
@@ -72,7 +87,3 @@ cats.forEach((cat) =>
     select('#cat-note').textContent = cat.dataset.note;
   }),
 );
-motion.addEventListener('click', () => setMotion(!moving));
-reduced.addEventListener('change', (event) => setMotion(!event.matches));
-setMotion(moving);
-motion.hidden = false;

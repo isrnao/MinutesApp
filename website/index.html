@@ -28,15 +28,21 @@
     </svg>
     <a class="skip" href="#content">本文へ</a>
     <header class="head">
-      <div class="wrap bar">
-        <nav id="main-nav" aria-label="メイン">
-          <a href="#sample">議事録の実例</a><a href="#fit">向き不向き</a><a href="#how">使い方</a><a href="#safety">データの扱い</a
-          ><a href="#mac">価格</a><a href="#faq">よくある質問</a>
-        </nav>
-        <a class="pill dark" href="#specs">対応するMac</a>
-        <button id="toggle" type="button" aria-label="ナビゲーション" aria-expanded="false" aria-controls="main-nav">
-          <span></span><span></span>
-        </button>
+      <div class="dock">
+        <div class="wrap bar">
+          <a class="brand" href="#top"><img src="assets/gijineko.png" width="44" height="44" alt="" />議事ねこ</a>
+          <nav id="main-nav" aria-label="メイン">
+            <a href="#sample">議事録の実例</a><a href="#fit">向き不向き</a><a href="#how">使い方</a><a href="#safety">データの扱い</a
+            ><a href="#mac">価格</a><a href="#faq">よくある質問</a>
+          </nav>
+          <a class="pill dark" href="#specs">対応するMac</a>
+          <a class="badge" href="https://apps.apple.com/jp/app/id6853683835"
+            ><img src="assets/mac-app-store.svg" width="140" height="40" alt="Mac App Storeからダウンロード"
+          /></a>
+          <button id="toggle" type="button" aria-label="ナビゲーション" aria-expanded="false" aria-controls="main-nav">
+            <span></span><span></span>
+          </button>
+        </div>
       </div>
     </header>
     <main id="content">
@@ -58,7 +64,7 @@
                 ><a href="#demo" class="pill orange" data-demo
                   ><svg viewBox="0 0 24 24">
                     <path d="M7 4.9q0-2 1.7-1l11 7q1.7 1 0 2.2l-11 7Q7 21 7 19Z" fill="currentColor" stroke="none" /></svg
-                  >60秒デモを見る</a
+                  >20秒デモを見る</a
                 >
               </div>
               <p class="note">M1以降、メモリ16GB以上のMacで使えます。<a href="#mac">価格と動作条件</a></p>
@@ -184,21 +190,23 @@
                 <video
                   controls
                   muted
+                  loop
                   playsinline
                   preload="none"
                   poster="assets/demo-cover.jpg"
-                  aria-label="字幕付きの無音デモ。架空の会議の出力例と使い方"
+                  aria-label="字幕付きの無音デモ。架空の会議を録音し、議事録ができるまで"
                 >
                   <source src="assets/demo.mp4" type="video/mp4" />
                 </video>
-                <button type="button" class="film-play" aria-label="60秒デモを再生" hidden>
+                <button type="button" class="film-play" aria-label="デモを再生" hidden>
                   <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M7 4.9q0-2 1.7-1l11 7q1.7 1 0 2.2l-11 7Q7 21 7 19Z" fill="currentColor" stroke="none" />
+                    <path class="go" d="M7 4.9q0-2 1.7-1l11 7q1.7 1 0 2.2l-11 7Q7 21 7 19Z" />
+                    <path class="halt" d="M6 5h4v14H6zm8 0h4v14h-4z" />
                   </svg>
                 </button>
               </div>
               <p class="small">
-                60秒、字幕付き、音声なし。架空の会議を使い、処理の待ち時間は省いています。<a
+                20秒、字幕付き、音声なし。架空の会議を使い、処理の待ち時間は省いています。<a
                   href="examples/weekly/index.html#demo-text"
                   >テキストで読む</a
                 >
@@ -208,8 +216,8 @@
               ></a>
             </div>
           </div>
-          <details class="cats" id="cats">
-            <summary>メニューバーの猫で分かる、8つの状態</summary>
+          <div class="cats" id="cats">
+            <h3>メニューバーの猫で分かる、<span class="keep-word">8つの状態</span></h3>
             <div class="cat-states" role="group" aria-label="議事ねこの状態">
               <button type="button" aria-pressed="false" data-note="猫ハウスから顔を出していたら、自動録音はオフ。手動で録音を開始できます。">
                 <picture><source media="(prefers-reduced-motion: no-preference)" srcset="assets/MenuIdleTemplate.svg" /><img src="assets/MenuIdleTemplate.png" alt="" width="40" height="36" /></picture>待機中
@@ -238,9 +246,8 @@
             </div>
             <div class="cat-detail">
               <p aria-live="polite"><strong id="cat-title">録音中</strong><span id="cat-note">両目が赤く光ったら録音中です。メニューバーの猫から録音を停止できます。</span></p>
-              <button id="cat-motion" type="button" hidden>動きを止める</button>
             </div>
-          </details>
+          </div>
         </div>
       </section>
 

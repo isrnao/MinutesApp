@@ -45,7 +45,8 @@ class WebsiteTests(unittest.TestCase):
         self.assertEqual(cats.count('aria-pressed="true"'), 1)
         icons = {p.name for p in (root / 'assets').glob('Menu*Template.png')}
         self.assertEqual(len(icons), 8)
-        self.assertIn('id="cat-motion"', cats)
+        # 8つの状態は、開かなくても見える。
+        self.assertNotIn('<details', cats)
         for icon in icons:
             animation = (root / 'assets' / icon).with_suffix('.svg')
             self.assertEqual(cats.count('srcset="assets/' + animation.name + '"'), 1)
@@ -53,11 +54,17 @@ class WebsiteTests(unittest.TestCase):
             self.assertEqual(cats.count('assets/' + icon), 1)
         self.assertIn('id="demo"', home)
         self.assertIn('<video', home)
-        self.assertIn('playsinline', home)
+        # 自動再生は site.js が始める。音なし・ページ内・くり返しでないと、ブラウザが止めるか、途中で終わる。
+        video = re.search(r'<video.*?>', home, re.S).group()
+        for word in ('muted', 'loop', 'playsinline'):
+            self.assertIn(word, video)
         self.assertNotIn('<dialog', home)
-        # 大きな名前がすぐ下にあるので、トップの見出し帯にはロゴを重ねない。ほかのページでは戻る目印にする。
+        # アイコン・名前・バッジは、冒頭のものが隠れたあとの帯でだけ見せる。
         header = re.search(r'<header class="head">.*?</header>', home, re.S).group()
-        self.assertNotIn('議事ねこ', header)
+        for part in ('class="dock"', 'class="brand"', 'assets/mac-app-store.svg'):
+            self.assertIn(part, header)
+        css = (root / 'assets/site.css').read_text(encoding='utf-8')
+        self.assertIn('#top .dock:not(.stuck) :is(.brand, .badge) {\n  display: none;', css)
         self.assertIn('id="main-nav"', header)
         # 購入前の疑問の順（何が残る → 自分に合う → 使い方 → 続けられる → 安全 → 価格）を保つ。
         order = [home.index(f'id="{name}"') for name in ('sample', 'fit', 'how', 'routine', 'safety', 'mac', 'faq')]
@@ -71,9 +78,9 @@ class WebsiteTests(unittest.TestCase):
         self.assertLess(home.index('間違えることがあります'), home.index('id="mac"'))
         self.assertIn('試用版はありません', home)
         self.assertIn('480<small>円</small>', home)
-        # 公式バッジは1ページに1つ。ほかの場所は文字のボタンで案内する。
-        self.assertEqual(home.count('assets/mac-app-store.svg'), 1)
-        self.assertEqual(home.count(f'href="{STORE}"'), 4)
+        # 公式バッジは冒頭と追従ヘッダーだけ。ほかの場所は文字のボタンで案内する。
+        self.assertEqual(home.count('assets/mac-app-store.svg'), 2)
+        self.assertEqual(home.count(f'href="{STORE}"'), 5)
         # 他製品との精度・速度の比較は、販売版で測り直すまで載せない。
         self.assertNotRegex(home, r'製品[KM]|誤り率|高精度')
         # トップの答えは、公開している出力と同じ内容にする。
