@@ -1,4 +1,4 @@
-"""ローカル確認用・発売前の公開用のリンクと配布範囲を検査する。"""
+"""ローカル確認用と公開用のリンク、配布範囲、ストアへの案内を検査する。"""
 from html.parser import HTMLParser
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -8,6 +8,8 @@ from urllib.parse import urlsplit
 from xml.etree import ElementTree as ET
 
 from prepare_website import SITE, build
+
+STORE = 'https://apps.apple.com/jp/app/id6853683835'
 
 
 class Page(HTMLParser):
@@ -69,6 +71,9 @@ class WebsiteTests(unittest.TestCase):
         self.assertLess(home.index('間違えることがあります'), home.index('id="mac"'))
         self.assertIn('試用版はありません', home)
         self.assertIn('480<small>円</small>', home)
+        # 公式バッジは1ページに1つ。ほかの場所は文字のボタンで案内する。
+        self.assertEqual(home.count('assets/mac-app-store.svg'), 1)
+        self.assertEqual(home.count(f'href="{STORE}"'), 4)
         # 他製品との精度・速度の比較は、販売版で測り直すまで載せない。
         self.assertNotRegex(home, r'製品[KM]|誤り率|高精度')
         # トップの答えは、公開している出力と同じ内容にする。
@@ -82,6 +87,8 @@ class WebsiteTests(unittest.TestCase):
             html = path.read_text(encoding='utf-8')
             self.assertIn('議事ねこ', html)
             self.assertNotRegex(html, r'議事(?:猫|ネコ)')
+            self.assertNotRegex(html, r'発売(?:予定|前)')
+            self.assertLessEqual(set(re.findall(r'https://apps\.apple\.com[^"]*', html)), {STORE})
             self.assertNotIn('MinutesApp', html.replace('https://github.com/isrnao/MinutesApp/', ''))
             if 'benchmark' not in path.relative_to(root).parts:
                 self.assertIn('assets/gijineko.png', html)
@@ -101,7 +108,7 @@ class WebsiteTests(unittest.TestCase):
         pages = self.check_links(SITE)
         self.assertIn(SITE / 'benchmark/japanese-meetings/index.html', pages)
 
-    def test_prelaunch_export(self):
+    def test_export(self):
         base = 'https://example.invalid/minutes/'
         with TemporaryDirectory() as tmp:
             root = Path(tmp).resolve() / 'site'

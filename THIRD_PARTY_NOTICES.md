@@ -12,6 +12,8 @@ Gijineko のソースコードは [MIT License](LICENSE) です。配布物に�
 
 ライセンスの原文は、組み立てたアプリではこのファイルと同じフォルダに、リポジトリでは `Support/` にあります。FluidAudio・fastcluster・VBx・speech.cpp・ggml の原文は、取得したソースと一緒に `.deps/` に入ります。
 
+紹介ページ（`website/`）に置いた Mac App Store のバッジ（`website/assets/mac-app-store.svg`）は、Apple Inc. の商標と著作物です。MIT License の対象ではありません。[Apple のガイドライン](https://developer.apple.com/app-store/marketing/guidelines/)に従い、変更せずに使っています。配布物には入りません。
+
 ## ソフトウェア
 
 | 名前 | 使い方と変更点 | ライセンス | 原文 |

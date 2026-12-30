@@ -280,6 +280,11 @@ footer small {
   color: var(--grey);
   font-size: 12px;
 }
+footer .marks {
+  flex-basis: 100%;
+  font-size: 11px;
+  line-height: 1.7;
+}
 @media (max-width: 1160px) {
   .wrap {
     width: 89%;
@@ -797,6 +802,22 @@ figcaption a {
 .offer .note {
   max-width: 27em;
 }
+.note a {
+  color: var(--burn);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+/* Mac App Storeのバッジは公式の画像のまま使う。高さ40px以上、周りの余白は高さの4分の1以上（Appleの決まり）。1ページに1つ。 */
+.badge {
+  display: block;
+  flex: none;
+}
+.badge img {
+  display: block;
+  width: 168px;
+  height: 48px;
+}
 .ask {
   display: grid;
   grid-template-columns: minmax(290px, 5fr) 8fr;
@@ -1195,6 +1216,9 @@ figcaption a {
 }
 .buy .cost span {
   font-size: 17px;
+}
+.buy .pill {
+  margin: 24px 0 10px;
 }
 .ticks {
   margin-bottom: 18px;

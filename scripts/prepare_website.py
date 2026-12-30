@@ -1,4 +1,4 @@
-"""発売前LPの静的ファイルを生成する。外部への送信は行わない。"""
+"""LPの静的ファイルを生成する。外部への送信は行わない。"""
 import argparse
 from html import escape
 from pathlib import Path

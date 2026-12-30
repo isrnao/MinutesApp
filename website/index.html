@@ -53,14 +53,15 @@
             <div class="offer">
               <p class="cost"><strong>480<small>円</small></strong><span>買い切り<br />月額料金なし</span></p>
               <div class="actions">
-                <a href="#demo" class="pill orange" data-demo
+                <a class="badge" href="https://apps.apple.com/jp/app/id6853683835"
+                  ><img src="assets/mac-app-store.svg" width="168" height="48" alt="Mac App Storeからダウンロード" /></a
+                ><a href="#demo" class="pill orange" data-demo
                   ><svg viewBox="0 0 24 24">
                     <path d="M7 4.9q0-2 1.7-1l11 7q1.7 1 0 2.2l-11 7Q7 21 7 19Z" fill="currentColor" stroke="none" /></svg
                   >60秒デモを見る</a
-                ><a class="link" href="#mac">価格と動作条件</a>
+                >
               </div>
-              <!-- 発売したら、この1行をMac App Storeへの公式バッジに替える -->
-              <p class="note">日本のMac App Storeで発売予定。M1以降、メモリ16GB以上のMacで使えます。</p>
+              <p class="note">M1以降、メモリ16GB以上のMacで使えます。<a href="#mac">価格と動作条件</a></p>
             </div>
           </div>
 
@@ -325,7 +326,6 @@
         </div>
       </section>
 
-      <!-- 発売したら、発売予定の文をMac App Storeへのリンクと公式バッジに替える -->
       <section class="area" id="mac" aria-labelledby="buy-title">
         <div class="wrap">
           <div class="buy">
@@ -337,7 +337,8 @@
                 <li><svg><use href="#check" /></svg>録音時間に応じた追加料金なし</li>
                 <li><svg><use href="#check" /></svg>別のAIサービスの契約は不要</li>
               </ul>
-              <p>日本のMac App Storeで発売予定です。</p>
+              <a class="pill orange" href="https://apps.apple.com/jp/app/id6853683835">Mac App Storeで見る</a>
+              <p class="note">日本のApp Storeで販売しています。</p>
             </div>
             <div class="specs" id="specs">
               <h3>対応するMac</h3>
@@ -454,7 +455,7 @@
           <details>
             <summary>利用者のレビューはありますか？</summary>
             <p>
-              発売前のため、まだありません。このページの議事録は、架空の会議を議事ねこで処理した結果です。
+              レビューは<a href="https://apps.apple.com/jp/app/id6853683835">Mac App Storeのページ</a>に載ります。発売したばかりなので、まだ少ないか、ないことがあります。このページの議事録は、架空の会議を議事ねこで処理した結果です。
             </p>
           </details>
           <details>
@@ -466,12 +467,12 @@
         </div>
       </section>
 
-      <section class="closing" aria-label="価格とデモ">
+      <section class="closing" aria-label="価格と購入">
         <div class="wrap">
           <p class="brand"><img src="assets/gijineko.png" width="48" height="48" alt="" />議事ねこ</p>
           <p class="cost"><strong>480<small>円</small></strong><span>買い切り</span></p>
-          <p>日本のMac App Storeで発売予定</p>
-          <a class="pill" href="examples/weekly/index.html">議事録の全文を読む</a>
+          <p>M1以降、メモリ16GB以上のMac</p>
+          <a class="pill" href="https://apps.apple.com/jp/app/id6853683835">Mac App Storeで見る</a>
         </div>
       </section>
     </main>
@@ -484,6 +485,9 @@
           ><a href="https://github.com/isrnao/MinutesApp/commits/main/">更新履歴</a>
         </nav>
         <small>© 2026 議事ねこ</small>
+        <small class="marks"
+          >Apple、Appleのロゴ、FaceTime、iPhone、Mac、macOSは、米国およびその他の国で登録されたApple Inc.の商標です。App Storeは、米国およびその他の国で登録されたApple Inc.のサービスマークです。</small
+        >
       </div>
     </footer>
   </body>
