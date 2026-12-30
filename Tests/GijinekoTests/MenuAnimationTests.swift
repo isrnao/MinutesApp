@@ -92,6 +92,8 @@ import Testing
         try await waitUntil { stage.isPlaying }
         let canvas = try #require(covered.button.canvases.first)
         let picture = try #require(canvas.layer?.sublayers?.first)
+        // 窓が初めて表示の準備をするときにも、1 度だけ描き直しが起きる。先に済ませて、コマの分だけを数える。
+        covered.window.displayIfNeeded()
         let images = covered.button.images
         let redraws = covered.button.redraws
         var seen: [CGImage] = []

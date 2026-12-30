@@ -25,6 +25,8 @@ import os
         let watches = FakeWatches()
         var answers = true
         var asked: [TrashPlan] = []
+        /// 処理の様子を調べた数。読み直しが終わったことを、時間ではなくこれで知る。
+        var protectionChecks = 0
         var protection = OutputProtection.pending([])
         var removedDocuments: [URL] = []
         var beforeAnswer: (@MainActor () async -> Void)?
@@ -58,7 +60,10 @@ import os
             sound.watchOutput = { [watches] _ in watches.add() }
             sound.watchAway = { [watches] _ in watches.add() }
             model = LibraryModel(environment: environment, playback: PlaybackModel(environment: sound))
-            model.currentProtection = { [weak self] in self?.protection ?? .unknown }
+            model.currentProtection = { [weak self] in
+                self?.protectionChecks += 1
+                return self?.protection ?? .unknown
+            }
             model.documentRemoved = { [weak self] in self?.removedDocuments.append($0) }
             model.confirm = { [weak self] plan in
                 guard let self else { return false }
@@ -111,7 +116,7 @@ import os
         #expect(rig.model.title == "定例")
         try await waitUntil { rig.model.playback.canPlay }
         rig.model.refreshSoon()
-        try await Task.sleep(for: .milliseconds(100))
+        try await waitUntil { rig.protectionChecks == 1 }
         #expect(rig.scans.value == 0)
         #expect(rig.engine.loads == 0)
         // 一覧を出しても、同じ会議を選んだまま。本文も差し替えない。
@@ -194,6 +199,7 @@ import os
         try rig.box.add("大きい", minute: 1, audio: Data(count: 1_000))
         try await rig.openList()
         try await rig.select(small)
+        try await waitUntil { rig.model.playback.canPlay }
         rig.model.playback.play()
         rig.model.order = .largestRecording
         #expect(rig.model.meetings.map(\.title) == ["大きい", "小さい"])
@@ -213,6 +219,7 @@ import os
         try rig.box.add("ほかの会", minute: 3)
         try await rig.openList()
         try await rig.select(old)
+        try await waitUntil { rig.model.playback.canPlay }
         rig.model.playback.play()
         rig.protection = .pending([OutputNaming.shortID(id)])
         await rig.model.refresh()

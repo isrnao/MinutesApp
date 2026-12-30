@@ -22,6 +22,14 @@ import Testing
         return try box.meeting(name)
     }
 
+    /// 頼んだ位置から鳴っているか。混み合うと待つ間に先へ進むので、上限は経った時間で決める。
+    private func isPlaying(
+        _ model: PlaybackModel, from start: Double, since asked: ContinuousClock.Instant, rate: Double = 1
+    ) -> Bool {
+        let elapsed = (ContinuousClock.now - asked) / .seconds(1)
+        return (start...(start + elapsed * rate + 0.5)).contains(model.position)
+    }
+
     @Test func playsSeeksAndEnds() async throws {
         let box = try SampleFolder()
         defer { box.remove() }
@@ -32,14 +40,16 @@ import Testing
         #expect(model.duration == 20)
         // 読み込む前に頼んだ移動も、鳴り始める前に済ませる。
         model.seek(to: 12)
+        var asked = ContinuousClock.now
         model.play()
         try await waitUntil { model.phase == .playing && model.position > 12.05 }
-        #expect(model.position < 14)
+        #expect(isPlaying(model, from: 12, since: asked))
         for target in [3.0, 15.5, 7.25] {
+            asked = .now
             model.seek(to: target)
             #expect(model.position == target)
             try await waitUntil { model.position > target + 0.05 }
-            #expect(model.position < target + 1.5)
+            #expect(isPlaying(model, from: target, since: asked))
         }
         model.pause()
         let stopped = model.position
@@ -53,9 +63,10 @@ import Testing
         #expect(model.position == 20)
         #expect(!model.wantsPlay)
         // 末尾の次は、先頭から。
+        asked = .now
         model.play()
         try await waitUntil { model.phase == .playing && model.position > 0.05 }
-        #expect(model.position < 3)
+        #expect(isPlaying(model, from: 0, since: asked, rate: 2))
     }
 
     /// 移動した先で最初に読まれる標本が、頼んだ時刻のものか。既知の時刻の音で確かめる。
