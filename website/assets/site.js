@@ -24,40 +24,38 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+// 発言を選ぶと、同じ会議の出力（examples/weekly/sample.md）のタスクと期限の日を示す。
 const fields = ['#work', '#owner', '#due', '#context'].map(select);
 const tasks = [
-  fields.map((el) => el.textContent),
-  [
-    '背景写真を冬の景色に差し替える',
-    '森（SPEAKER_1）',
-    '今月末（2026-12-31）',
-    '会議は12月10日。「今月末」に、12月の最終日を添えています。',
-  ],
-  [
-    '問い合わせフォームの入力欄を6個に修正する',
-    '森（SPEAKER_1）',
-    '来週の水曜（2026-12-16）',
-    '入力欄は10個から6個へ。会議の翌週の水曜日を期限として記録しました。',
-  ],
+  { day: '16', text: fields.map((el) => el.textContent) },
+  {
+    day: '11',
+    text: [
+      'サーバーラック追加の見積書を送付する',
+      '原',
+      '金曜（2026-12-11）',
+      'ラックの追加は部長の承認待ちなので、タスクは見積書の送付だけです。',
+    ],
+  },
+  {
+    day: '31',
+    text: [
+      '背景写真を冬の景色に差し替える',
+      '森',
+      '今月末（2026-12-31）',
+      '会議は12月10日なので、「今月末」に12月31日を添えています。',
+    ],
+  },
 ];
+const days = document.querySelectorAll('.month td');
 const choices = document.querySelectorAll('.quotes button');
 choices.forEach((choice, index) =>
   choice.addEventListener('click', () => {
     choices.forEach((el) => el.setAttribute('aria-pressed', String(choice === el)));
-    fields.forEach((el, i) => (el.textContent = tasks[index][i]));
+    fields.forEach((el, i) => (el.textContent = tasks[index].text[i]));
+    days.forEach((el) => el.classList.toggle('due', el.textContent === tasks[index].day));
   }),
 );
-
-const correct = select('#correct');
-correct.addEventListener('click', () => {
-  const after = correct.getAttribute('aria-pressed') !== 'true';
-  correct.setAttribute('aria-pressed', String(after));
-  select('#phrase mark').textContent = after ? '販促物' : '反則もの';
-  select('#hint').textContent = after
-    ? '補足の候補　ハンソクブツ。宣伝用の資料やグッズ。'
-    : '議事録で誤認識した語を選択';
-  correct.textContent = after ? '修正前に戻す' : '修正後を見る';
-});
 
 // 再生前は表紙の文字に操作バーを重ねない。JS無効時は標準操作を残す。
 const movie = select('#demo video');

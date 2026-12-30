@@ -53,8 +53,21 @@ class WebsiteTests(unittest.TestCase):
         self.assertIn('<video', home)
         self.assertIn('playsinline', home)
         self.assertNotIn('<dialog', home)
+        # 訴求の順（欲しい → 使えそう → 安心 → 買おう）を保つ。
+        order = [home.index(f'id="{name}"') for name in ('sample', 'how', 'routine', 'safety', 'mac', 'faq')]
+        self.assertEqual(order, sorted(order))
+        self.assertIn('480<small>円</small>', home)
         # 他製品との精度・速度の比較は、販売版で測り直すまで載せない。
         self.assertNotRegex(home, r'製品[KM]|誤り率|高精度')
+        # トップの実例は、公開している出力と同じ文にする。
+        sample = (root / 'examples/weekly/sample.md').read_text(encoding='utf-8')
+        script = (root / 'assets/site.js').read_text(encoding='utf-8')
+        for line in ('問い合わせフォームの入力欄を6個に修正する | 森 | 来週の水曜（2026-12-16）',
+                     'サーバーラック追加の見積書を送付する | 原 | 金曜（2026-12-11）',
+                     '背景写真を冬の景色に差し替える | 森 | 今月末（2026-12-31）'):
+            self.assertIn(line, sample)
+            for cell in line.split(' | '):
+                self.assertIn(cell, home + script)
         for path, page in pages.items():
             html = path.read_text(encoding='utf-8')
             self.assertIn('議事ねこ', html)

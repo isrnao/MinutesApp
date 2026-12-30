@@ -6,14 +6,14 @@
     <title>議事ねこ｜Macで完結する日本語AI議事録・文字起こし</title>
     <meta
       name="description"
-      content="日本語の会議をMacの中で録音、文字起こし、AI要約。決定事項や担当、期限を整理し、固有名詞を用語集に登録できます。買い切りのMacアプリ「議事ねこ」の出力例と対応環境を紹介します。"
+      content="日本語の会議をMacの中で録音、文字起こしし、決定事項、担当者、期限を議事録にまとめるアプリです。議事録の実例と、対応するMacを紹介します。480円の買い切りで、月額料金はありません。"
     />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="ja_JP" />
-    <meta property="og:title" content="議事ねこ｜日本語の会議を、Macの中だけで議事録に。" />
+    <meta property="og:title" content="議事ねこ｜Macで完結する日本語AI議事録・文字起こし" />
     <meta
       property="og:description"
-      content="録音から文字起こし、AI要約までMac内で完結。担当と期限がわかる議事録の実例を紹介します。"
+      content="録音、文字起こし、議事録の作成をMacの中で行います。480円の買い切りで、月額料金はありません。"
     />
     <meta property="og:image" content="assets/share.png" />
     <meta name="theme-color" content="#fffaf3" />
@@ -33,10 +33,6 @@
         <rect x="3" y="5" width="18" height="16" rx="3" />
         <path d="M7 3v4m10-4v4M3 10h18m-13 5h2m4 0h2" />
       </symbol>
-      <symbol id="users" viewBox="0 0 24 24">
-        <circle cx="9" cy="7" r="3.7" />
-        <path d="M2 21v-2a7 5 0 0 1 14 0v2M16 4a3.6 3.6 0 0 1 0 7m2 4a5 4 0 0 1 4 4v2" />
-      </symbol>
       <symbol id="shield" viewBox="0 0 24 24">
         <path d="M12 2c2.8 1.9 5.5 2.7 8.5 3v6c0 5.7-3.7 8.7-8.5 11-4.8-2.3-8.5-5.3-8.5-11V5c3-.3 5.7-1.1 8.5-3Z" />
         <path d="m8.5 12 2.3 2.4 4.9-5" />
@@ -49,12 +45,7 @@
         <rect x="4" y="3" width="16" height="19" rx="2.4" />
         <path d="M8 1v4m8-4v4m-8 6h8m-8 5h6" />
       </symbol>
-      <symbol id="text" viewBox="0 0 24 24">
-        <path d="M20.8 16.8a10 9.2 0 1 0-16 1.4L3 22l5.7-1.6a10 9.2 0 0 0 12.1-3.6Z" />
-        <path d="M8 9h8m-8 5h5" />
-      </symbol>
       <symbol id="wave" viewBox="0 0 24 24"><path d="M2 10v4m4-8v12m4-16v20m4-15v10m4-12v14m4-10v6" /></symbol>
-      <symbol id="book" viewBox="0 0 24 24"><path d="M4 21V5q0-3 3-3h13v16H7a2 2 0 0 0 0 4h13M11 2v10l3-2.5 3 2.5V2" /></symbol>
       <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5 11-11" /></symbol>
     </svg>
     <a class="skip" href="#content">本文へ</a>
@@ -62,12 +53,10 @@
       <div class="wrap bar">
         <a class="brand" href="#top"><img src="assets/gijineko.png" width="48" height="48" alt="" />議事ねこ</a>
         <nav id="main-nav" aria-label="メイン">
-          <a href="#features">特長</a><a href="#sample">議事録の実例</a><a href="#how">使い方</a
+          <a href="#sample">議事録の実例</a><a href="#how">使い方</a><a href="#routine">定例会議の機能</a><a href="#safety">データの扱い</a
           ><a href="#faq">よくある質問</a>
         </nav>
-        <a class="pill dark" href="#mac"
-          >対応Macを確認<svg><use href="#down" /></svg
-        ></a>
+        <a class="pill dark" href="#mac">価格と対応Mac</a>
         <button id="toggle" type="button" aria-label="ナビゲーション" aria-expanded="false" aria-controls="main-nav">
           <span></span><span></span>
         </button>
@@ -77,14 +66,9 @@
       <section class="hero">
         <div class="wrap hero-inner">
           <div class="hero-text">
-            <div class="tag">
-              <svg><use href="#wave" /></svg>日本語特化のAI議事録アプリ
-            </div>
-            <h1>日本語の会議を、<br /><em>Macの中だけ</em>で<br />議事録に。</h1>
+            <h1><img src="assets/gijineko.png" width="72" height="72" alt="" />議事ねこ</h1>
             <p>
-              録音から文字起こし、AI要約まで、すべてMac内で。<br class="desktop" />会議データを外部に送らず、決定事項や担当者、<br
-                class="desktop"
-              />期限まで整理します。
+              日本語の会議を録音し、文字起こしと議事録の作成をMacの中で行うアプリです。決定事項、担当者、期限を整理し、「来週の水曜」のような期限にはカレンダーの日付を添えます。
             </p>
             <div class="actions">
               <a href="#sample" class="pill orange"
@@ -96,14 +80,12 @@
                 >60秒デモを見る</a
               >
             </div>
-            <div class="release">
-              <svg><use href="#desktop" /></svg>Mac App Storeで発売予定<span></span>買い切り
-            </div>
+            <div class="release"><b>480<small>円</small></b>買い切り<span></span>日本のMac App Storeで発売予定</div>
           </div>
           <div
             class="art"
             role="img"
-            aria-label="原さんの「見積書は金曜までに送ります」という発言を、12月11日期限のタスクとしてまとめた議事録のイメージ"
+            aria-label="森さんの「来週の水曜までに直します」という発言を、12月16日期限のタスクとしてまとめた議事録のイメージ"
           >
             <div class="art-stage" aria-hidden="true">
               <div class="book">
@@ -118,12 +100,12 @@
                     <svg><use href="#note" /></svg>決定事項
                   </h3>
                   <ul>
-                    <li>問い合わせフォームは6項目に変更</li>
-                    <li>公開日は1月20日に決定</li>
+                    <li>公開日は1月20日</li>
                   </ul>
                   <h3>
                     <svg><use href="#check" /></svg>タスク
                   </h3>
+                  <div class="task now"><i></i>入力欄を6個に修正<span>森</span><mark>12/16</mark></div>
                   <div class="task"><i></i>見積書を送付<span>原</span><mark>12/11</mark></div>
                   <div class="task"><i></i>背景写真を差し替え<span>森</span><mark>12/31</mark></div>
                 </div>
@@ -132,7 +114,7 @@
                 <b><picture><source media="(prefers-reduced-motion: no-preference)" srcset="assets/MenuRecordingTemplate.svg" /><img src="assets/MenuRecordingTemplate.png" alt="" width="100" height="90" /></picture></b>
                 <div>
                   <div class="waveform"></div>
-                  <strong>見積書は金曜までに送ります。</strong>
+                  <strong>来週の水曜までに直します。</strong>
                 </div>
               </div>
               <svg class="doodle" viewBox="0 0 106 132" fill="none">
@@ -144,269 +126,304 @@
           </div>
         </div>
       </section>
-      <section id="features" aria-label="議事ねこの特長">
-        <div class="wrap strengths">
-          <div>
-            <svg><use href="#shield" /></svg>
-            <div>
-              <h2>ローカル完結</h2>
-              <p>会議データを外部に送信しません</p>
-            </div>
-          </div>
-          <div>
-            <svg><use href="#text" /></svg>
-            <div>
-              <h2>日本語に特化</h2>
-              <p>固有名詞や相対的な日付に対応</p>
-            </div>
-          </div>
-          <div>
-            <svg><use href="#users" /></svg>
-            <div>
-              <h2>話者を自動で区別</h2>
-              <p>誰が何を話したかを整理</p>
-            </div>
-          </div>
-          <div>
-            <svg><use href="#book" /></svg>
-            <div>
-              <h2>一度の買い切り</h2>
-              <p>月額料金も追加のAI契約も不要</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section id="demo" class="area demo-section" aria-labelledby="demo-title">
-        <div class="wrap demo-layout">
-          <div class="demo-copy">
-            <div class="eyebrow">60秒デモ　／　字幕付き・無音</div>
-            <h2 id="demo-title">発言が議事録に<br />変わるまで。</h2>
-            <p>架空の会議を例に、録音から担当者と期限の確認、誤認識した用語の登録までを紹介します。</p>
-            <a href="examples/weekly/index.html#demo-text" class="link"
-              >デモをテキストで読む<svg><use href="#arrow" /></svg
-            ></a>
-          </div>
-          <div class="film">
-            <video
-              controls
-              muted
-              playsinline
-              preload="none"
-              poster="assets/demo-cover.jpg"
-              aria-label="字幕付きの無音デモ。開発版の出力例と使い方"
-            >
-              <source src="assets/demo.mp4" type="video/mp4" />
-            </video>
-            <button type="button" class="film-play" aria-label="60秒デモを再生" hidden>
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M7 4.9q0-2 1.7-1l11 7q1.7 1 0 2.2l-11 7Q7 21 7 19Z" fill="currentColor" stroke="none" />
-              </svg>
-            </button>
-          </div>
-        </div>
-      </section>
-      <section class="area example" id="sample">
+      <nav class="pillars" aria-label="議事ねこの三つの特長">
         <div class="wrap">
-          <div class="center">
-            <div class="eyebrow">議事録の実例</div>
-            <h2>「金曜まで」は、何月何日？</h2>
+          <a href="#sample"
+            ><strong>担当と期限の整理</strong><span>決定事項、保留、タスクを分けて記載</span
+            ><svg><use href="#down" /></svg></a
+          ><a href="#routine"
+            ><strong>定例会議で使う機能</strong><span>自動録音、声の登録、用語集</span
+            ><svg><use href="#down" /></svg></a
+          ><a href="#safety"
+            ><strong>Mac内で処理</strong><span>音声と議事録を外部に送信しない</span
+            ><svg><use href="#down" /></svg
+          ></a>
+        </div>
+      </nav>
+
+      <section class="area" id="sample" aria-labelledby="sample-title">
+        <div class="wrap">
+          <div class="lead">
+            <h2 id="sample-title">議事録の実例</h2>
             <p>
-              会議の日付をもとに、期限をカレンダーの日付で添えます。<br />架空のWeb改修会議で、発言と実際の出力を見比べてみてください。
+              架空のWeb改修会議（2026年12月10日）での発言と、議事ねこの出力です。発言を選ぶと、対応するタスクを表示します。「来週の水曜」や「今月末」には、会議の日付をもとにした日付が付きます。
             </p>
           </div>
-          <div class="example-main">
+          <div class="trace">
             <div>
               <div class="minor">
-                <svg><use href="#wave" /></svg>会議での発言<span>12月10日（木）</span>
+                <svg><use href="#wave" /></svg>会議での発言
               </div>
               <div class="quotes" role="group" aria-label="発言を選んで議事録を確認">
                 <button type="button" aria-pressed="true">
-                  <span>原<small>01:12</small></span
-                  >見積書は金曜までに送ります。
-                </button>
-                <button type="button" aria-pressed="false">
-                  <span>森<small>01:29</small></span
-                  >今月末までに差し替えます。
-                </button>
-                <button type="button" aria-pressed="false">
                   <span>森<small>00:47</small></span
                   >来週の水曜までに直します。
                 </button>
+                <button type="button" aria-pressed="false">
+                  <span>原<small>01:12</small></span
+                  >わかりました、見積書は金曜までに送ります。
+                </button>
+                <button type="button" aria-pressed="false">
+                  <span>森<small>01:29</small></span
+                  >わかりました。今月末までに差し替えます。
+                </button>
               </div>
             </div>
-            <div class="result" aria-live="polite">
-              <i class="ribbon"></i>
-              <div class="minor">
-                <svg><use href="#note" /></svg>議事録のタスク表
+            <div class="result">
+              <div class="month" aria-hidden="true">
+                <table>
+                  <caption>
+                    2026年12月
+                  </caption>
+                  <thead>
+                    <tr><th>日</th><th>月</th><th>火</th><th>水</th><th>木</th><th>金</th><th>土</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td></td><td></td><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td></tr>
+                    <tr><td>6</td><td>7</td><td>8</td><td>9</td><td class="held">10</td><td>11</td><td>12</td></tr>
+                    <tr><td>13</td><td>14</td><td>15</td><td class="due">16</td><td>17</td><td>18</td><td>19</td></tr>
+                    <tr><td>20</td><td>21</td><td>22</td><td>23</td><td>24</td><td>25</td><td>26</td></tr>
+                    <tr><td>27</td><td>28</td><td>29</td><td>30</td><td>31</td><td></td><td></td></tr>
+                  </tbody>
+                </table>
+                <p><i class="held"></i>会議の日<i class="due"></i>期限</p>
               </div>
-              <dl>
-                <div>
-                  <dt>作業</dt>
-                  <dd id="work">サーバーラック追加の見積書を送付する</dd>
+              <div class="entry" aria-live="polite">
+                <div class="minor">
+                  <svg><use href="#note" /></svg>議事録のタスク表
                 </div>
-                <div>
-                  <dt>担当</dt>
-                  <dd id="owner">原（SPEAKER_2）</dd>
-                </div>
-                <div>
-                  <dt>期限</dt>
-                  <dd><mark id="due">金曜（2026-12-11）</mark></dd>
-                </div>
-              </dl>
-              <p id="context">ラックの購入は部長の承認待ち。今回決まったのは、見積書の送付です。</p>
+                <dl>
+                  <div>
+                    <dt>タスク</dt>
+                    <dd id="work">問い合わせフォームの入力欄を6個に修正する</dd>
+                  </div>
+                  <div>
+                    <dt>担当</dt>
+                    <dd id="owner">森</dd>
+                  </div>
+                  <div>
+                    <dt>期限</dt>
+                    <dd><mark id="due">来週の水曜（2026-12-16）</mark></dd>
+                  </div>
+                </dl>
+                <p id="context">タスクの内容は、直前のやりとり（入力欄を10個から6個に減らす件）から補っています。</p>
+              </div>
             </div>
           </div>
-          <div class="center">
-            <a class="link" href="examples/weekly/index.html"
-              >発言と議事録の全文を読む<svg><use href="#arrow" /></svg
-            ></a>
+          <div class="proof">
+            <article>
+              <h3>決定事項と保留の区別</h3>
+              <div class="excerpt">
+                <strong>決定事項</strong>
+                <ul>
+                  <li>問い合わせフォームの入力欄を6個に減らす。</li>
+                  <li>公開日は1月20日で予定通り進める。</li>
+                </ul>
+                <strong>未決事項・持ち越し</strong>
+                <ul>
+                  <li>サーバーラックの追加（部長の承認が必要なため保留）</li>
+                </ul>
+              </div>
+              <p>決まったことと、保留になったことを分けて記載します。この会議では、見積書の送付はタスクに、ラックの追加は持ち越しに入りました。</p>
+            </article>
+            <article>
+              <h3>発言の聞き直し</h3>
+              <div class="excerpt talk">
+                <p><time>[00:32]</time>森: それから、問い合わせフォームは項目が多いという声があったので、入力欄を10個から6個に減らしたいです。</p>
+                <p><time>[00:41]</time>Me: いいですね、フォームの項目は6個で決定で、修正はいつまでにできますか。</p>
+                <p><time class="here">[00:47]</time>森: 来週の水曜までに直します。</p>
+              </div>
+              <p>文字起こしの時刻をクリックすると、録音のその時刻へ移ります。録音が残っている会議で使えます。</p>
+            </article>
           </div>
+          <a class="link" href="examples/weekly/index.html"
+            >この会議の議事録と文字起こしの全文<svg><use href="#arrow" /></svg
+          ></a>
         </div>
       </section>
 
-      <section class="area">
-        <div class="wrap split">
-          <div class="explain">
-            <div class="eyebrow">日本語の用語集</div>
-            <h2>一度直した言葉を、<br />次の定例にも。</h2>
-            <p>
-              「反則もの」を「販促物」に。議事録で誤った箇所を選び、正しい表記を用語集に登録できます。読みや意味の候補も、Macの中のAIが提案します。
-            </p>
-            <a href="guides/glossary/index.html" class="link"
-              >用語の登録手順を見る<svg><use href="#arrow" /></svg
-            ></a>
-          </div>
-          <div class="glossary illustration">
-            <div class="paper">
-              <div class="minor">
-                <svg><use href="#book" /></svg>用語集への登録例
-              </div>
-              <div id="phrase" aria-live="polite">店頭の<mark>反則もの</mark>を用意する。</div>
-              <div id="hint">議事録で誤認識した語を選択</div>
-              <button type="button" id="correct" class="pill dark" aria-pressed="false">修正後を見る</button>
-            </div>
-          </div>
-        </div>
-      </section>
-      <section class="area privacy">
-        <div class="wrap split reverse">
-          <div class="explain">
-            <div class="eyebrow">プライバシー</div>
-            <h2>会議の中身は、<br />手元のMacに。</h2>
-            <p>
-              会議アプリの音とマイクの音を分けて録音。文字起こしも話者の区別も、AIによる議事録の作成もMacで行います。外部AIの契約やAPIキーは不要です。
-            </p>
-            <p>保存先に同期フォルダを選ぶと、他のサービスがファイルを同期する場合があります。</p>
-            <a class="link" href="privacy/local/index.html"
-              >保存場所と削除方法を見る<svg><use href="#arrow" /></svg
-            ></a>
-          </div>
-          <div class="process illustration">
-            <div class="device">
-              <div class="minor">
-                <svg><use href="#shield" /></svg>お使いのMac内
-              </div>
-              <ol>
-                <li>
-                  <svg><use href="#mic" /></svg>録音
-                </li>
-                <li>
-                  <svg><use href="#wave" /></svg>文字起こし<br />話者分離
-                </li>
-                <li>
-                  <svg><use href="#note" /></svg>AI要約<br />Markdown
-                </li>
-              </ol>
-            </div>
-          </div>
-        </div>
-      </section>
-      <section id="how" class="area">
+      <section class="area howto" id="how" aria-labelledby="how-title">
         <div class="wrap">
-          <div class="center">
-            <div class="eyebrow">使い方</div>
-            <h2>いつもの会議を、3ステップで。</h2>
-          </div>
-          <div class="steps">
-            <article>
-              <div class="ui">
-                <img src="assets/recording.png" width="520" height="300" loading="lazy" alt="自動録音を設定する例" />
-              </div>
-              <h3><span>01</span>自動録音を選ぶ</h3>
-              <p>会議アプリでも、ブラウザでも。アプリごとの設定は要りません。自動録音は初期設定でオフです。</p>
-            </article>
-            <article>
-              <div class="ui">
-                <img src="assets/menu.png" width="520" height="300" loading="lazy" alt="メニューから録音を停止する例" />
-              </div>
-              <h3><span>02</span>会議を録音する</h3>
-              <p>参加者の同意を得て、メニューバーから録音を開始。自動録音では開始を通知し、会議の終了も検知します。</p>
-            </article>
-            <article>
-              <div class="ui">
-                <img src="assets/naming.png" width="520" height="300" loading="lazy" alt="話者の音声を試聴して名前を確認する例" />
-              </div>
-              <h3><span>03</span>話者を確認して保存</h3>
-              <p>声を聞いて名前を確認すると、議事録をMarkdownで保存。末尾には文字起こしの全文が付きます。</p>
-            </article>
-          </div>
-          <div class="center">
-            <p class="small">開発版の画面をもとにした表示例です。架空の会議データを使用しています。</p>
+          <div class="howto-text">
+            <h2 id="how-title">使い方</h2>
+            <ol>
+              <li>
+                <h3>メニューバーの猫から録音</h3>
+                <p>「手動で録音」を開いて、会議アプリやブラウザを選びます。先に参加者の同意を得てください。</p>
+              </li>
+              <li>
+                <h3>話した人の名前を確認</h3>
+                <p>録音を止めると、話者ごとの声を聞いて名前を付けられます。</p>
+              </li>
+              <li>
+                <h3>できた議事録を読む</h3>
+                <p>決定事項、保留、タスクをMarkdownで保存。末尾には文字起こしの全文が付きます。</p>
+              </li>
+            </ol>
             <a class="link" href="guides/web-meeting/index.html"
               >Web会議の録音手順を見る<svg><use href="#arrow" /></svg
             ></a>
           </div>
-          <div class="cats center" id="cats">
-            <h3>メニューバーの議事ねこ</h3>
-            <p>猫を選んで、しぐさと会議の状態を見比べてみてください。</p>
-            <div class="cat-states" role="group" aria-label="議事ねこの状態">
-              <button type="button" aria-pressed="false" data-note="猫ハウスから顔を出していたら、自動録音はオフ。手動で録音を開始できます。">
-                <picture><source media="(prefers-reduced-motion: no-preference)" srcset="assets/MenuIdleTemplate.svg" /><img src="assets/MenuIdleTemplate.png" alt="" width="40" height="36" /></picture>待機中
-              </button>
-              <button type="button" aria-pressed="true" data-note="すやすや眠っていたら、自動録音の待機中。まだ録音は始まっていません。">
-                <picture><source media="(prefers-reduced-motion: no-preference)" srcset="assets/MenuWatchingTemplate.svg" /><img src="assets/MenuWatchingTemplate.png" alt="" width="40" height="36" /></picture>自動録音待機
-              </button>
-              <button type="button" aria-pressed="false" data-note="両目が赤く光ったら録音中です。メニューバーの猫から録音を停止できます。">
-                <picture><source media="(prefers-reduced-motion: no-preference)" srcset="assets/MenuRecordingTemplate.svg" /><img src="assets/MenuRecordingTemplate.png" alt="" width="40" height="36" /></picture>録音中
-              </button>
-              <button type="button" aria-pressed="false" data-note="丸眼鏡は文字起こしなどの処理中です。詳しい状況はメニューで確認できます。">
-                <picture><source media="(prefers-reduced-motion: no-preference)" srcset="assets/MenuProcessingTemplate.svg" /><img src="assets/MenuProcessingTemplate.png" alt="" width="40" height="36" /></picture>解析中
-              </button>
-              <button type="button" aria-pressed="false" data-note="3匹が集まったら、声を聞き分けて、話者ごとに発言を整理しています。">
-                <picture><source media="(prefers-reduced-motion: no-preference)" srcset="assets/MenuDiarizingTemplate.svg" /><img src="assets/MenuDiarizingTemplate.png" alt="" width="40" height="36" /></picture>話者の整理
-              </button>
-              <button type="button" aria-pressed="false" data-note="声を試聴して、話者の名前を確認できます。">
-                <picture><source media="(prefers-reduced-motion: no-preference)" srcset="assets/MenuAwaitingNamesTemplate.svg" /><img src="assets/MenuAwaitingNamesTemplate.png" alt="" width="40" height="36" /></picture>話者の確認
-              </button>
-              <button type="button" aria-pressed="false" data-note="猫が鉛筆を動かしている間は、議事録を作成中です。残り時間の目安はメニューで確認できます。">
-                <picture><source media="(prefers-reduced-motion: no-preference)" srcset="assets/MenuWritingTemplate.svg" /><img src="assets/MenuWritingTemplate.png" alt="" width="40" height="36" /></picture>議事録の作成
-              </button>
-              <button type="button" aria-pressed="false" data-note="「アクセス許可を設定…」から、録音に必要な許可を確認してください。">
-                <picture><source media="(prefers-reduced-motion: no-preference)" srcset="assets/MenuPermissionMissingTemplate.svg" /><img src="assets/MenuPermissionMissingTemplate.png" alt="" width="40" height="36" /></picture>権限の確認
+          <div id="demo">
+            <div class="film">
+              <video
+                controls
+                muted
+                playsinline
+                preload="none"
+                poster="assets/demo-cover.jpg"
+                aria-label="字幕付きの無音デモ。架空の会議の出力例と使い方"
+              >
+                <source src="assets/demo.mp4" type="video/mp4" />
+              </video>
+              <button type="button" class="film-play" aria-label="60秒デモを再生" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M7 4.9q0-2 1.7-1l11 7q1.7 1 0 2.2l-11 7Q7 21 7 19Z" fill="currentColor" stroke="none" />
+                </svg>
               </button>
             </div>
-            <div class="cat-detail">
-              <div id="cat-preview" aria-hidden="true"></div>
-              <div aria-live="polite">
-                <strong id="cat-title">自動録音待機</strong>
-                <p id="cat-note">すやすや眠っていたら、自動録音の待機中。まだ録音は始まっていません。</p>
-              </div>
-              <button id="cat-motion" type="button" hidden>動きを止める</button>
-            </div>
+            <p class="small">
+              60秒、字幕付き、音声なし。架空の会議を使い、処理の待ち時間は省いています。<a href="examples/weekly/index.html#demo-text"
+                >テキストで読む</a
+              >
+            </p>
           </div>
         </div>
       </section>
-      <section class="area mac" id="mac">
-        <div class="wrap split">
-          <div class="explain">
-            <div class="eyebrow">購入方法と対応環境</div>
-            <h2>買い切りの<br />Macアプリです。</h2>
-            <p>日本のMac App Storeで発売準備中です。<br />月額料金や会議ごとの追加料金はありません。</p>
-            <p class="small">価格と必要な空き容量は、発売時にお知らせします。</p>
+
+      <section class="area routine" id="routine" aria-labelledby="routine-title">
+        <div class="wrap">
+          <div class="routine-head">
+            <div>
+              <h2 id="routine-title">定例会議で使う機能</h2>
+              <p>自動録音の設定、話者の声、社内用語は、一度登録すると次の会議でも使えます。録音中は、メニューバーの猫の目が赤く光ります。</p>
+            </div>
+            <div class="night" aria-hidden="true">
+              <img src="assets/recording-on-dark.svg" width="100" height="90" alt="" />
+              <img src="assets/menu.png" width="384" height="378" alt="" loading="lazy" />
+            </div>
+          </div>
+          <div class="rounds">
+            <article>
+              <h3>録音</h3>
+              <p><b>最初の会議</b>メニューから手動で録音する</p>
+              <p><b>2回目以降</b>自動録音をオンにすると、会議に合わせて始まり、終わると止まる</p>
+              <img src="assets/routine-recording.png" width="988" height="180" loading="lazy" alt="録音の設定画面。「起動時に自動録音を開始」がオン" />
+            </article>
+            <article>
+              <h3>名前</h3>
+              <p><b>最初の会議</b>声を聞いて「森」と入力し、声を登録する</p>
+              <p><b>2回目以降</b>登録した声と照合して、名前が入る</p>
+              <img src="assets/routine-names.png" width="688" height="370" loading="lazy" alt="話者の確認画面。「森」の名前が入り、もう1人には候補が並ぶ" />
+            </article>
+            <article>
+              <h3>社内用語</h3>
+              <p><b>最初の会議</b>「反則もの」を「販促物」に直し、用語集に追加する</p>
+              <p><b>2回目以降</b>登録した書き方をもとに、似た音の誤りを直して議事録を作る</p>
+              <img src="assets/routine-glossary.png" width="688" height="442" loading="lazy" alt="語の修正画面。「反則もの」を「販促物」に直し、「用語集にも追加」を選んでいる" />
+            </article>
+          </div>
+          <p class="small">
+            自動録音は初期設定ではオフです。録音の開始は相手に通知されないため、参加者の同意を得てから使ってください。声の照合と用語は、間違えることがあります。
+          </p>
+          <a class="link" href="guides/glossary/index.html"
+            >用語の登録手順を見る<svg><use href="#arrow" /></svg
+          ></a>
+        </div>
+      </section>
+
+      <section class="area cats" id="cats" aria-labelledby="cats-title">
+        <div class="wrap">
+          <h2 id="cats-title">メニューバーの猫の表示</h2>
+          <p>録音や処理の状態を、8種類の猫で表示します。選ぶと、それぞれの意味を表示します。</p>
+        <div class="cat-states" role="group" aria-label="議事ねこの状態">
+          <button type="button" aria-pressed="false" data-note="猫ハウスから顔を出していたら、自動録音はオフ。手動で録音を開始できます。">
+            <picture><source media="(prefers-reduced-motion: no-preference)" srcset="assets/MenuIdleTemplate.svg" /><img src="assets/MenuIdleTemplate.png" alt="" width="40" height="36" /></picture>待機中
+          </button>
+          <button type="button" aria-pressed="true" data-note="すやすや眠っていたら、自動録音の待機中。まだ録音は始まっていません。">
+            <picture><source media="(prefers-reduced-motion: no-preference)" srcset="assets/MenuWatchingTemplate.svg" /><img src="assets/MenuWatchingTemplate.png" alt="" width="40" height="36" /></picture>自動録音待機
+          </button>
+          <button type="button" aria-pressed="false" data-note="両目が赤く光ったら録音中です。メニューバーの猫から録音を停止できます。">
+            <picture><source media="(prefers-reduced-motion: no-preference)" srcset="assets/MenuRecordingTemplate.svg" /><img src="assets/MenuRecordingTemplate.png" alt="" width="40" height="36" /></picture>録音中
+          </button>
+          <button type="button" aria-pressed="false" data-note="丸眼鏡は文字起こしなどの処理中です。詳しい状況はメニューで確認できます。">
+            <picture><source media="(prefers-reduced-motion: no-preference)" srcset="assets/MenuProcessingTemplate.svg" /><img src="assets/MenuProcessingTemplate.png" alt="" width="40" height="36" /></picture>解析中
+          </button>
+          <button type="button" aria-pressed="false" data-note="3匹が集まったら、声を聞き分けて、話者ごとに発言を整理しています。">
+            <picture><source media="(prefers-reduced-motion: no-preference)" srcset="assets/MenuDiarizingTemplate.svg" /><img src="assets/MenuDiarizingTemplate.png" alt="" width="40" height="36" /></picture>話者の整理
+          </button>
+          <button type="button" aria-pressed="false" data-note="声を試聴して、話者の名前を確認できます。">
+            <picture><source media="(prefers-reduced-motion: no-preference)" srcset="assets/MenuAwaitingNamesTemplate.svg" /><img src="assets/MenuAwaitingNamesTemplate.png" alt="" width="40" height="36" /></picture>話者の確認
+          </button>
+          <button type="button" aria-pressed="false" data-note="猫が鉛筆を動かしている間は、議事録を作成中です。残り時間の目安はメニューで確認できます。">
+            <picture><source media="(prefers-reduced-motion: no-preference)" srcset="assets/MenuWritingTemplate.svg" /><img src="assets/MenuWritingTemplate.png" alt="" width="40" height="36" /></picture>議事録の作成
+          </button>
+          <button type="button" aria-pressed="false" data-note="「アクセス許可を設定…」から、録音に必要な許可を確認してください。">
+            <picture><source media="(prefers-reduced-motion: no-preference)" srcset="assets/MenuPermissionMissingTemplate.svg" /><img src="assets/MenuPermissionMissingTemplate.png" alt="" width="40" height="36" /></picture>権限の確認
+          </button>
+        </div>
+        <div class="cat-detail">
+          <div id="cat-preview" aria-hidden="true"></div>
+          <div aria-live="polite">
+            <strong id="cat-title">自動録音待機</strong>
+            <p id="cat-note">すやすや眠っていたら、自動録音の待機中。まだ録音は始まっていません。</p>
+          </div>
+          <button id="cat-motion" type="button" hidden>動きを止める</button>
+        </div>
+        </div>
+      </section>
+
+      <section class="area safety" id="safety" aria-labelledby="safety-title">
+        <div class="wrap">
+          <div>
+            <h2 id="safety-title">データの扱い</h2>
+            <p>録音、文字起こし、議事録の作成まで、お使いのMacで処理します。音声も議事録も、外部のサーバーには送りません。</p>
+            <ul class="ticks">
+              <li><svg><use href="#check" /></svg>専用アカウントの登録は不要</li>
+              <li><svg><use href="#check" /></svg>AIモデルは同梱。追加のダウンロードは不要</li>
+              <li><svg><use href="#check" /></svg>Apple Intelligenceの設定は不要</li>
+            </ul>
+            <p class="small">
+              保存先にiCloud Driveなどの同期フォルダを選ぶと、そのサービスがファイルをMacの外にコピーします。Macだけに残すときは、同期しないフォルダを選んでください。
+            </p>
+            <a class="link" href="privacy/local/index.html"
+              >保存場所と削除方法を見る<svg><use href="#arrow" /></svg
+            ></a>
+          </div>
+          <div class="device">
+            <div class="minor">
+              <svg><use href="#shield" /></svg>お使いのMac内
+            </div>
+            <ol>
+              <li>
+                <svg><use href="#mic" /></svg>録音
+              </li>
+              <li>
+                <svg><use href="#wave" /></svg>文字起こし<br />話者の区別
+              </li>
+              <li>
+                <svg><use href="#note" /></svg>議事録<br />の作成
+              </li>
+            </ol>
+          </div>
+        </div>
+      </section>
+
+      <!-- 発売したら、発売予定の文をMac App Storeへのリンクと公式バッジに替える -->
+      <section class="area buy" id="mac" aria-labelledby="buy-title">
+        <div class="wrap">
+          <div>
+            <h2 id="buy-title">価格</h2>
+            <div class="price"><strong>480<small>円</small></strong><span>買い切り</span></div>
+            <ul class="ticks">
+              <li><svg><use href="#check" /></svg>月額料金なし</li>
+              <li><svg><use href="#check" /></svg>録音時間に応じた追加料金なし</li>
+              <li><svg><use href="#check" /></svg>別のAIサービスの契約は不要</li>
+            </ul>
+            <p>日本のMac App Storeで発売予定です。試用版はないため、<a href="#sample">議事録の実例</a>と対応するMacを確かめてからお求めください。</p>
           </div>
           <div class="specs">
-            <h3>対応Macの目安</h3>
+            <h3>対応するMac</h3>
             <dl>
               <div>
                 <dt>チップ</dt>
@@ -418,57 +435,67 @@
               </div>
               <div>
                 <dt>macOS</dt>
-                <dd>Sonoma 14.2以降</dd>
+                <dd>14.2以降</dd>
               </div>
               <div>
-                <dt>権限</dt>
-                <dd>マイク・システムオーディオ録音</dd>
+                <dt>空き容量</dt>
+                <dd>アプリに約6GB<small>録音には別に、1時間あたり約350MB</small></dd>
+              </div>
+              <div>
+                <dt>許可</dt>
+                <dd>マイク、システムオーディオ録音<small>画面は録画しません</small></dd>
               </div>
             </dl>
-            <a class="link" href="support/setup/index.html"
-              >「このMacについて」で確認する方法<svg><use href="#arrow" /></svg
+            <a class="link" href="support/setup/index.html#mac"
+              >お使いのMacの確認方法を見る<svg><use href="#arrow" /></svg
             ></a>
           </div>
         </div>
       </section>
+
       <section id="faq" class="area">
         <div class="wrap faq">
-          <div class="eyebrow">FAQ</div>
           <h2>よくある質問</h2>
+          <details>
+            <summary>どの会議アプリで使えますか？</summary>
+            <p>
+              会議アプリのほか、ブラウザで開く会議も録音できます。FaceTimeには対応していません。ブラウザはタブごとに選べないため、別のタブで流している音も入ることがあります。
+            </p>
+          </details>
+          <details>
+            <summary>人名や担当者、期限は必ず合いますか？</summary>
+            <p>
+              間違えることがあります。担当者が入れ替わったり、約束がタスク表から抜けたりする場合もあります。共有する前に、文字起こしの時刻から発言を聞き直して確かめてください。
+            </p>
+          </details>
           <details>
             <summary>インターネットに接続せずに使えますか？</summary>
             <p>
-              モデルの準備後は、文字起こしから議事録作成までオフラインで行えます。オンライン会議自体やアプリの購入、取得、更新には通信が発生します。
+              使えます。AIモデルはアプリに入っているので、録音から議事録の作成までオフラインで動きます。オンライン会議への参加と、アプリの購入、取得、更新には通信が必要です。
             </p>
           </details>
           <details>
-            <summary>どのような許可が必要ですか？</summary>
+            <summary>あとから料金がかかることはありますか？</summary>
             <p>
-              相手の声を取り込むシステムオーディオ録音と、自分の声を録るマイクです。画面は録画しません。自動録音の開始と議事録の完成をお知らせするため、通知の許可もお願いしています。録音開始は相手に通知されません。事前に参加者の同意を得てください。
+              月額料金も、録音時間や会議の回数に応じた料金もかかりません。議事録はお使いのMacの中で作るので、別のAIサービスを契約する必要もありません。
             </p>
           </details>
           <details>
-            <summary>固有名詞や話者の名前は必ず合いますか？</summary>
+            <summary>録音すると、相手に通知されますか？</summary>
             <p>
-              誤る場合があります。名前は声を聞いて確認でき、誤った用語は直して用語集に登録できます。AIが提案した読みや意味もご確認ください。
+              通知されません。録音の前に、必ず参加者の同意を得てください。必要な許可は、相手の声を録るシステムオーディオ録音と、自分の声を録るマイクです。録音の開始と議事録の完成をMacでお知らせするため、通知の許可もお願いしています。
             </p>
           </details>
           <details>
-            <summary>作成した議事録をそのまま共有できますか？</summary>
+            <summary>できた議事録を、そのまま共有できますか？</summary>
             <p>
-              標準のMarkdownには発言の全文も含まれます。私的な発言や社内情報が含まれていないか、担当者、金額、期限に誤りがないかを確認し、必要な部分だけ共有してください。
+              議事録のファイルには、発言の全文も入っています。私的な発言や社内情報が含まれていないかを確かめ、必要な部分だけを共有してください。
             </p>
           </details>
           <details>
-            <summary>無料のソースコードとストア版の違いは？</summary>
+            <summary>公開されているソースコードとの違いは？</summary>
             <p>
-              公開ソースからは、依存ライブラリとモデルを用意し、ご自身で組み立てられます。ストア版は、開発環境がなくても導入できる買い切りアプリとして準備中です。各モデルには個別の利用条件があります。
-            </p>
-          </details>
-          <details>
-            <summary>追加のAI利用料やサブスクリプションは必要ですか？</summary>
-            <p>
-              議事録の生成にはお使いのMacの計算能力を使います。ストア版は一度の購入で使え、追加のAI利用料や月額料金がかからない予定です。
+              ソースコードから使うには、ライブラリとモデルを用意して、ご自身で組み立てる必要があります。ストア版は、モデルまで入った状態で届きます。各モデルには個別の利用条件があります。
             </p>
           </details>
         </div>
