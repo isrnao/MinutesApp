@@ -1,12 +1,5 @@
 const select = (s) => document.querySelector(s);
-const wave = select('.waveform');
-for (const level of [
-  1, 2, 4, 2, 5, 7, 4, 9, 5, 3, 2, 4, 3, 6, 8, 9, 4, 6, 3, 1, 3, 6, 9, 7, 4, 5, 3, 2, 4, 6, 4, 2, 3, 1,
-]) {
-  const bar = document.createElement('i');
-  bar.style.height = level * 10 + '%';
-  wave.append(bar);
-}
+const selectAll = (s) => document.querySelectorAll(s);
 
 const menu = select('#toggle');
 function setMenu(open) {
@@ -24,36 +17,14 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-// 発言を選ぶと、同じ会議の出力（examples/weekly/sample.md）のタスクと期限の日を示す。
-const fields = ['#work', '#owner', '#due', '#context'].map(select);
-const tasks = [
-  { day: '16', text: fields.map((el) => el.textContent) },
-  {
-    day: '11',
-    text: [
-      'サーバーラック追加の見積書を送付する',
-      '原',
-      '金曜（2026-12-11）',
-      'ラックの追加は部長の承認待ちなので、タスクは見積書の送付だけです。',
-    ],
-  },
-  {
-    day: '31',
-    text: [
-      '背景写真を冬の景色に差し替える',
-      '森',
-      '今月末（2026-12-31）',
-      '会議は12月10日なので、「今月末」に12月31日を添えています。',
-    ],
-  },
-];
-const days = document.querySelectorAll('.month td');
-const choices = document.querySelectorAll('.quotes button');
-choices.forEach((choice, index) =>
-  choice.addEventListener('click', () => {
-    choices.forEach((el) => el.setAttribute('aria-pressed', String(choice === el)));
-    fields.forEach((el, i) => (el.textContent = tasks[index].text[i]));
-    days.forEach((el) => el.classList.toggle('due', el.textContent === tasks[index].day));
+// 質問を選ぶと、議事録の画面で答えが書いてある場所を囲む。
+const questions = selectAll('.questions button');
+questions.forEach((question) =>
+  question.addEventListener('click', () => {
+    const spot = question.dataset.spot;
+    questions.forEach((el) => el.setAttribute('aria-pressed', String(el === question)));
+    selectAll('[data-answer]').forEach((el) => (el.hidden = el.dataset.answer !== spot));
+    select('.doc-view').dataset.view = spot;
   }),
 );
 
@@ -81,28 +52,26 @@ select('[data-demo]').addEventListener('click', (event) => {
 });
 
 // 初回は picture で OS 設定に合う画像だけを読み込む。
-const cats = document.querySelectorAll('.cat-states button');
+const cats = selectAll('.cat-states button');
 const motion = select('#cat-motion');
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
 let moving = !reduced.matches;
 
-function previewCat(cat) {
-  cats.forEach((el) => el.setAttribute('aria-pressed', String(el === cat)));
-  select('#cat-preview').replaceChildren(cat.querySelector('picture').cloneNode(true));
-  select('#cat-title').textContent = cat.textContent.trim();
-  select('#cat-note').textContent = cat.dataset.note;
-}
-
 function setMotion(enabled) {
   moving = enabled;
-  document.querySelectorAll('.cat-states source, .voice source').forEach((source) => {
+  selectAll('.cat-states source').forEach((source) => {
     source.media = moving ? 'all' : 'not all';
   });
-  previewCat(select('.cat-states button[aria-pressed="true"]'));
   motion.textContent = moving ? '動きを止める' : '動きを再生';
 }
 
-cats.forEach((cat) => cat.addEventListener('click', () => previewCat(cat)));
+cats.forEach((cat) =>
+  cat.addEventListener('click', () => {
+    cats.forEach((el) => el.setAttribute('aria-pressed', String(el === cat)));
+    select('#cat-title').textContent = cat.textContent.trim();
+    select('#cat-note').textContent = cat.dataset.note;
+  }),
+);
 motion.addEventListener('click', () => setMotion(!moving));
 reduced.addEventListener('change', (event) => setMotion(!event.matches));
 setMotion(moving);

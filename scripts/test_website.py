@@ -2,6 +2,7 @@
 from html.parser import HTMLParser
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import re
 import unittest
 from urllib.parse import urlsplit
 from xml.etree import ElementTree as ET
@@ -42,7 +43,6 @@ class WebsiteTests(unittest.TestCase):
         self.assertEqual(cats.count('aria-pressed="true"'), 1)
         icons = {p.name for p in (root / 'assets').glob('Menu*Template.png')}
         self.assertEqual(len(icons), 8)
-        self.assertIn('id="cat-preview"', cats)
         self.assertIn('id="cat-motion"', cats)
         for icon in icons:
             animation = (root / 'assets' / icon).with_suffix('.svg')
@@ -53,21 +53,31 @@ class WebsiteTests(unittest.TestCase):
         self.assertIn('<video', home)
         self.assertIn('playsinline', home)
         self.assertNotIn('<dialog', home)
-        # 訴求の順（欲しい → 使えそう → 安心 → 買おう）を保つ。
-        order = [home.index(f'id="{name}"') for name in ('sample', 'how', 'routine', 'safety', 'mac', 'faq')]
+        # 大きな名前がすぐ下にあるので、トップの見出し帯にはロゴを重ねない。ほかのページでは戻る目印にする。
+        header = re.search(r'<header class="head">.*?</header>', home, re.S).group()
+        self.assertNotIn('議事ねこ', header)
+        self.assertIn('id="main-nav"', header)
+        # 購入前の疑問の順（何が残る → 自分に合う → 使い方 → 続けられる → 安全 → 価格）を保つ。
+        order = [home.index(f'id="{name}"') for name in ('sample', 'fit', 'how', 'routine', 'safety', 'mac', 'faq')]
         self.assertEqual(order, sorted(order))
+        # 質問ごとに、答えの文と、議事録の画面で囲む場所がある。
+        for spot in ('owner', 'due', 'decided', 'said'):
+            for kind in ('spot', 'answer', 'ring'):
+                self.assertIn(f'data-{kind}="{spot}"', home)
+        self.assertNotRegex(home, r'data-answer="owner" hidden')
+        # 試用版がないことと、間違えることがあることを、買う前に読める所へ書く。
+        self.assertLess(home.index('間違えることがあります'), home.index('id="mac"'))
+        self.assertIn('試用版はありません', home)
         self.assertIn('480<small>円</small>', home)
         # 他製品との精度・速度の比較は、販売版で測り直すまで載せない。
         self.assertNotRegex(home, r'製品[KM]|誤り率|高精度')
-        # トップの実例は、公開している出力と同じ文にする。
+        # トップの答えは、公開している出力と同じ内容にする。
         sample = (root / 'examples/weekly/sample.md').read_text(encoding='utf-8')
-        script = (root / 'assets/site.js').read_text(encoding='utf-8')
-        for line in ('問い合わせフォームの入力欄を6個に修正する | 森 | 来週の水曜（2026-12-16）',
-                     'サーバーラック追加の見積書を送付する | 原 | 金曜（2026-12-11）',
-                     '背景写真を冬の景色に差し替える | 森 | 今月末（2026-12-31）'):
-            self.assertIn(line, sample)
-            for cell in line.split(' | '):
-                self.assertIn(cell, home + script)
+        for words in ('問い合わせフォームの入力欄を6個に修正する', '2026-12-16'):
+            self.assertIn(words, sample)
+            self.assertIn(words, home)
+        self.assertIn('| 問い合わせフォームの入力欄を6個に修正する | 森 | 来週の水曜（2026-12-16） |', sample)
+        self.assertIn('- サーバーラックの追加（部長の承認が必要なため保留）', sample)
         for path, page in pages.items():
             html = path.read_text(encoding='utf-8')
             self.assertIn('議事ねこ', html)
