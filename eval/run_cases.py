@@ -23,12 +23,12 @@ BINARY = LOCAL if LOCAL.is_file() else ROOT / ".build/release/minutes"
 
 
 def require_idle():
-    """録音・処理中のアプリがあれば測定しない。meeting-transcriber も同じ音声モデルとメモリを取り合うため確かめる。"""
+    """録音・処理中のアプリがあれば測定しない。同じメモリを取り合うほかのアプリも確かめる。"""
     data = Path.home() / "Library/Application Support/MinutesApp"
     queue = data.parent / "MeetingTranscriber/ipc/pipeline_queue.json"
     if queue.exists() and any(j["state"] in {"waiting", "transcribing", "diarizing", "generatingProtocol"}
                               for j in json.loads(queue.read_bytes())):
-        raise SystemExit("meeting-transcriber が処理中です")
+        raise SystemExit("ほかの議事録アプリが処理中です")
     jobs = data / "jobs.json"
     if (jobs.exists() and json.loads(jobs.read_bytes())["jobs"]) or any(
             (data / "recordings-staging").glob("*_recording.marker")):

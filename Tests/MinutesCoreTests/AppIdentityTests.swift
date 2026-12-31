@@ -6,7 +6,7 @@ import Testing
 @Suite struct AppIdentityTests {
     @Test func dataDirectoryIsSeparateFromCurrentApp() {
         let directory = AppIdentity.defaultDataDirectory()
-        // 元にした meeting-transcriber の場所と混ざらない。
+        // ほかのアプリの保存先と混ざらない。
         #expect(directory.lastPathComponent == "MinutesApp")
         #expect(!directory.path.contains("MeetingTranscriber"))
     }
