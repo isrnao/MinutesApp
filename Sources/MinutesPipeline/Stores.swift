@@ -87,10 +87,13 @@ package struct OutputFolder: Sendable {
         return url
     }
 
+    /// 議事録に付ける、文字起こしの全文の見出し。
+    static let transcriptHeading = "## 文字起こし全文"
+    /// 前の版の見出し。読むだけ。
+    static let formerTranscriptHeading = "## Full Transcript"
     /// 議事録の本文と、後ろに付ける文字起こしの全文との区切り。
-    package static let transcriptSeparator = "\n\n---\n\n## 文字起こし全文\n\n"
-    /// 前の版の区切り。
-    static let formerTranscriptSeparator = "\n\n---\n\n## Full Transcript\n\n"
+    package static let transcriptSeparator = "\n\n---\n\n\(transcriptHeading)\n\n"
+    static let formerTranscriptSeparator = "\n\n---\n\n\(formerTranscriptHeading)\n\n"
 
     /// 議事録のファイルの中の区切りの場所。前の版の議事録でも探す。
     package static func transcriptSeparator(in text: String) -> Range<String.Index>? {

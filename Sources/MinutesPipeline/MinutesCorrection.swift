@@ -1,5 +1,6 @@
 import Foundation
 import MinutesCore
+import RegexBuilder
 
 /// 元のファイルと選択範囲を固定し、議事録本文のその一か所だけを変更する。
 package struct MinutesCorrection: Sendable, Identifiable {
@@ -23,11 +24,18 @@ package struct MinutesCorrection: Sendable, Identifiable {
         guard url.isFileURL, url.pathExtension.lowercased() == "md",
             text.utf8.elementsEqual(source), !text.contains("\0")
         else { throw .invalid }
-        // 後ろの見出しは、前の版の議事録のもの。
-        let matches = text.matches(of: /\R\R---\R\R## (?:文字起こし全文|Full Transcript)\R\R/)
-        guard matches.count <= 1, text.matches(of: /## (?:文字起こし全文|Full Transcript)/).count == matches.count else {
-            throw .invalid
+        let heading = ChoiceOf {
+            OutputFolder.transcriptHeading
+            OutputFolder.formerTranscriptHeading
         }
+        // ほかのエディタが CRLF に変えた議事録も編集するので、`OutputFolder` の区切りとは改行だけ緩く比べる。
+        let matches = text.matches(
+            of: Regex {
+                /\R\R---\R\R/
+                heading
+                /\R\R/
+            })
+        guard matches.count <= 1, text.matches(of: heading).count == matches.count else { throw .invalid }
         let end = matches.first?.range.lowerBound ?? text.endIndex
         self.url = url
         self.source = source
