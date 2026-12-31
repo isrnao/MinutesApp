@@ -2,7 +2,9 @@ import Foundation
 import MinutesAudio
 import MinutesCore
 import MinutesPipeline
+import Observation
 import Testing
+import os
 
 @testable import Gijineko
 @testable import MinutesRuntime
@@ -59,6 +61,51 @@ import Testing
                     audio: .outputs([1]), appID: "架空", appName: "架空",
                     meeting: automatic ? DetectedMeeting(appID: "架空", pid: 1) : nil))
         }
+    }
+
+    /// `change` の間に、`read` で読んだ値の変更が画面へ知らされるか。
+    private func notifies(_ read: () -> Void, during change: () -> Void) -> Bool {
+        let changed = OSAllocatedUnfairLock(initialState: false)
+        withObservationTracking(read) { changed.withLock { $0 = true } }
+        change()
+        return changed.withLock { $0 }
+    }
+
+    /// 画面は `AppModel` だけを見る。録音の値は別の型が持つので、その変更も届くことを確かめる。
+    @Test func recordingStateReachesTheScreen() async throws {
+        var recording: FakeRecording?
+        var failed = false
+        let rig = try Rig { new in
+            if !failed {
+                failed = true
+                return .failure(.noProcess)
+            }
+            let made = FakeRecording(new)
+            recording = made
+            return .success(made)
+        }
+        defer { rig.clean() }
+        let model = rig.model
+        #expect(
+            notifies {
+                _ = model.problems
+            } during: {
+                rig.start()
+            })
+        #expect(model.problems.contains(.recordingNotStarted))
+        #expect(
+            notifies {
+                _ = model.phase
+            } during: {
+                rig.start(automatic: true)
+            })
+        #expect(model.phase == .recording(app: "架空", confirmingEnd: false))
+        #expect(model.canDecline)
+        #expect(!model.problems.contains(.recordingNotStarted))
+        try #require(recording).finishing.signal()
+        await model.stopRecording()
+        #expect(model.phase == .idle)
+        #expect(!model.canDecline)
     }
 
     @Test(arguments: [true, false]) func soundsStopBeforeTheSessionIsMade(automatic: Bool) async throws {
