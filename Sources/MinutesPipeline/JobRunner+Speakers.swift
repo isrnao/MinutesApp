@@ -3,7 +3,7 @@ import MinutesCore
 
 extension JobRunner {
     func diarize(_ tracks: [TrackAudio], micDelay: Double, stages: inout [String: Double], warnings: inout [String])
-        async -> LabelingPlan
+        async throws(Failure) -> LabelingPlan
     {
         guard !tracks.isEmpty else { return .none }
         let results: [Track: Result<Diarization, DiarizationError>]
@@ -31,9 +31,18 @@ extension JobRunner {
                 }
             }
             results = batch.results
+        } catch DiarizationError.cancelled {
+            // 取り消しは失敗と分け、議事録へ進まない。
+            throw .cancelled
+        } catch is CancellationError {
+            throw .cancelled
         } catch {
             warnings.append("Speaker diarization failed")
             return .none
+        }
+        // トラック結果の取り消しは、片方だけでもジョブ全体の取り消しにする。
+        if results.values.contains(where: { if case .failure(.cancelled) = $0 { true } else { false } }) {
+            throw .cancelled
         }
         func success(_ track: Track) -> Diarization? {
             guard case .success(let diarization)? = results[track] else { return nil }

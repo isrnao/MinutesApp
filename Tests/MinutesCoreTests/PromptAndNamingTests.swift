@@ -95,6 +95,14 @@ import Testing
                 == .failed(stage: .transcribing, reason: "x"))
     }
 
+    @Test func cancellationFailsWithoutWritingMinutes() throws {
+        #expect(
+            try JobState.transcribing.applying(.cancelled) == .failed(stage: .transcribing, reason: "cancelled"))
+        #expect(try JobState.diarizing.applying(.cancelled) == .failed(stage: .diarizing, reason: "cancelled"))
+        #expect(throws: JobTransitionError.self) { try JobState.waiting.applying(.cancelled) }
+        #expect(throws: JobTransitionError.self) { try JobState.writingMinutes.applying(.cancelled) }
+    }
+
     @Test func rejectsImpossibleTransitions() {
         #expect(throws: JobTransitionError.self) { try JobState.waiting.applying(.minutesWritten) }
         #expect(throws: JobTransitionError.self) { try JobState.done.applying(.start) }

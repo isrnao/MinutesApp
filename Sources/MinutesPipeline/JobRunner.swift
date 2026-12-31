@@ -104,7 +104,14 @@ package struct JobRunner: Sendable {
         let diarizeStart = ContinuousClock.now
         let diarizeSignpost = signposter.beginInterval("diarizing")
         let diarizable = tracks.filter { transcribed[$0.track] != nil }
-        let plan = await diarize(diarizable, micDelay: loaded.micDelay, stages: &stageSeconds, warnings: &warnings)
+        let plan: LabelingPlan
+        do {
+            plan = try await diarize(
+                diarizable, micDelay: loaded.micDelay, stages: &stageSeconds, warnings: &warnings)
+        } catch {
+            signposter.endInterval("diarizing", diarizeSignpost)
+            return .failure(error)
+        }
         let naming = await namingRequest(for: plan, jobID: spec.id, ownName: options.ownName, warnings: &warnings)
         signposter.endInterval("diarizing", diarizeSignpost)
         stageSeconds[JobStage.diarizing.rawValue] = Self.seconds(since: diarizeStart)

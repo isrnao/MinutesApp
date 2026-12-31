@@ -506,6 +506,147 @@ actor PromptBox {
         #expect(value == 42)
     }
 
+    /// 条件が満たされるまで待つ（最大 10 秒）。
+    private func waitUntil(_ condition: () async -> Bool) async throws {
+        for _ in 0..<1_000 {
+            if await condition() { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        Issue.record("待ちきれなかった")
+    }
+
+    @Test func thrownDiarizationCancelDoesNotWriteMinutes() async throws {
+        let audio = try FakeAudio.input(in: root, name: "cancel-throw.wav")
+        defer { try? FileManager.default.removeItem(at: root) }
+        struct ThrowingCancel: Diarizing {
+            func diarize(_ tracks: [TrackAudio]) async throws(DiarizationError) -> [Track: Result<
+                Diarization, DiarizationError
+            >] {
+                throw .cancelled
+            }
+        }
+        let writer = FakeWriter(result: .success("# 議事録"))
+        var deps = dependencies(
+            transcriber: FakeTranscriber(segments: [.single: [line(0, 1, "一")]]),
+            diarizer: FakeDiarizer(results: [:]), writer: writer)
+        deps.diarizer = ThrowingCancel()
+        let report = await JobRunner(dependencies: deps).run(
+            JobSpec(title: "cancel-throw", meetingStart: nil, enqueuedAt: start, audio: .single(audio)),
+            naming: FixedNamingResolver())
+        #expect(report.state == "error")
+        #expect(report.protocolPath == nil)
+        #expect(await writer.seen.prompt == nil)
+        #expect(!report.warnings.contains("Speaker diarization failed"))
+    }
+
+    @Test func cancellationErrorDuringDiarizationDoesNotWriteMinutes() async throws {
+        let audio = try FakeAudio.input(in: root, name: "cancel-error.wav")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let gate = HeavyWorkGate()
+        let occupied = Gate()
+        let hold = Gate()
+        let writer = FakeWriter(result: .success("# 議事録"))
+        var deps = dependencies(
+            transcriber: FakeTranscriber(segments: [.single: [line(0, 1, "一")]]),
+            diarizer: FakeDiarizer(results: [.single: Diarization(turns: [])]), writer: writer)
+        deps.gate = gate
+        let runner = JobRunner(dependencies: deps)
+        let spec = JobSpec(title: "cancel-error", meetingStart: nil, enqueuedAt: start, audio: .single(audio))
+        let holder = TaskBox()
+        let analyzing = Task {
+            await runner.analyze(spec) { stage in
+                guard stage == .diarizing else { return }
+                // 文字起こしのあと、話者分離が排他を待つ前に門を塞ぐ。
+                await holder.start {
+                    try await gate.withPermit(.minutesGeneration) {
+                        await occupied.open()
+                        await hold.wait()
+                    }
+                }
+                await occupied.wait()
+            }
+        }
+        try await waitUntil { await gate.waitingCount == 1 }
+        analyzing.cancel()
+        let result = await analyzing.value
+        await hold.open()
+        try await holder.value()
+        #expect(result == .failure(.cancelled))
+        #expect(await writer.seen.prompt == nil)
+    }
+
+    @Test func trackCancelDoesNotWriteMinutes() async throws {
+        let app = try FakeAudio.input(in: root, name: "cancel-track_相手側.wav")
+        let mic = try FakeAudio.input(in: root, name: "cancel-track_マイク.wav")
+        defer { try? FileManager.default.removeItem(at: root) }
+        struct TrackCancel: Diarizing {
+            func diarize(_ tracks: [TrackAudio]) async throws(DiarizationError) -> [Track: Result<
+                Diarization, DiarizationError
+            >] {
+                [
+                    .remote: .success(Diarization(turns: [.init(start: 0, end: 1, speaker: "話者1")])),
+                    .local: .failure(.cancelled),
+                ]
+            }
+        }
+        let writer = FakeWriter(result: .success("# 議事録"))
+        var deps = dependencies(
+            transcriber: FakeTranscriber(segments: [
+                .remote: [line(0, 1, "相手")], .local: [line(0, 1, "自分")],
+            ]),
+            diarizer: FakeDiarizer(results: [:]), writer: writer)
+        deps.diarizer = TrackCancel()
+        let report = await JobRunner(dependencies: deps).run(
+            JobSpec(
+                title: "cancel-track", meetingStart: nil, enqueuedAt: start,
+                audio: .dual(app: app, mic: mic, micDelay: 0)),
+            naming: FixedNamingResolver())
+        #expect(report.state == "error")
+        #expect(report.protocolPath == nil)
+        #expect(await writer.seen.prompt == nil)
+        #expect(!report.warnings.contains("Speaker diarization failed"))
+    }
+
+    @Test func ordinaryDiarizationFailureStillWritesMinutes() async throws {
+        let audio = try FakeAudio.input(in: root, name: "diarize-fail.wav")
+        defer { try? FileManager.default.removeItem(at: root) }
+        struct FailingDiarizer: Diarizing {
+            func diarize(_ tracks: [TrackAudio]) async throws(DiarizationError) -> [Track: Result<
+                Diarization, DiarizationError
+            >] {
+                throw .modelLoadFailed("fake")
+            }
+        }
+        let writer = FakeWriter(result: .success("# 議事録"))
+        var deps = dependencies(
+            transcriber: FakeTranscriber(segments: [.single: [line(0, 1, "一")]]),
+            diarizer: FakeDiarizer(results: [:]), writer: writer)
+        deps.diarizer = FailingDiarizer()
+        deps.writer = writer
+        let report = await JobRunner(dependencies: deps).run(
+            JobSpec(title: "diarize-fail", meetingStart: nil, enqueuedAt: start, audio: .single(audio)),
+            naming: FixedNamingResolver())
+        #expect(report.state == "done")
+        #expect(report.protocolPath != nil)
+        #expect(report.warnings.contains("Speaker diarization failed"))
+        #expect(await writer.seen.prompt != nil)
+        let transcript = try String(contentsOfFile: try #require(report.transcriptPath), encoding: .utf8)
+        #expect(transcript == "[00:00] 一")
+    }
+
+}
+
+/// 試験の途中で始める門の保持。
+actor TaskBox {
+    private var task: Task<Void, any Error>?
+
+    func start(_ body: @escaping @Sendable () async throws -> Void) {
+        task = Task { try await body() }
+    }
+
+    func value() async throws {
+        try await task?.value
+    }
 }
 
 actor Counter {

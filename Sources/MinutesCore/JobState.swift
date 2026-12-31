@@ -62,6 +62,8 @@ public enum JobEvent: Sendable, Equatable {
     case minutesWritten
     /// 段階が失敗した。文字起こしの失敗はジョブの失敗。それ以外は警告を付けて先へ進む。
     case stageFailed(JobStage, reason: String)
+    /// 分析の途中で取り消された。議事録へは進まない。
+    case cancelled
 }
 
 public enum JobTransitionError: Error, Equatable {
@@ -78,11 +80,16 @@ extension JobState {
             return .diarizing
         case (.transcribing, .stageFailed(.transcribing, let reason)):
             return .failed(stage: .transcribing, reason: reason)
+        case (.transcribing, .cancelled):
+            return .failed(stage: .transcribing, reason: "cancelled")
         case (.diarizing, .diarized(let needsNaming, let date)):
             return needsNaming ? .awaitingNames(since: date) : .writingMinutes
         case (.diarizing, .stageFailed(.diarizing, _)):
             // 話者分離が失敗しても、名前の無い文字起こしで議事録へ進む。
             return .writingMinutes
+        case (.diarizing, .cancelled):
+            // 取り消しは失敗と分け、議事録へは進まない。
+            return .failed(stage: .diarizing, reason: "cancelled")
         case (.awaitingNames, .namesResolved):
             return .writingMinutes
         case (.writingMinutes, .minutesWritten):
