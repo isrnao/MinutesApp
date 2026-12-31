@@ -8,8 +8,10 @@ package struct StandaloneDiagnostics: Codable, Equatable, Sendable {
 
     package let missing: [String]
     package let helperExecutable: Bool
+    /// 文字起こしの実行ファイルとモデル。検証したときは、モデルの中身まで確かめた結果。
     package let transcriberExecutable: Bool
     package let templateReadable: Bool
+    /// 専用モデル一式だけの結果。文字起こしのモデルはアプリの一部なので、直し方が違う（追加ではなく入れ直し）。
     package let verification: Verification
     package private(set) var transcriptionModel = SpeechModel.standard.diagnosticName
     package private(set) var transcriptionMode = "verbatim"
@@ -26,13 +28,7 @@ package struct StandaloneDiagnostics: Codable, Equatable, Sendable {
         if !missing.isEmpty {
             result = .incomplete
         } else if verify {
-            do {
-                try SpeechModel.standard.verify()
-                try pack.verify()
-                result = .verified
-            } catch {
-                result = .invalid
-            }
+            result = (try? pack.verify()) == nil ? .invalid : .verified
         } else {
             result = .unchecked
         }
@@ -40,7 +36,8 @@ package struct StandaloneDiagnostics: Codable, Equatable, Sendable {
             (try? helper.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
             && FileManager.default.isExecutableFile(atPath: helper.path)
         let text = try? String(contentsOf: template, encoding: .utf8)
-        let canRun = SpeechModel.standard.ready
+        let speech = SpeechModel.standard
+        let canRun = verify ? (try? speech.verify()) != nil : speech.ready
         return Self(
             missing: missing, helperExecutable: executable, transcriberExecutable: canRun,
             templateReadable: text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false,

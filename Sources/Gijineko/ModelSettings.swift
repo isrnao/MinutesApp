@@ -12,12 +12,20 @@ import SwiftUI
     var working: Bool { work != nil }
     private(set) var message: String?
     private(set) var hasPack = false
+    let pack: ModelPack
+    /// モデルがアプリに同梱されている（Mac App Store 版）。追加も確認も要らず、直すにはアプリを入れ直す。
+    let isBundled: Bool
+
+    init(pack: ModelPack = .installed, isBundled: Bool = ModelPack.bundled != nil) {
+        self.pack = pack
+        self.isBundled = isBundled
+    }
 
     func refresh() {
         guard !working else { return }
-        hasPack = FileManager.default.fileExists(atPath: ModelPack.installed.root.path)
-        let current = StandaloneDiagnostics.inspect(verify: false)
-        // ペインを開き直しただけで、この起動中に確かめた結果を「未検証」に戻さない。
+        hasPack = FileManager.default.fileExists(atPath: pack.root.path)
+        let current = StandaloneDiagnostics.inspect(pack: pack, verify: false)
+        // ペインを開き直しただけで、この起動中に確かめた結果を消さない。
         if current.missing.isEmpty, let status, status.verification == .verified || status.verification == .invalid {
             return
         }
@@ -28,8 +36,10 @@ import SwiftUI
         guard !working else { return }
         work = .verifying
         message = nil
-        Task {
-            status = await Task.detached(priority: .utility) { StandaloneDiagnostics.inspect(verify: true) }.value
+        Task { [pack] in
+            status = await Task.detached(priority: .utility) {
+                StandaloneDiagnostics.inspect(pack: pack, verify: true)
+            }.value
             work = nil
         }
     }
@@ -48,13 +58,13 @@ import SwiftUI
         Task {
             defer {
                 work = nil
-                hasPack = FileManager.default.fileExists(atPath: ModelPack.installed.root.path)
+                hasPack = FileManager.default.fileExists(atPath: pack.root.path)
             }
             do {
                 try await Task.detached(priority: .utility) {
                     try StandaloneDiagnostics.install(from: url)
                 }.value
-                status = StandaloneDiagnostics.inspect(verify: false).afterSuccessfulImport()
+                status = StandaloneDiagnostics.inspect(pack: pack, verify: false).afterSuccessfulImport()
                 message = model.activateImportedPack()
             } catch let error as ModelPack.PackError {
                 switch error {
@@ -84,27 +94,18 @@ struct ModelSettingsPane: View {
 
     var body: some View {
         Form {
-            Section {
-                LabeledContent("モデル") {
-                    // 状態はボタンの左に出し、行の高さとボタンの位置を変えない。
-                    HStack {
-                        if state.working { ProgressView().controlSize(.small) }
-                        if let status = state.statusText {
-                            if state.needsAttention {
-                                AttentionValue(status)
-                            } else {
-                                Text(status).foregroundStyle(.secondary).fixedSize()
-                            }
-                        }
-                        if state.hasPack {
-                            Button("モデルを検証") { state.verify() }.disabled(state.working)
-                        } else {
-                            Button("モデルを追加…") { state.choosePack(for: model) }.disabled(state.working)
+            // 同梱している版では、問題があるときだけ出す。
+            if !state.isBundled || state.problem != nil {
+                Section {
+                    if !state.isBundled { packRow }
+                    if let message = state.message { SettingNote(message) }
+                    if let problem = state.packProblem {
+                        SettingProblem(problem, button: "Finder で表示") {
+                            NSWorkspace.shared.activateFileViewerSelecting([state.pack.root])
                         }
                     }
+                    if let problem = state.problem { SettingProblem(problem) }
                 }
-                if let message = state.message { SettingNote(message) }
-                if let problem = state.problem { SettingProblem(problem) }
             }
             ModelListSection(steps: PipelineConfiguration.standardSteps)
             if let licenses = Self.licenses {
@@ -117,36 +118,70 @@ struct ModelSettingsPane: View {
         }
         .settingsPane()
         .onAppear { state.refresh() }
+        // Finder でフォルダを片付けて戻ったときに、「モデルを追加…」へ切り替える。
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            state.refresh()
+        }
+    }
+
+    private var packRow: some View {
+        LabeledContent("モデル") {
+            // 状態はボタンの左に出し、行の高さとボタンの位置を変えない。
+            HStack {
+                if state.working { ProgressView().controlSize(.small) }
+                if let status = state.statusText {
+                    if state.needsAttention {
+                        AttentionValue(status)
+                    } else {
+                        Text(status).foregroundStyle(.secondary).fixedSize()
+                    }
+                }
+                if state.hasPack {
+                    Button("ファイルを確認") { state.verify() }.disabled(state.working)
+                        .help("モデルのファイルが壊れていないかを確かめます")
+                } else {
+                    Button("モデルを追加…") { state.choosePack(for: model) }.disabled(state.working)
+                }
+            }
+        }
     }
 }
 
 extension ModelSettings {
-    /// 作業中か、対応が必要か、検証を終えたときだけ出す。追加済みで問題が無ければ nil。
-    fileprivate var statusText: String? {
+    /// 作業中か、対応が必要か、確認を終えたときだけ出す。追加済みで問題が無ければ nil。
+    var statusText: String? {
         switch work {
         case .importing: return "追加中…"
-        case .verifying: return "検証中…"
+        case .verifying: return "確認中…"
         case nil: break
         }
         guard hasPack, let status else { return "未追加" }
         switch status.verification {
         case .unchecked: return nil
         case .incomplete: return "ファイル不足（\(status.missing.count)項目）"
-        case .invalid: return "検証に失敗しました"
-        case .verified: return "検証済み"
+        case .invalid: return "ファイルに問題があります"
+        case .verified: return problem == nil ? "問題ありません" : nil
         }
     }
 
-    fileprivate var needsAttention: Bool {
+    var needsAttention: Bool {
         guard !working else { return false }
         guard hasPack, let status else { return true }
         return status.verification == .incomplete || status.verification == .invalid
     }
 
+    /// 追加したモデルの問題と直し方。追加済みのモデルは上書きしないので、先に片付けてもらう。
+    var packProblem: String? {
+        guard !working, !isBundled, hasPack, needsAttention else { return nil }
+        return "モデルのファイルが足りないか、壊れています。「\(pack.root.lastPathComponent)」フォルダをゴミ箱に入れてから、"
+            + "この画面に戻ってモデルを追加し直してください。"
+    }
+
     /// 同梱の部品の問題。モデルを追加しても直らないので、モデルの状態とは分けて出す。
-    fileprivate var problem: String? {
+    var problem: String? {
         guard !working, let status else { return nil }
         var parts: [String] = []
+        if isBundled, status.verification == .incomplete || status.verification == .invalid { parts.append("モデル") }
         if !status.transcriberExecutable { parts.append("文字起こし") }
         if !status.helperExecutable { parts.append("議事録の作成") }
         if !status.templateReadable { parts.append("標準テンプレート") }

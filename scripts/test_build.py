@@ -319,7 +319,7 @@ class Distribution(unittest.TestCase):
         personal, public = guide(True), guide(False)
         for html in (personal, public):
             self.assertNotIn("<!--", html)
-            self.assertIn("「検証済み」と出たら", html)
+            self.assertIn("「問題ありません」と出たら", html)
         self.assertIn("このまま開く", personal)
         self.assertIn("ほかの人には渡さないでください", personal)
         self.assertNotIn("Dock には出ず", personal)
