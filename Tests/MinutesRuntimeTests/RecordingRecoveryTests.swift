@@ -109,6 +109,53 @@ import Testing
         }
     }
 
+    @Test func setupFailuresAreDistinguishedAndDoNotLeaveAMarker() throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        guard #available(macOS 14.2, *) else { return }
+
+        let folderBlock = directory.appendingPathComponent("blocked")
+        try Data("x".utf8).write(to: folderBlock)
+        #expect(throws: CaptureError.folderUnavailable) {
+            try RecordingSession(
+                id: UUID(), directory: folderBlock, name: "folder", title: "会議", appName: "架空",
+                target: .outputs([1]), startedAt: Date())
+        }
+
+        let markerName = "marker"
+        let markerFiles = RecordingFiles(directory: directory, name: markerName)
+        try FileManager.default.createDirectory(at: markerFiles.marker, withIntermediateDirectories: true)
+        #expect(throws: CaptureError.markerUnwritable) {
+            try RecordingSession(
+                id: UUID(), directory: directory, name: markerName, title: "会議", appName: "架空",
+                target: .outputs([1]), startedAt: Date())
+        }
+        #expect(!FileManager.default.fileExists(atPath: markerFiles.app.path))
+
+        let lockName = "lock"
+        let lockFiles = RecordingFiles(directory: directory, name: lockName)
+        #expect(throws: CaptureError.lockUnavailable) {
+            try RecordingSession(
+                id: UUID(), directory: directory, name: lockName, title: "会議", appName: "架空",
+                target: .outputs([1]), startedAt: Date(), openLease: { _ in nil })
+        }
+        #expect(!FileManager.default.fileExists(atPath: lockFiles.marker.path))
+        #expect(!FileManager.default.fileExists(atPath: lockFiles.app.path))
+
+        let wavName = "wav"
+        let wavFiles = RecordingFiles(directory: directory, name: wavName)
+        try FileManager.default.createDirectory(at: wavFiles.app, withIntermediateDirectories: true)
+        #expect(throws: CaptureError.wavUnwritable) {
+            try RecordingSession(
+                id: UUID(), directory: directory, name: wavName, title: "会議", appName: "架空",
+                target: .outputs([1]), startedAt: Date())
+        }
+        #expect(!FileManager.default.fileExists(atPath: wavFiles.marker.path))
+        #expect(!FileManager.default.fileExists(atPath: wavFiles.mic.path))
+
+        #expect(RecordingRecovery.recover(in: directory).isEmpty)
+    }
+
     @Test func micStartingFirstPadsTheAppTrack() throws {
         defer { try? FileManager.default.removeItem(at: directory) }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

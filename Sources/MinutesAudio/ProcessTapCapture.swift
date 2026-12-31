@@ -12,6 +12,14 @@ package enum CaptureError: Error, Sendable, Equatable {
     case coreAudio(OSStatus)
     case noInputDevice
     case unsupportedFormat
+    /// 録音の作業フォルダを作れない。
+    case folderUnavailable
+    /// 録音中の目印を書けない。
+    case markerUnwritable
+    /// 目印のロックを取れない。
+    case lockUnavailable
+    /// 相手側かマイクの WAV を作れない。
+    case wavUnwritable
 }
 
 /// 会議アプリの音（相手側）を、Core Audio のプロセスタップで取り、16kHz・モノラルにして WAV に書く。
