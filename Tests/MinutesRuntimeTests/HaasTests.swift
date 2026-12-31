@@ -268,7 +268,8 @@ import Testing
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: helper.path)
         var transcriber = HaasTranscriber(assets: .init(executable: helper, model: helper), limit: 30)
         transcriber.checksAssets = false
-        if scenario == "timeout" { transcriber.requestTimeout = .milliseconds(300) }
+        // 期限には、偽のワーカーの起動も入る。短いと、負荷が高いときに要求を読む前に切れる。
+        if scenario == "timeout" { transcriber.requestTimeout = .seconds(2) }
         let speech = [Float](repeating: 0.25, count: 1600)
         let remote = TrackAudio(track: .remote, samples: speech)
         let mic = TrackAudio(track: .local, samples: speech)
