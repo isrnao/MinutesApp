@@ -4,6 +4,13 @@ import MinutesCore
 
 /// speech.cpp の worker プロトコル4。呼び出し中の会議以外から共有しない。
 final class HaasWorker {
+    /// 失敗の届く範囲。`track` は送った区間だけの失敗で、ワーカーは次の要求に使える。`worker` なら、もう使わない。
+    enum Failure: Error, Equatable {
+        case track(String)
+        case worker(String)
+        case cancelled
+    }
+
     private let process: Process
     private let input: FileHandle
     private let output: FileHandle
@@ -11,6 +18,23 @@ final class HaasWorker {
     private let timeout: Duration
     private var timer: (any DispatchSourceTimer)?
     private var pending = Data()
+
+    var isRunning: Bool { process.isRunning }
+
+    /// 取り消しはそのまま伝え、種類の付いていない失敗はワーカー全体の故障にする。
+    static func classify(_ error: any Error) -> Failure {
+        if error is CancellationError { return .cancelled }
+        if let failure = error as? Failure { return failure }
+        if let error = error as? TranscriptionError {
+            switch error {
+            case .cancelled: return .cancelled
+            case .trackFailed(let reason): return .track(reason)
+            case .modelLoadFailed(let reason): return .worker(reason)
+            case .modelMissing: return .worker("HaasWorker")
+            }
+        }
+        return .worker("HaasWorker")
+    }
 
     init(process: Process, assets: HaasAssets, timeout: Duration = Tuning.haasRequestTimeout) throws {
         self.timeout = timeout
@@ -20,7 +44,7 @@ final class HaasWorker {
         input = request.fileHandleForWriting
         output = response.fileHandleForReading
         guard fcntl(input.fileDescriptor, F_SETNOSIGPIPE, 1) == 0 else {
-            throw TranscriptionError.modelLoadFailed("HaasPipe")
+            throw Failure.worker("HaasPipe")
         }
         process.executableURL = assets.executable
         process.arguments = ["worker", assets.model.path, "--device", "MTL0"]
@@ -62,7 +86,7 @@ final class HaasWorker {
         try input.close()
         guard exited.wait(timeout: .now() + Tuning.asrWorkerExitGrace.dispatchInterval) == .success,
             process.terminationReason == .exit, process.terminationStatus == 0
-        else { throw TranscriptionError.modelLoadFailed("HaasExit") }
+        else { throw Failure.worker("HaasExit") }
     }
 
     private func receive<T: Decodable>(_ type: T.Type) throws -> T {
@@ -70,22 +94,31 @@ final class HaasWorker {
             if let newline = pending.firstIndex(of: 10) {
                 let line = pending[..<newline]
                 pending.removeSubrange(...newline)
-                return try JSONDecoder().decode(type, from: line)
+                do {
+                    return try JSONDecoder().decode(type, from: line)
+                } catch {
+                    // JSON として読めない行は、ワーカーの応答の不整合。
+                    throw Failure.worker("HaasResponse")
+                }
             }
             // 区間は最長30秒。改行が来ない壊れた応答を無制限にためない。
-            guard pending.count < 4 * 1024 * 1024 else { throw TranscriptionError.trackFailed("HaasOversize") }
+            guard pending.count < 4 * 1024 * 1024 else { throw Failure.worker("HaasOversize") }
             var buffer = [UInt8](repeating: 0, count: 65536)
             let count = buffer.withUnsafeMutableBytes { Darwin.read(output.fileDescriptor, $0.baseAddress, $0.count) }
             if count < 0 && errno == EINTR { continue }
-            guard count > 0 else { throw TranscriptionError.modelLoadFailed("HaasEOF") }
+            guard count > 0 else { throw Failure.worker("HaasEOF") }
             pending.append(contentsOf: buffer.prefix(count))
         }
     }
 
     private func send(_ message: [String: Any]) throws {
-        var line = try JSONSerialization.data(withJSONObject: message, options: [.withoutEscapingSlashes])
-        line.append(10)
-        try input.write(contentsOf: line)
+        do {
+            var line = try JSONSerialization.data(withJSONObject: message, options: [.withoutEscapingSlashes])
+            line.append(10)
+            try input.write(contentsOf: line)
+        } catch {
+            throw Failure.worker("HaasWrite")
+        }
     }
 
     private struct Ready: Decodable {
@@ -109,7 +142,7 @@ final class HaasWorker {
         let reply = try receive(Ready.self)
         guard reply.type == "ready", reply.protocol == 4, reply.version == "0.20.1",
             reply.model.name == "Haas-ja-v1.5", reply.model.device == "MTL0", reply.model.weightType == "Q8_0"
-        else { throw TranscriptionError.modelLoadFailed("HaasVersion") }
+        else { throw Failure.worker("HaasVersion") }
     }
 
     struct Response: Decodable {
@@ -118,25 +151,38 @@ final class HaasWorker {
             let start: Double
             let end: Double
         }
+        struct Issue: Decodable {
+            let code: String?
+        }
         let id: String
         let type: String
         let stop: String?
         let text: String?
         let tokens: [Token]?
         let untimed: String?
+        let error: Issue?
+
+        /// 要求の内容だけが断られたことを示す種類。機器・メモリ・内部の故障や知らない種類は、次の要求でも続くとみなす。
+        private static let refusals: Set = ["invalid_argument", "unsupported", "out_of_range"]
 
         func words(offset: Int, count: Int) throws -> [WordTiming] {
+            if type == "error" {
+                let code = error?.code ?? "HaasRequest"
+                throw Self.refusals.contains(code) ? Failure.track(code) : Failure.worker(code)
+            }
+            // 上限で止まった認識も、その区間だけの失敗。本文とトークンは揃っていても使わない。
+            if type == "end", stop == "model_limit" { throw Failure.track("HaasLimit") }
             let rate = Double(HaasTranscriber.rate)
             let base = Double(offset) / rate
             let duration = Double(count) / rate
             let pieces = tokens ?? []
             guard type == "end", stop == "complete", untimed == nil, let text,
                 pieces.map(\.text).joined() == text
-            else { throw TranscriptionError.trackFailed("HaasIncomplete") }
+            else { throw Failure.worker("HaasIncomplete") }
             var previous = 0.0
             return try pieces.map { token in
                 guard previous <= token.start, token.start <= token.end, token.end <= duration + 0.001
-                else { throw TranscriptionError.trackFailed("HaasTiming") }
+                else { throw Failure.worker("HaasTiming") }
                 previous = token.start
                 return WordTiming(
                     word: token.text, start: base + min(token.start, duration), end: base + min(token.end, duration))
@@ -176,8 +222,9 @@ final class HaasWorker {
         try send(message.merging(options) { $1 })
         while true {
             let reply = try receive(Response.self)
-            guard reply.id == id else { throw TranscriptionError.trackFailed("HaasID") }
+            guard reply.id == id else { throw Failure.worker("HaasID") }
             if reply.type == "progress" { continue }
+            if reply.type == "cancelled" { throw Failure.cancelled }
             return reply
         }
     }

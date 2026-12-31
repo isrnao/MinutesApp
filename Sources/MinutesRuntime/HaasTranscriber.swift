@@ -39,6 +39,10 @@ struct HaasAssets: Sendable {
 struct HaasTranscriber: MicrophonePreparingTranscriber {
     let assets: HaasAssets
     let limit: Int
+    /// 試験で偽のワーカーを使うときだけ外す。本番は資産を照合してから起動する。
+    var checksAssets = true
+    /// 試験で期限を短くするときだけ変える。
+    var requestTimeout: Duration = Tuning.haasRequestTimeout
     static let rate = 16_000
 
     func transcribe(_ tracks: [TrackAudio]) async throws(TranscriptionError)
@@ -74,7 +78,9 @@ struct HaasTranscriber: MicrophonePreparingTranscriber {
         do {
             return try await withTaskCancellationHandler {
                 try Task.checkCancellation()
-                let session = Session(assets: assets, limit: limit, hints: hints, process: process)
+                let session = Session(
+                    assets: assets, limit: limit, hints: hints, process: process, checksAssets: checksAssets,
+                    requestTimeout: requestTimeout)
                 return try await session.run(tracks, prepare: prepare)
             } onCancel: {
                 // パイプの読み取り中でも解除できるよう、終了要求は専用キューの外から送る。
@@ -82,7 +88,11 @@ struct HaasTranscriber: MicrophonePreparingTranscriber {
             }
         } catch {
             if Task.isCancelled || error is CancellationError { throw .cancelled }
-            throw (error as? TranscriptionError) ?? .modelLoadFailed("HaasWorker")
+            switch HaasWorker.classify(error) {
+            case .cancelled: throw .cancelled
+            case .track(let reason): throw .trackFailed(reason)
+            case .worker(let reason): throw .modelLoadFailed(reason)
+            }
         }
     }
 
@@ -142,14 +152,21 @@ struct HaasTranscriber: MicrophonePreparingTranscriber {
         let limit: Int
         let hints: [String]
         let process: Process
+        let checksAssets: Bool
+        let requestTimeout: Duration
         var timings = TranscriptionBatch.Timings()
         var results: [Track: Result<[TranscriptSegment], TranscriptionError>] = [:]
 
-        init(assets: HaasAssets, limit: Int, hints: [String], process: Process) {
+        init(
+            assets: HaasAssets, limit: Int, hints: [String], process: Process, checksAssets: Bool,
+            requestTimeout: Duration
+        ) {
             self.assets = assets
             self.limit = limit
             self.hints = hints
             self.process = process
+            self.checksAssets = checksAssets
+            self.requestTimeout = requestTimeout
         }
 
         func run(_ tracks: [TrackAudio], prepare: MicrophonePreparation?) async throws
@@ -158,9 +175,11 @@ struct HaasTranscriber: MicrophonePreparingTranscriber {
             // 起動に失敗したときも子タスクの取消・終了を待ってからモデルの排他権を返す。
             async let microphone = prepare?()
             let start = ContinuousClock.now
-            do { try assets.verify() } catch { throw TranscriptionError.modelLoadFailed("HaasAssets") }
+            if checksAssets {
+                do { try assets.verify() } catch { throw TranscriptionError.modelLoadFailed("HaasAssets") }
+            }
             try Task.checkCancellation()
-            let worker = try HaasWorker(process: process, assets: assets)
+            let worker = try HaasWorker(process: process, assets: assets, timeout: requestTimeout)
             defer { worker.stop() }
             try Task.checkCancellation()
             try worker.ready()
@@ -174,22 +193,37 @@ struct HaasTranscriber: MicrophonePreparingTranscriber {
             }
             try Task.checkCancellation()
             timings.workerPeakBytes = ProcessMemory.snapshot(pid: process.processIdentifier)?.peak
+            // 終了の失敗はワーカー全体の故障。途中までのトラック結果は返さない。
             try worker.finish()
             return (TranscriptionBatch(results: results, timings: timings), prepared)
         }
 
         private func recognize(_ track: TrackAudio, worker: HaasWorker) throws {
             let begin = ContinuousClock.now
-            let words = try HaasTranscriber.words(in: track.samples, limit: limit) { block, offset in
-                try worker.recognize(
-                    block, id: "\(track.track.rawValue)-\(offset)", offset: offset, hints: hints)
+            do {
+                let words = try HaasTranscriber.words(in: track.samples, limit: limit) { block, offset in
+                    try worker.recognize(
+                        block, id: "\(track.track.rawValue)-\(offset)", offset: offset, hints: hints)
+                }
+                let post = ContinuousClock.now
+                timings.inference += post - begin
+                let lines = SegmentBuilder.segments(
+                    text: words.map(\.word).joined(), words: words, audioDuration: track.duration)
+                results[track.track] = .success(lines)
+                timings.postprocessing += ContinuousClock.now - post
+            } catch {
+                switch HaasWorker.classify(error) {
+                case .cancelled:
+                    throw TranscriptionError.cancelled
+                case .track(let reason):
+                    // このトラックだけ失敗。ワーカーが止まっていれば、次のトラックには使わない。
+                    timings.inference += ContinuousClock.now - begin
+                    guard worker.isRunning else { throw TranscriptionError.modelLoadFailed("HaasEOF") }
+                    results[track.track] = .failure(.trackFailed(reason))
+                case .worker(let reason):
+                    throw TranscriptionError.modelLoadFailed(reason)
+                }
             }
-            let post = ContinuousClock.now
-            timings.inference += post - begin
-            let lines = SegmentBuilder.segments(
-                text: words.map(\.word).joined(), words: words, audioDuration: track.duration)
-            results[track.track] = .success(lines)
-            timings.postprocessing += ContinuousClock.now - post
         }
     }
 }
