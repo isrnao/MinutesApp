@@ -83,9 +83,7 @@ public enum Tuning {
     /// 補正に使う記録の、見込みに対する比の範囲。外れるものは、別のモデルの記録やメモリの逼迫による遅れとみなして除く
     /// （この Mac の 12-14 の記録は前のモデルで、文字起こしが見込みの 9〜27 倍だった）。
     public static let progressCalibrationRange = 0.2...5.0
-    /// 終わる前の割合の上限（%）。見込みより長引いても、終わる前に 100% にしない。
-    public static let progressPercentCap = 95
-    /// 処理中に、表示の割合と残りの時間を進める間隔。
+    /// 処理中に、表示の残りの時間を進める間隔。
     public static let progressRefreshInterval: Duration = .seconds(2)
 
     // MARK: 文字起こしの行
