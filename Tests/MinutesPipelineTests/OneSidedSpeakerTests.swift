@@ -102,70 +102,66 @@ import Testing
         #expect(excludedVoices.isEmpty)
     }
 
-    @Test func savedUnprefixedOneSidedLabelsBecomeOfficial() throws {
-        let remote = LabelingPlan.remoteOnly(voiced())
-        #expect(remote.officialLabel("話者1") == "相手側の話者1")
-        #expect(remote.officialLabel("R_SPEAKER_0") == "相手側の話者1")
-        #expect(remote.officialLabel("相手側の話者1") == "相手側の話者1")
-        #expect(LabelingPlan.localOnly(voiced()).officialLabel("話者1") == "マイク側の話者1")
-        #expect(LabelingPlan.localOnly(voiced()).officialLabel("M_SPEAKER_0") == "マイク側の話者1")
-        // 両側成功では、前置きなしの同じ番号をどちらかへ寄せない。
-        let both = LabelingPlan.bothSides(remote: voiced(), local: voiced())
-        #expect(both.officialLabel("話者1") == "話者1")
-        #expect(both.officialLabel("R_SPEAKER_0") == "相手側の話者1")
-        #expect(both.officialLabel("M_SPEAKER_0") == "マイク側の話者1")
-        #expect(LabelingPlan.single(voiced()).officialLabel("話者1") == "話者1")
-
-        let request = NamingRequest(
-            jobID: UUID(), labels: ["話者1"],
-            matches: ["話者1": .init(assignedName: "話者1", topCandidates: [], isMatched: false)],
-            speakingTimes: ["話者1": 1], suggestedExclusions: ["話者1"])
-        let aligned = remote.aligned(request)
-        #expect(aligned.labels == ["相手側の話者1"])
-        #expect(aligned.automaticNames == ["相手側の話者1": "相手側の話者1"])
-        #expect(aligned.suggestedExclusions == ["相手側の話者1"])
-
-        let job = AnalyzedJob(
-            spec: JobSpec(
-                title: "定例", meetingStart: start, enqueuedAt: start,
-                audio: .dual(
-                    app: URL(fileURLWithPath: "/tmp/x_相手側.wav"), mic: URL(fileURLWithPath: "/tmp/x_マイク.wav"),
-                    micDelay: 0)),
-            name: "定例", viability: .bothSides, echo: .notMeasured, segments: [], plan: remote, naming: request,
-            warnings: [], stageSeconds: [:], transcriptPath: "/tmp/架空.txt")
-        let restored = try JSONDecoder().decode(AnalyzedJob.self, from: JSONEncoder().encode(job))
-        #expect(restored.naming?.labels == ["相手側の話者1"])
-        #expect(restored.naming?.matches["相手側の話者1"]?.assignedName == "相手側の話者1")
-
-        let bothJob = AnalyzedJob(
-            spec: job.spec, name: "定例", viability: .bothSides, echo: .notMeasured, segments: [], plan: both,
-            naming: NamingRequest(
-                jobID: UUID(), labels: ["話者1"],
-                matches: ["話者1": .init(assignedName: "話者1", topCandidates: [], isMatched: false)],
-                speakingTimes: ["話者1": 1]),
-            warnings: [], stageSeconds: [:], transcriptPath: "/tmp/架空.txt")
-        let bothRestored = try JSONDecoder().decode(AnalyzedJob.self, from: JSONEncoder().encode(bothJob))
-        #expect(bothRestored.naming?.labels == ["話者1"])
+    @Test func onlyOneSidedPlansPrefixSavedLabels() {
+        #expect(LabelingPlan.remoteOnly(voiced()).currentLabel("話者1") == "相手側の話者1")
+        #expect(LabelingPlan.remoteOnly(voiced()).currentLabel("相手側の話者1") == "相手側の話者1")
+        #expect(LabelingPlan.localOnly(voiced()).currentLabel("話者1") == "マイク側の話者1")
+        // どちらの側か決められない番号は、そのままにする。
+        #expect(LabelingPlan.bothSides(remote: voiced(), local: voiced()).currentLabel("話者1") == "話者1")
+        #expect(LabelingPlan.single(voiced()).currentLabel("話者1") == "話者1")
     }
 
-    @Test func savedUnprefixedDecisionStillNamesAndExcludes() async throws {
+    /// 前の版は、片側だけ話者を分けられた会議のラベルを、前置きなしで保存した。
+    /// 名前の確認待ちと、名前が決まって仕上げ待ちの両方を、保存したファイルから再開して確かめる。
+    @Test(arguments: [false, true])
+    func jobsSavedWithoutPrefixesResume(decided: Bool) async throws {
         defer { try? FileManager.default.removeItem(at: root) }
-        let runner = JobRunner(dependencies: dependencies(diarizer: FakeDiarizer(results: [.remote: voiced()])))
-        var job = try await runner.analyze(try dualSpec()).get()
-        job.naming = NamingRequest(
-            jobID: job.spec.id, labels: ["話者1"],
-            matches: ["話者1": .init(assignedName: "話者1", topCandidates: [], isMatched: false)],
-            speakingTimes: ["話者1": 1])
-        let named = await runner.finish(
-            job, decision: NamingDecision(names: ["話者1": "田中"], confirmedByUser: true))
-        let namedText = try String(contentsOfFile: try #require(named.transcriptPath), encoding: .utf8)
-        #expect(namedText.contains("[00:00] 田中: 相手です。"))
+        let file = root.appendingPathComponent("data/jobs.json")
+        let diarizer = FakeDiarizer(results: [.remote: voiced()])
+        var blocked = dependencies(diarizer: diarizer)
+        let gate = Gate()
+        blocked.writer = GatedWriter(gate: gate)
+        let first = JobQueue(fileURL: file, runner: JobRunner(dependencies: blocked))
+        let spec = try dualSpec()
+        #expect(await first.enqueue(spec))
+        try await waitUntil { await first.pendingNaming.count == 1 }
+        let decision = NamingDecision(
+            names: ["相手側の話者1": decided ? "田中" : "相手側の話者1"], confirmedByUser: true,
+            excluded: decided ? [] : ["相手側の話者1"])
+        if decided {
+            await first.resolveNames(spec.id, decision: decision)
+            try await waitUntil { await first.snapshot.first?.state == .writingMinutes }
+        }
+        await first.stop()
+        await gate.open()
+        let saved = try String(contentsOf: file, encoding: .utf8)
+        #expect(saved.contains("相手側の話者1"))
+        try Data(saved.replacingOccurrences(of: "相手側の話者1", with: "話者1").utf8).write(to: file)
 
-        let excluded = await runner.finish(
-            job, decision: NamingDecision(names: ["話者1": "話者1"], confirmedByUser: false, excluded: ["話者1"]))
-        let excludedText = try String(contentsOfFile: try #require(excluded.transcriptPath), encoding: .utf8)
-        #expect(!excludedText.contains("相手です。"))
-        #expect(excludedText.contains("自分です。"))
+        let restarted = JobQueue(
+            fileURL: file, runner: JobRunner(dependencies: dependencies(diarizer: diarizer)))
+        #expect(await restarted.restore())
+        if !decided {
+            let request = try #require(await restarted.pendingNaming.first?.naming)
+            #expect(request.labels == ["相手側の話者1"])
+            #expect(request.automaticNames == ["相手側の話者1": "相手側の話者1"])
+            await restarted.resolveNames(spec.id, decision: decision)
+        }
+        try await waitUntil { await restarted.snapshot.first?.state == .done }
+        let report = try #require(await restarted.snapshot.first?.report)
+        let text = try String(contentsOfFile: try #require(report.transcriptPath), encoding: .utf8)
+        #expect(text.contains("自分です。"))
+        #expect(text.contains("[00:00] 田中: 相手です。") == decided)
+        #expect(text.contains("相手です。") == decided)
+        await restarted.stop()
+    }
+
+    private func waitUntil(_ condition: () async -> Bool) async throws {
+        for _ in 0..<1_000 {
+            if await condition() { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        Issue.record("待ちきれなかった")
     }
 
     @Test func bothSidesExclusionStillDropsTheMicrophoneSpeaker() async throws {

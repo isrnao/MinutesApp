@@ -98,20 +98,13 @@ package struct SpeakerKey: Sendable, Equatable, Hashable {
 }
 
 extension Diarization {
-    /// ラベルにどちらの音声かの前置きを付ける。すでに前置きがあるものはそのまま。
+    /// ラベルに、どちらの音声かの前置きを付ける。
     package func prefixed(_ side: SpeakerKey.Side) -> Diarization {
-        guard side != .single else { return self }
-        let key = { (label: String) -> String in
-            let parsed = SpeakerKey(encoded: label)
-            guard parsed.side == .single else { return label }
-            return SpeakerKey(side: side, id: parsed.id).encoded
-        }
+        let key = { (label: String) in SpeakerKey(side: side, id: label).encoded }
         return Diarization(
             turns: turns.map { Turn(start: $0.start, end: $0.end, speaker: key($0.speaker)) },
-            speakingTimes: Dictionary(
-                speakingTimes.map { (key($0.key), $0.value) }, uniquingKeysWith: { first, _ in first }),
-            embeddings: Dictionary(embeddings.map { (key($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
-        )
+            speakingTimes: Dictionary(uniqueKeysWithValues: speakingTimes.map { (key($0.key), $0.value) }),
+            embeddings: Dictionary(uniqueKeysWithValues: embeddings.map { (key($0.key), $0.value) }))
     }
 
     /// 2 本の話者分離をまとめる。ラベルにどちらの音声かの前置きを付けて、開始の順に並べる。

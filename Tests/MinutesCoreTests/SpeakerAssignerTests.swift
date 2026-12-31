@@ -110,14 +110,6 @@ import Testing
             micLabel: "自分"
         )
         #expect(result.map(\.speaker) == ["田中", "自分"])
-        // 保存済みの前置きなしキーでも、相手側の話者として名前を付ける。
-        let saved = SpeakerAssigner.label(
-            lines,
-            topology: .remoteOnly(Diarization(turns: [turn(0, 1, "話者1")])),
-            names: ["話者1": "田中"],
-            micLabel: "自分"
-        )
-        #expect(saved.map(\.speaker) == ["田中", "自分"])
         let excluded = SpeakerAssigner.label(
             lines,
             topology: .remoteOnly(Diarization(turns: [turn(0, 1, "話者1")])),

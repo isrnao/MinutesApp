@@ -134,7 +134,6 @@ package enum SpeakerAssigner {
     /// - Parameters:
     ///   - segments: `.single` なら話者の無い行。2 本なら `mergeTracks` の結果（話者が `SpeakerLabel.otherSide`・`micLabel`）。
     ///   - names: ラベルから名前へ。2 本の録音では、キーにどちらの音声かの前置きが付いたもの。1 本のときは前置きの無いもの。
-    ///     片側だけのときは、保存済みの前置きなしキーもその側の話者として受ける。
     ///   - excluded: 議事録から外すラベル（`names` と同じキー）。その話者の行は、同じ人の行をまとめる前に除く
     ///     （外した行が、ほかの人の話の途中に割り込まなくなる）。
     package static func label(
@@ -173,31 +172,19 @@ package enum SpeakerAssigner {
         case .remoteOnly(let remote):
             let (app, mic, unknown) = splitTracks()
             labeled = stableSortedByStart(
-                assign(app, diarization: remote, names: unprefixed(names, .remote, allowUnprefixed: true)) + mic
-                    + unknown)
+                assign(app, diarization: remote, names: unprefixed(names, .remote)) + mic + unknown)
         case .localOnly(let local):
             let (app, mic, unknown) = splitTracks()
             labeled = stableSortedByStart(
-                assign(mic, diarization: local, names: unprefixed(names, .local, allowUnprefixed: true)) + app
-                    + unknown)
+                assign(mic, diarization: local, names: unprefixed(names, .local)) + app + unknown)
         case .single(let diarization): labeled = assign(segments, diarization: diarization, names: names)
         }
         return mergeConsecutive(labeled.filter { $0.speaker != excludedMarker })
     }
 
     /// 前置きの付いたキーのうち、片側のものだけを前置きを外して返す。
-    /// 片側だけのときは、保存済みの前置きなしキーも同じ側として受け、正式ラベルがあればそちらを優先する。
-    private static func unprefixed(
-        _ names: [String: String], _ side: SpeakerKey.Side, allowUnprefixed: Bool = false
-    ) -> [String: String] {
+    private static func unprefixed(_ names: [String: String], _ side: SpeakerKey.Side) -> [String: String] {
         var result: [String: String] = [:]
-        if allowUnprefixed {
-            for (label, name) in names {
-                let key = SpeakerKey(encoded: label)
-                guard key.side == .single else { continue }
-                result[key.id] = name
-            }
-        }
         for (label, name) in names {
             let key = SpeakerKey(encoded: label)
             guard key.side == side else { continue }

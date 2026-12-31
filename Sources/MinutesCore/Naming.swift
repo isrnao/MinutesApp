@@ -31,21 +31,29 @@ package struct NamingRequest: Sendable, Equatable, Codable {
     /// 前の版で保存した（`suggestedExclusions` の無い、前の呼び名の）ジョブも読めるようにする。
     package init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.init(
+        self = NamingRequest(
             jobID: try container.decode(UUID.self, forKey: .jobID),
-            labels: try container.decode([String].self, forKey: .labels).map(SpeakerLabel.current),
-            matches: SpeakerLabel.current(
-                try container.decode([String: VoiceMatcher.Match].self, forKey: .matches)
-            ).mapValues { match in
+            labels: try container.decode([String].self, forKey: .labels),
+            matches: try container.decode([String: VoiceMatcher.Match].self, forKey: .matches),
+            speakingTimes: try container.decode([String: Double].self, forKey: .speakingTimes),
+            suggestedExclusions: try container.decodeIfPresent(Set<String>.self, forKey: .suggestedExclusions) ?? []
+        ).relabeled { SpeakerLabel.current($0) }
+    }
+
+    /// ラベルを付け替える。照合で当たらなかったラベルは名前もラベルのままなので、一緒に替える。
+    package func relabeled(_ label: (String) -> String) -> NamingRequest {
+        func table<Value>(_ saved: [String: Value]) -> [String: Value] {
+            Dictionary(saved.map { (label($0), $1) }, uniquingKeysWith: { first, _ in first })
+        }
+        return NamingRequest(
+            jobID: jobID, labels: labels.map(label),
+            matches: table(matches).mapValues { match in
                 guard !match.isMatched else { return match }
                 var match = match
-                match.assignedName = SpeakerLabel.current(match.assignedName)
+                match.assignedName = label(match.assignedName)
                 return match
             },
-            speakingTimes: SpeakerLabel.current(try container.decode([String: Double].self, forKey: .speakingTimes)),
-            suggestedExclusions: Set(
-                (try container.decodeIfPresent(Set<String>.self, forKey: .suggestedExclusions) ?? [])
-                    .map(SpeakerLabel.current)))
+            speakingTimes: table(speakingTimes), suggestedExclusions: Set(suggestedExclusions.map(label)))
     }
 
     /// 照合の結果だけで決めた名前（自動確定・コマンド版の既定）。
@@ -73,16 +81,19 @@ package struct NamingDecision: Sendable, Equatable, Codable {
     /// 前の版で保存した（`excluded` の無い、前の呼び名の）ジョブも読めるようにする。
     package init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        let saved = try container.decode([String: String].self, forKey: .names)
-        // 名前を付けなかったラベルは、名前がラベルと同じ。両方をそろえて直す。
-        let names = saved.map { label, name in
-            (SpeakerLabel.current(label), name == label ? SpeakerLabel.current(name) : name)
-        }
-        self.init(
-            names: Dictionary(names, uniquingKeysWith: { first, _ in first }),
+        self = NamingDecision(
+            names: try container.decode([String: String].self, forKey: .names),
             confirmedByUser: try container.decode(Bool.self, forKey: .confirmedByUser),
-            excluded: Set(
-                (try container.decodeIfPresent(Set<String>.self, forKey: .excluded) ?? []).map(SpeakerLabel.current)))
+            excluded: try container.decodeIfPresent(Set<String>.self, forKey: .excluded) ?? []
+        ).relabeled { SpeakerLabel.current($0) }
+    }
+
+    /// ラベルを付け替える。名前を付けなかったラベルは名前もラベルのままなので、一緒に替える。
+    package func relabeled(_ label: (String) -> String) -> NamingDecision {
+        NamingDecision(
+            names: Dictionary(
+                names.map { (label($0), $1 == $0 ? label($1) : $1) }, uniquingKeysWith: { first, _ in first }),
+            confirmedByUser: confirmedByUser, excluded: Set(excluded.map(label)))
     }
 }
 
