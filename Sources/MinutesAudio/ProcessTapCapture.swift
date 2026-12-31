@@ -47,7 +47,6 @@ package final class ProcessTapCapture: @unchecked Sendable {
     private var procID: AudioDeviceIOProcID?
     private var outputListener: AudioObjectPropertyListenerBlock?
     private var running = false
-    private let rebuildState = OSAllocatedUnfairLock(initialState: RebuildState())
     /// ioQueue の上で使う、今の集約デバイス（周波数を読むため）。
     private var ioAggregateID = AudioObjectID(kAudioObjectUnknown)
     private var mono: [Float] = []
@@ -57,9 +56,9 @@ package final class ProcessTapCapture: @unchecked Sendable {
     package var longestSilenceSeconds: Double { ioQueue.sync { output.longestSilenceSeconds } }
     package var hasSound: Bool { ioQueue.sync { output.hasSound } }
     /// 作り直しを打ち切ったままか。
-    package var rebuildGaveUp: Bool { rebuildState.withLock { $0.gaveUp } }
+    package var rebuildGaveUp: Bool { retry.gaveUp }
     /// 録音のあいだに、作り直しを一度でも打ち切ったか。
-    package var rebuildInterrupted: Bool { rebuildState.withLock { $0.interrupted } }
+    package var rebuildInterrupted: Bool { retry.interrupted }
 
     package init(pids: [pid_t], writer: StreamingWAVWriter) {
         self.pids = pids
@@ -105,14 +104,7 @@ package final class ProcessTapCapture: @unchecked Sendable {
     private func retryBuild() {
         retry.start(
             on: controlQueue, build: { [self] in try build() },
-            succeeded: { [self] in rebuildState.withLock { $0.gaveUp = false } },
-            failed: { [self] in
-                logger.error("tap_rebuild_gave_up")
-                rebuildState.withLock {
-                    $0.gaveUp = true
-                    $0.interrupted = true
-                }
-            })
+            failed: { [self] in logger.error("tap_rebuild_gave_up") })
     }
 
     // MARK: - 組み立て（controlQueue の上）
@@ -291,12 +283,6 @@ package final class ProcessTapCapture: @unchecked Sendable {
         if AudioObjectGetPropertyData(device, &address, 0, nil, &size, &rate) == noErr, rate > 0 { return rate }
         return nil
     }
-}
-
-/// 作り直しの打ち切り。`controlQueue` が書き、ほかのスレッドは読むだけ。
-private struct RebuildState: Sendable {
-    var gaveUp = false
-    var interrupted = false
 }
 
 /// スリープ中も進む時計（`mach_continuous_time`）の秒。2 本のずれと、空白の埋め方に使う。

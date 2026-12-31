@@ -1,5 +1,6 @@
 import Foundation
 import MinutesCore
+import os
 
 /// 受け取り側は ioQueue だけ。書き込みと WAV の同期は別の直列キューで順に行う。
 /// stop で受け取りを止めた後に drain してから、呼び出し元が WAV を閉じる。
@@ -82,16 +83,26 @@ final class CaptureOutput: @unchecked Sendable {
 }
 
 /// controlQueue 上だけで使う。別の再構築や停止が先に入ったら古い再試行を無効にする。
+/// 打ち切りの記録だけは、ほかのスレッドからも読める。
 final class CaptureRetry: @unchecked Sendable {
+    private struct Outcome {
+        var gaveUp = false
+        var interrupted = false
+    }
+
     private var generation = 0
+    private let outcome = OSAllocatedUnfairLock(initialState: Outcome())
+
+    /// 打ち切ったまま、作り直せていないか。
+    var gaveUp: Bool { outcome.withLock { $0.gaveUp } }
+    /// 一度でも打ち切ったか。そのあと作り直せても、間の音は欠けている。
+    var interrupted: Bool { outcome.withLock { $0.interrupted } }
 
     func cancel() { generation += 1 }
 
     func start(
         on queue: DispatchQueue, delays: ArraySlice<Double> = [0.3, 0.6, 1.2, 2, 2],
-        build: @escaping @Sendable () throws -> Void,
-        succeeded: @escaping @Sendable () -> Void = {},
-        failed: @escaping @Sendable () -> Void
+        build: @escaping @Sendable () throws -> Void, failed: @escaping @Sendable () -> Void
     ) {
         dispatchPrecondition(condition: .onQueue(queue))
         cancel()
@@ -101,10 +112,11 @@ final class CaptureRetry: @unchecked Sendable {
             do {
                 try build()
                 guard generation == current else { return }
-                succeeded()
+                outcome.withLock { $0.gaveUp = false }
             } catch {
                 guard generation == current else { return }
                 guard let delay = remaining.first else {
+                    outcome.withLock { $0 = Outcome(gaveUp: true, interrupted: true) }
                     failed()
                     return
                 }

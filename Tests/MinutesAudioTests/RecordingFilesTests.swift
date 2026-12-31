@@ -173,31 +173,27 @@ import os
         #expect(calls.withLock { $0 } == [1, 2, 3])
     }
 
-    @Test func rebuildRetryReportsGiveUpAndRecovery() {
+    @Test func rebuildRetryRemembersGiveUpAndRecovery() {
         let control = DispatchQueue(label: "test.retry.status")
         let retry = CaptureRetry()
-        let events = OSAllocatedUnfairLock(initialState: [String]())
+        let failures = OSAllocatedUnfairLock(initialState: 0)
         control.sync {
-            retry.start(
-                on: control, delays: [],
-                build: { throw CaptureError.noInputDevice },
-                succeeded: { events.withLock { $0.append("ok") } },
-                failed: { events.withLock { $0.append("gave-up") } })
-            retry.start(
-                on: control, delays: [],
-                build: {},
-                succeeded: { events.withLock { $0.append("recovered") } },
-                failed: { events.withLock { $0.append("late") } })
             retry.start(
                 on: control, delays: [],
                 build: {
                     retry.cancel()
                     throw CaptureError.noInputDevice
-                },
-                succeeded: { Issue.record("停止後に成功した") },
-                failed: { Issue.record("停止後に打ち切った") })
+                }, failed: { Issue.record("停止後に打ち切った") })
+            #expect(!retry.gaveUp && !retry.interrupted)
+            retry.start(
+                on: control, delays: [], build: { throw CaptureError.noInputDevice },
+                failed: { failures.withLock { $0 += 1 } })
+            #expect(retry.gaveUp && retry.interrupted)
+            // 作り直せたら案内は消すが、間の音が欠けたことは残す。
+            retry.start(on: control, delays: [], build: {}, failed: { Issue.record("成功したのに打ち切った") })
+            #expect(!retry.gaveUp && retry.interrupted)
         }
-        #expect(events.withLock { $0 } == ["gave-up", "recovered"])
+        #expect(failures.withLock { $0 } == 1)
     }
 
     @Test func repairFixesHeaderAfterCrash() throws {

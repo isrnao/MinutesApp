@@ -57,51 +57,27 @@ package final class RecordingSession: Sendable {
         self.title = title
         self.appName = appName
         self.startedAt = startedAt
-        var createdMarker = false
-        var createdApp = false
-        var createdMic = false
-        func abandonCreatedFiles() {
-            if createdMic { try? FileManager.default.removeItem(at: files.mic) }
-            if createdApp { try? FileManager.default.removeItem(at: files.app) }
-            if createdMarker { try? FileManager.default.removeItem(at: files.marker) }
+        // この初期化で作ったファイル。名前に録音の ID が入るので、ほかの録音のファイルとは重ならない。
+        var created: [URL] = []
+        func abandon(_ reason: CaptureError) -> CaptureError {
+            for url in created { try? FileManager.default.removeItem(at: url) }
+            return reason
         }
-        do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        } catch {
+        do { try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true) } catch {
             throw .folderUnavailable
         }
+        do { try SecureFile.write(Data(id.uuidString.utf8), to: files.marker) } catch { throw .markerUnwritable }
+        created.append(files.marker)
+        guard let lease = try? openLease(files.marker) else { throw abandon(.lockUnavailable) }
+        markerLease = lease
         do {
-            try SecureFile.write(Data(id.uuidString.utf8), to: files.marker)
-            createdMarker = true
-        } catch {
-            throw .markerUnwritable
-        }
-        do {
-            guard let lease = try openLease(files.marker) else { throw CaptureError.lockUnavailable }
-            markerLease = lease
-        } catch let error as CaptureError {
-            abandonCreatedFiles()
-            throw error
-        } catch {
-            abandonCreatedFiles()
-            throw .lockUnavailable
-        }
-        do {
-            appWriter = try StreamingWAVWriter(url: files.app)
-            createdApp = true
-        } catch {
             // 見出しまで書けずに落ちても、作りかけの WAV を残さない。
-            createdApp = FileManager.default.fileExists(atPath: files.app.path)
-            abandonCreatedFiles()
-            throw .wavUnwritable
-        }
-        do {
+            created.append(files.app)
+            appWriter = try StreamingWAVWriter(url: files.app)
+            created.append(files.mic)
             micWriter = try StreamingWAVWriter(url: files.mic)
-            createdMic = true
         } catch {
-            createdMic = FileManager.default.fileExists(atPath: files.mic.path)
-            abandonCreatedFiles()
-            throw .wavUnwritable
+            throw abandon(.wavUnwritable)
         }
         var warnings: [MeetingWarning] = []
         let mic = MicCapture(writer: micWriter)
