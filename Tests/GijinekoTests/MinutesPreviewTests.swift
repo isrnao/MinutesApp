@@ -73,7 +73,7 @@ import Testing
             | 共有 | B |  |
             """, transcript: transcript, name: "架空")
         let loaded = await MinutesPreview.read(url)
-        let rendered = try #require(loaded).render()
+        let rendered = try #require(loaded).text
         #expect(rendered.string.hasPrefix("定例会\n日付: 12月1日\n時刻: 10時"))
         #expect(rendered.string.contains("•  来週公開\n•  次回は金曜日"))
         #expect(rendered.string.contains("確認\n\n明日\n共有\nB\n\n"))

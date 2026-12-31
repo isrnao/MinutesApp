@@ -52,7 +52,7 @@ final class LibraryModel {
         var lookup: @concurrent @Sendable (URL, String) async -> SavedMeeting? = { root, name in
             (try? await LibraryIO.run { _ in MeetingLibrary(root: root).meeting(named: name) }) ?? nil
         }
-        var read: @concurrent @Sendable (URL, MeetingFileKind) async -> MinutesPreview? = MinutesPreview.read
+        var read: @concurrent @Sendable (URL, MeetingFileKind) async -> PreviewDocument? = MinutesPreview.read
         var plan: @concurrent @Sendable (URL, TrashKind, String) async -> Result<TrashPlan, TrashRefusal> = {
             root, kind, name in
             let result = try? await LibraryIO.run { _ in
@@ -176,7 +176,7 @@ final class LibraryModel {
     // MARK: - 開く・閉じる
 
     /// 完成した議事録を開く。本文を先に出し、録音の有無はその会議だけを調べる。一覧は読まない。
-    func open(_ preview: MinutesPreview, at url: URL) {
+    func open(_ loaded: PreviewDocument, at url: URL) {
         isOpen = true
         let same = shown?.url == url && shown?.meeting != nil
         let previous = same ? shown?.meeting : nil
@@ -184,7 +184,7 @@ final class LibraryModel {
         if !same { playback.unload() }
         let location = MeetingLibrary.location(of: url)
         shown = Shown(url: url, location: location, meeting: previous, isCurrent: isCurrent(location?.root))
-        document = .text(preview.document(keepsPosition: same))
+        document = .text(loaded.keepingPosition(same))
         textFocusRequest += 1
         guard let location else { return }
         let id = showID
@@ -290,10 +290,10 @@ final class LibraryModel {
         let id = showID
         // 投げたままにする Task: このモデルが持ち、別の会議を選ぶか閉じたら取り消す。
         reading = Task { [weak self, environment] in
-            let preview = await environment.read(file.url, file.kind)
+            let loaded = await environment.read(file.url, file.kind)
             guard let self, !Task.isCancelled, id == self.showID else { return }
             self.document =
-                preview.map { .text($0.document(keepsPosition: keepsPosition)) } ?? .failed(DocumentProblem(file.url))
+                loaded.map { .text($0.keepingPosition(keepsPosition)) } ?? .failed(DocumentProblem(file.url))
         }
     }
 
