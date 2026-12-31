@@ -106,10 +106,46 @@ import Testing
         let result = SpeakerAssigner.label(
             lines,
             topology: .remoteOnly(Diarization(turns: [turn(0, 1, "話者1")])),
-            names: ["話者1": "田中"],
+            names: ["相手側の話者1": "田中"],
             micLabel: "自分"
         )
         #expect(result.map(\.speaker) == ["田中", "自分"])
+        // 保存済みの前置きなしキーでも、相手側の話者として名前を付ける。
+        let saved = SpeakerAssigner.label(
+            lines,
+            topology: .remoteOnly(Diarization(turns: [turn(0, 1, "話者1")])),
+            names: ["話者1": "田中"],
+            micLabel: "自分"
+        )
+        #expect(saved.map(\.speaker) == ["田中", "自分"])
+        let excluded = SpeakerAssigner.label(
+            lines,
+            topology: .remoteOnly(Diarization(turns: [turn(0, 1, "話者1")])),
+            names: ["相手側の話者1": "相手側の話者1"],
+            micLabel: "自分",
+            excluded: ["相手側の話者1"]
+        )
+        #expect(excluded.map(\.text) == ["自分"])
+    }
+
+    @Test func labelLocalOnlyUsesPrefixedMicrophoneNames() {
+        let lines = SpeakerAssigner.mergeTracks(
+            remote: [line(0, 1, "相手")], local: [line(5, 6, "自分")], micDelay: 0, micLabel: "自分")
+        let named = SpeakerAssigner.label(
+            lines,
+            topology: .localOnly(Diarization(turns: [turn(5, 6, "話者1")])),
+            names: ["マイク側の話者1": "佐藤"],
+            micLabel: "自分"
+        )
+        #expect(named.map(\.speaker) == ["相手側", "佐藤"])
+        let excluded = SpeakerAssigner.label(
+            lines,
+            topology: .localOnly(Diarization(turns: [turn(5, 6, "話者1")])),
+            names: [:],
+            micLabel: "自分",
+            excluded: ["マイク側の話者1"]
+        )
+        #expect(excluded.map(\.text) == ["相手"])
     }
 
     @Test func labelSingleMergesConsecutiveLines() {

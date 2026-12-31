@@ -124,18 +124,98 @@ package enum LabelingPlan: Sendable, Codable, Equatable {
     func microphoneLabels(_ labels: some Sequence<String>) -> Set<String> {
         switch self {
         case .bothSides: Set(labels.filter { SpeakerKey(encoded: $0).side == .local })
-        case .localOnly: Set(labels)
+        case .localOnly:
+            // 正式ラベルは前置き付き。保存済みの前置きなしもマイク側として扱う。
+            Set(
+                labels.filter {
+                    let side = SpeakerKey(encoded: $0).side
+                    return side == .local || side == .single
+                })
         case .single, .remoteOnly, .none: []
         }
     }
 
-    /// 照合と名前付けに使う、まとめた結果。片方だけのときは前置きの無いもの。
+    /// 照合と名前付けに使う、まとめた結果。2 本の録音では、片側だけ成功しても前置きを付ける。
     var combined: Diarization? {
         switch self {
-        case .single(let diarization), .remoteOnly(let diarization), .localOnly(let diarization): diarization
+        case .single(let diarization): diarization
+        case .remoteOnly(let diarization): diarization.prefixed(.remote)
+        case .localOnly(let diarization): diarization.prefixed(.local)
         case .bothSides(let remote, let local): Diarization.mergingTracks(remote: remote, local: local)
         case .none: nil
         }
+    }
+
+    /// 旧ラベルを今の呼び方に直し、2 本で片側だけ成功したときの前置きなしの番号を、その側の正式ラベルにする。
+    /// 両側成功では、前置きなしの同じ番号をどちらかの側へ寄せない。人の名前は変えない。
+    func officialLabel(_ label: String) -> String {
+        let current = SpeakerLabel.current(label)
+        let key = SpeakerKey(encoded: current)
+        guard key.side == .single, key.id.wholeMatch(of: /話者\d+/) != nil else { return current }
+        switch self {
+        case .remoteOnly: return SpeakerKey(side: .remote, id: key.id).encoded
+        case .localOnly: return SpeakerKey(side: .local, id: key.id).encoded
+        case .single, .bothSides, .none: return current
+        }
+    }
+
+    /// すでに正式な前置き付きがあるときは、前置きなしから寄せた値で上書きしない。
+    func alignedTable<Value>(_ table: [String: Value]) -> [String: Value] {
+        var result: [String: Value] = [:]
+        for (label, value) in table {
+            let official = officialLabel(label)
+            if official == SpeakerLabel.current(label) { result[official] = value }
+        }
+        for (label, value) in table {
+            let official = officialLabel(label)
+            if result[official] == nil { result[official] = value }
+        }
+        return result
+    }
+
+    func alignedLabels(_ labels: some Sequence<String>) -> [String] {
+        var seen: Set<String> = []
+        var result: [String] = []
+        for label in labels {
+            let official = officialLabel(label)
+            if seen.insert(official).inserted { result.append(official) }
+        }
+        return result
+    }
+
+    func aligned(_ request: NamingRequest) -> NamingRequest {
+        NamingRequest(
+            jobID: request.jobID,
+            labels: alignedLabels(request.labels),
+            matches: alignedTable(request.matches).mapValues { match in
+                guard !match.isMatched else { return match }
+                var match = match
+                match.assignedName = officialLabel(match.assignedName)
+                return match
+            },
+            speakingTimes: alignedTable(request.speakingTimes),
+            suggestedExclusions: Set(alignedLabels(request.suggestedExclusions)))
+    }
+
+    func aligned(_ decision: NamingDecision) -> NamingDecision {
+        var names: [String: String] = [:]
+        func take(_ label: String, _ name: String, overwrite: Bool) {
+            let official = officialLabel(label)
+            guard overwrite || names[official] == nil else { return }
+            // 名前を付けなかったラベルは、名前がラベルと同じ。正式ラベルへそろえる。
+            names[official] =
+                name == label || name == SpeakerLabel.current(label) ? officialLabel(name) : name
+        }
+        for (label, name) in decision.names where officialLabel(label) == SpeakerLabel.current(label) {
+            take(label, name, overwrite: true)
+        }
+        for (label, name) in decision.names where officialLabel(label) != SpeakerLabel.current(label) {
+            take(label, name, overwrite: false)
+        }
+        return NamingDecision(
+            names: names,
+            confirmedByUser: decision.confirmedByUser,
+            excluded: Set(alignedLabels(decision.excluded)))
     }
 }
 
@@ -153,6 +233,46 @@ package struct AnalyzedJob: Sendable, Codable, Equatable {
     package var stageSeconds: [String: Double]
     package var transcriptPath: String
     package var workerPeakBytes: UInt64? = nil
+}
+
+extension AnalyzedJob {
+    private enum CodingKeys: String, CodingKey {
+        case spec, name, viability, echo, segments, plan, naming, warnings, stageSeconds, transcriptPath,
+            workerPeakBytes
+    }
+
+    /// 片側だけ話者分離できた保存済みの依頼は、前置きなしの番号をその側の正式ラベルにする。
+    package init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            spec: try container.decode(JobSpec.self, forKey: .spec),
+            name: try container.decode(String.self, forKey: .name),
+            viability: try container.decode(UsableTracks.self, forKey: .viability),
+            echo: try container.decode(EchoReport.self, forKey: .echo),
+            segments: try container.decode([TranscriptSegment].self, forKey: .segments),
+            plan: try container.decode(LabelingPlan.self, forKey: .plan),
+            naming: try container.decodeIfPresent(NamingRequest.self, forKey: .naming),
+            warnings: try container.decode([String].self, forKey: .warnings),
+            stageSeconds: try container.decode([String: Double].self, forKey: .stageSeconds),
+            transcriptPath: try container.decode(String.self, forKey: .transcriptPath),
+            workerPeakBytes: try container.decodeIfPresent(UInt64.self, forKey: .workerPeakBytes))
+        if let naming { self.naming = plan.aligned(naming) }
+    }
+
+    package func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(spec, forKey: .spec)
+        try container.encode(name, forKey: .name)
+        try container.encode(viability, forKey: .viability)
+        try container.encode(echo, forKey: .echo)
+        try container.encode(segments, forKey: .segments)
+        try container.encode(plan, forKey: .plan)
+        try container.encodeIfPresent(naming, forKey: .naming)
+        try container.encode(warnings, forKey: .warnings)
+        try container.encode(stageSeconds, forKey: .stageSeconds)
+        try container.encode(transcriptPath, forKey: .transcriptPath)
+        try container.encodeIfPresent(workerPeakBytes, forKey: .workerPeakBytes)
+    }
 }
 
 /// 終わったジョブの記録（会議名は入れない）。

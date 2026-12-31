@@ -879,9 +879,13 @@ actor Counter {
                 app: try FakeAudio.input(in: root, name: "app.wav"),
                 mic: try FakeAudio.input(in: root, name: "mic.wav"), micDelay: 0))
         var job = try await runner.analyze(spec).get()
-        job.plan = .localOnly(Diarization(turns: [], embeddings: ["S": [1, 0]]))
+        job.plan = .localOnly(Diarization(turns: [], embeddings: ["話者1": [1, 0]]))
         job.echo.affected = true
-        _ = await runner.finish(job, decision: NamingDecision(names: ["S": "甲"], confirmedByUser: true))
+        _ = await runner.finish(
+            job, decision: NamingDecision(names: ["マイク側の話者1": "甲"], confirmedByUser: true))
+        #expect(try await deps.speakers.load().isEmpty)
+        // 保存済みの前置きなしラベルでも、エコーの影響があるマイク側は覚えない。
+        _ = await runner.finish(job, decision: NamingDecision(names: ["話者1": "甲"], confirmedByUser: true))
         #expect(try await deps.speakers.load().isEmpty)
     }
 
@@ -898,7 +902,7 @@ actor Counter {
         let transcript = try String(contentsOfFile: try #require(report.transcriptPath), encoding: .utf8)
         #expect(report.viability == .microphoneExcluded)
         #expect(!report.echo.measured)
-        #expect(transcript == "[00:00] 話者1: クロードの話")
+        #expect(transcript == "[00:00] 相手側の話者1: クロードの話")
     }
 
     @Test func suggestsExcludingMicSpeakersThatAreNotMe() {

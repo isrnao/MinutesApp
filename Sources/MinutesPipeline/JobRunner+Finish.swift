@@ -11,17 +11,19 @@ extension JobRunner {
         let output = output(for: job.spec)
         var warnings = job.warnings
         var stageSeconds = job.stageSeconds
-        let names = decision?.names ?? [:]
+        // 保存済みの前置きなしラベルは、片側成功ならその側の正式ラベルにしてから名前と除外に使う。
+        let aligned = decision.map(job.plan.aligned)
+        let names = aligned?.names ?? [:]
 
-        if let decision, decision.confirmedByUser, let combined = job.plan.combined {
+        if let aligned, aligned.confirmedByUser, let combined = job.plan.combined {
             await learnVoices(
-                decision, jobID: job.spec.id, combined: combined,
+                aligned, jobID: job.spec.id, combined: combined,
                 echoLabels: job.echo.affected ? job.plan.microphoneLabels(combined.embeddings.keys) : [],
                 warnings: &warnings)
         }
 
         let (transcript, canGenerate) = finalTranscript(
-            job, names: names, excluded: decision?.excluded ?? [], warnings: &warnings)
+            job, names: names, excluded: aligned?.excluded ?? [], warnings: &warnings)
         var report = JobReport(
             jobID: job.spec.id, name: job.name, state: "done", error: nil, warnings: warnings,
             transcriptPath: job.transcriptPath, protocolPath: nil, echo: job.echo, viability: job.viability,

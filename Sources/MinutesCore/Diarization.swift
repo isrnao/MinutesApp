@@ -98,19 +98,26 @@ public struct SpeakerKey: Sendable, Equatable, Hashable {
 }
 
 extension Diarization {
+    /// ラベルにどちらの音声かの前置きを付ける。すでに前置きがあるものはそのまま。
+    package func prefixed(_ side: SpeakerKey.Side) -> Diarization {
+        guard side != .single else { return self }
+        let key = { (label: String) -> String in
+            let parsed = SpeakerKey(encoded: label)
+            guard parsed.side == .single else { return label }
+            return SpeakerKey(side: side, id: parsed.id).encoded
+        }
+        return Diarization(
+            turns: turns.map { Turn(start: $0.start, end: $0.end, speaker: key($0.speaker)) },
+            speakingTimes: Dictionary(
+                speakingTimes.map { (key($0.key), $0.value) }, uniquingKeysWith: { first, _ in first }),
+            embeddings: Dictionary(embeddings.map { (key($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
+        )
+    }
+
     /// 2 本の話者分離をまとめる。ラベルにどちらの音声かの前置きを付けて、開始の順に並べる。
     package static func mergingTracks(remote: Diarization, local: Diarization) -> Diarization {
-        func prefixed(_ diarization: Diarization, _ side: SpeakerKey.Side) -> Diarization {
-            let key = { (label: String) in SpeakerKey(side: side, id: label).encoded }
-            return Diarization(
-                turns: diarization.turns.map { Turn(start: $0.start, end: $0.end, speaker: key($0.speaker)) },
-                speakingTimes: Dictionary(
-                    uniqueKeysWithValues: diarization.speakingTimes.map { (key($0.key), $0.value) }),
-                embeddings: Dictionary(uniqueKeysWithValues: diarization.embeddings.map { (key($0.key), $0.value) })
-            )
-        }
-        let app = prefixed(remote, .remote)
-        let mic = prefixed(local, .local)
+        let app = remote.prefixed(.remote)
+        let mic = local.prefixed(.local)
         // 開始が同じなら並べる前の順（相手側が先）を保つ。
         let turns = (app.turns + mic.turns).enumerated()
             .sorted {

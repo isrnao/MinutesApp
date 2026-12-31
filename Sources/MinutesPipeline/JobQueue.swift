@@ -361,6 +361,9 @@ package actor JobQueue {
         if entry.state == .waiting {
             entry.analyzed = nil
             entry.decision = nil
+        } else if let plan = entry.analyzed?.plan, let decision = entry.decision {
+            // 名前が決まって仕上げ待ちの、前置きなしラベルも正式ラベルへそろえる。
+            entry.decision = plan.aligned(decision)
         }
         return entry
     }

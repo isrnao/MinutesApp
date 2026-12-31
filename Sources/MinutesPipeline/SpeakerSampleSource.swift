@@ -24,9 +24,12 @@ extension AnalyzedJob {
                 label: label, turns: combined.turns, url: side == .local ? mic : app, offset: side == .local ? delay : 0
             )
         case (.dual(let app, _, _), .remoteOnly(let diarization)):
-            return source(label: label, turns: diarization.turns, url: app, offset: 0)
+            return source(
+                label: sampleLabel(label, side: .remote), turns: diarization.turns, url: app, offset: 0)
         case (.dual(_, let mic, let rawDelay), .localOnly(let diarization)):
-            return source(label: label, turns: diarization.turns, url: mic, offset: MicDelay.clamped(rawDelay))
+            return source(
+                label: sampleLabel(label, side: .local), turns: diarization.turns, url: mic,
+                offset: MicDelay.clamped(rawDelay))
         default:
             return nil
         }
@@ -35,5 +38,12 @@ extension AnalyzedJob {
     private func source(label: String, turns: [Diarization.Turn], url: URL, offset: Double) -> SpeakerSampleSource? {
         guard let turn = SpeakerSample.select(label: label, turns: turns) else { return nil }
         return SpeakerSampleSource(url: url, start: max(0, turn.start - offset), end: max(0, turn.end - offset))
+    }
+
+    /// 片側だけの区間は前置きなしで保存してある。正式ラベルと、保存済みの前置きなしの両方で探す。
+    private func sampleLabel(_ label: String, side: SpeakerKey.Side) -> String {
+        let key = SpeakerKey(encoded: label)
+        if key.side == side || key.side == .single { return key.id }
+        return label
     }
 }
