@@ -37,6 +37,46 @@ import Testing
         #expect(RecordingMetadata(contentsOf: files.meta)?.micDelaySeconds == 0)
     }
 
+    /// 前の版の録音中に落ちても、更新した後の起動で拾い直す。
+    @Test func recoversRecordingFromTheFormerVersion() throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let files = try crashedRecording("定例")
+        for (url, former) in [(files.app, "_app.wav"), (files.mic, "_mic.wav"), (files.marker, "_recording.marker")] {
+            try FileManager.default.moveItem(at: url, to: directory.appendingPathComponent("定例" + former))
+        }
+        let recovered = try #require(RecordingRecovery.recover(in: directory).first)
+        #expect(recovered.files.app.lastPathComponent == "定例_app.wav")
+        #expect(try AudioFileReader.readModelAudio(recovered.files.mix).count == 32_000)
+        #expect(FileManager.default.fileExists(atPath: directory.appendingPathComponent("定例_mix.wav").path))
+        #expect(!FileManager.default.fileExists(atPath: files.mix.path))
+    }
+
+    /// 前の版が覚えた声と処理時間の記録を、名前を替えて使い続ける。前のファイルは残さない。
+    @Test func formerDataFilesAreRenamedOnce() async throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let speakers = directory.appendingPathComponent("speakers.json")
+        let timing = directory.appendingPathComponent("stage_timing.jsonl")
+        try await SpeakerStore(url: speakers).save([KnownVoice(name: "佐藤")])
+        try Data("{}\n".utf8).write(to: timing)
+        // 読むだけなら、前の名前のまま使う（動いているほかの版のファイルを動かさない）。
+        #expect(try await PipelineConfiguration.speakers(in: directory).load().map(\.name) == ["佐藤"])
+        #expect(PipelineConfiguration.stageTimingURL(in: directory) == timing)
+        #expect(FileManager.default.fileExists(atPath: speakers.path))
+
+        PipelineConfiguration.renameFormerDataFiles(in: directory)
+        #expect(try await PipelineConfiguration.speakers(in: directory).load().map(\.name) == ["佐藤"])
+        #expect(PipelineConfiguration.stageTimingURL(in: directory).lastPathComponent == "processing_times.jsonl")
+        #expect(
+            Set(try FileManager.default.contentsOfDirectory(atPath: directory.path))
+                == ["voices.json", "processing_times.jsonl"])
+        // 今のファイルがあれば、前の名前のファイルで上書きしない。
+        try await SpeakerStore(url: speakers).save([KnownVoice(name: "田中")])
+        PipelineConfiguration.renameFormerDataFiles(in: directory)
+        #expect(try await PipelineConfiguration.speakers(in: directory).load().map(\.name) == ["佐藤"])
+        #expect(FileManager.default.fileExists(atPath: speakers.path))
+    }
+
     @Test func skipsRecordingStillBeingWritten() throws {
         defer { try? FileManager.default.removeItem(at: directory) }
         let files = try crashedRecording("live")
@@ -72,7 +112,7 @@ import Testing
     @Test func micStartingFirstPadsTheAppTrack() throws {
         defer { try? FileManager.default.removeItem(at: directory) }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let url = directory.appendingPathComponent("x_app.wav")
+        let url = directory.appendingPathComponent("x_相手側.wav")
         let writer = try StreamingWAVWriter(url: url)
         try [Float](repeating: 0.5, count: 1_600).withUnsafeBufferPointer { try writer.append($0) }
         try writer.close()
@@ -112,7 +152,7 @@ import Testing
     @Test func builtInTemplateAndBenchmarkAreIndependent() throws {
         var config = PipelineConfiguration(outputRoot: directory, dataDirectory: directory)
         let deps = try Composition.dependencies(config)
-        #expect(deps.template.contains("{LANGUAGE}"))
+        #expect(deps.template.contains("{言語}"))
         #expect(deps.template.contains("議事録"))
         config.templateURL = directory.appendingPathComponent("missing.md")
         #expect(throws: CompositionError.templateUnreadable) { try Composition.dependencies(config) }

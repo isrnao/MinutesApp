@@ -10,7 +10,7 @@ import Testing
         let estimator = ProcessingEstimator()
         #expect(estimator.expectedSeconds(.transcribing, audioSeconds: tenMinutes) == 38)
         #expect(estimator.expectedSeconds(.diarizing, audioSeconds: tenMinutes) == 14)
-        #expect(estimator.expectedSeconds(.generatingProtocol, audioSeconds: tenMinutes) == 85)
+        #expect(estimator.expectedSeconds(.generatingMinutes, audioSeconds: tenMinutes) == 85)
         #expect(estimator.expectedSeconds(.transcribing, audioSeconds: 3600) == 213)
     }
 
@@ -22,15 +22,15 @@ import Testing
         #expect(start.remainingMinutes == 3)
 
         // 前の 2 段階の 52 秒と、議事録の 40 秒で、137 秒のうち 92 秒。残りは 45 秒。
-        let writing = estimator.progress(.running(.generatingProtocol, elapsed: 40), audioSeconds: tenMinutes)
+        let writing = estimator.progress(.running(.generatingMinutes, elapsed: 40), audioSeconds: tenMinutes)
         #expect(writing.percent == 67)
-        #expect(writing.step == .generatingProtocol)
+        #expect(writing.step == .generatingMinutes)
         #expect(writing.remainingMinutes == 0)
     }
 
     @Test func overdueStopsBelowCompletion() {
         let estimator = ProcessingEstimator()
-        let late = estimator.progress(.running(.generatingProtocol, elapsed: 200), audioSeconds: tenMinutes)
+        let late = estimator.progress(.running(.generatingMinutes, elapsed: 200), audioSeconds: tenMinutes)
         #expect(late.percent == Tuning.progressPercentCap)
         #expect(late.remainingMinutes == nil)
         #expect(late.overdue)

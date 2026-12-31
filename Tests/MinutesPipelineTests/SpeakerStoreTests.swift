@@ -8,7 +8,7 @@ import Testing
     @Test func resumingAfterSavingVoicesDoesNotLearnTwice() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let url = directory.appendingPathComponent("speakers.json")
+        let url = directory.appendingPathComponent("voices.json")
         func apply(_ id: UUID) async throws {
             _ = try await SpeakerStore(url: url).learn(
                 jobID: id, mapping: ["A": "甲", "B": "甲", "C": "乙"],
@@ -32,7 +32,7 @@ import Testing
     @Test func editsPreserveVoiceUntilExplicitlyCleared() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let store = SpeakerStore(url: directory.appendingPathComponent("speakers.json"))
+        let store = SpeakerStore(url: directory.appendingPathComponent("voices.json"))
         let added = try await store.edit(.add(" 甲 "), snapshot: [])
         #expect(added == [KnownVoice(name: "甲", embeddings: [])])
         _ = try await store.learn(
@@ -59,7 +59,7 @@ import Testing
     @Test func rejectsInvalidEditsAndUnreadableFiles() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let url = directory.appendingPathComponent("speakers.json")
+        let url = directory.appendingPathComponent("voices.json")
         let store = SpeakerStore(url: url)
         let first = try await store.edit(.add("甲"), snapshot: [])
         let both = try await store.edit(.add("乙"), snapshot: first)

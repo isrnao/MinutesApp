@@ -34,7 +34,7 @@ import Testing
         (86, "議事録の作成に時間がかかっています"),
     ])
     func writingShowsRemainingTimeUntilOverdue(elapsed: Double, expected: String) {
-        #expect(summary(running(.generatingProtocol, elapsed: elapsed)).lines == [expected])
+        #expect(summary(running(.generatingMinutes, elapsed: elapsed)).lines == [expected])
     }
 
     @Test func overdueNamesTheStep() {
@@ -44,7 +44,7 @@ import Testing
 
     @Test func unknownRemainingTimeIsNotInvented() {
         let unknown = ProcessingProgress(
-            step: .generatingProtocol, percent: 40, remainingMinutes: nil, overdue: false)
+            step: .generatingMinutes, percent: 40, remainingMinutes: nil, overdue: false)
         #expect(summary(unknown).lines == ["議事録を作成中"])
     }
 
@@ -66,9 +66,9 @@ import Testing
 
     @Test func queuedMeetingsHideTheRemainingTime() {
         #expect(
-            summary(running(.generatingProtocol, elapsed: 0), queued: 2).lines == ["議事録を作成中　ほか2件待ち"])
+            summary(running(.generatingMinutes, elapsed: 0), queued: 2).lines == ["議事録を作成中　ほか2件待ち"])
         #expect(
-            summary(running(.generatingProtocol, elapsed: 86), queued: 2).lines == [
+            summary(running(.generatingMinutes, elapsed: 86), queued: 2).lines == [
                 "議事録の作成に時間がかかっています", "ほか2件待ち",
             ])
     }
@@ -86,7 +86,7 @@ import Testing
         let waiting = ProcessingEstimator().progress(.awaitingNames, audioSeconds: 600)
         let steps = [
             summary(running(.diarizing, elapsed: 0)), summary(waiting, awaitingNames: 1, busy: false),
-            summary(running(.generatingProtocol, elapsed: 0)), summary(nil, busy: false),
+            summary(running(.generatingMinutes, elapsed: 0)), summary(nil, busy: false),
         ]
         #expect(steps.map(\.namingTitle) == [nil, "話者を確認…", nil, nil])
         #expect(steps.map(\.lines) == [["話者ごとに整理中"], [], ["議事録を作成中・残り約2分"], []])
@@ -104,7 +104,7 @@ import Testing
     }
 
     @Test func iconFollowsThePriority() {
-        let writing = running(.generatingProtocol, elapsed: 0)
+        let writing = running(.generatingMinutes, elapsed: 0)
         #expect(
             icon(recording: true, permissionMissing: true, watching: true, progress: writing, awaitingNames: 1)
                 == .recording)
@@ -119,8 +119,8 @@ import Testing
     @Test func artworkFollowsTheStageEvenWithoutAnEstimate() {
         #expect(icon(progress: running(.transcribing, elapsed: 0), busy: true) == .processing)
         #expect(icon(progress: running(.diarizing, elapsed: 0), busy: true) == .diarizing)
-        #expect(icon(progress: running(.generatingProtocol, elapsed: 86), busy: true) == .writing)
-        let unknown = ProcessingProgress(step: .generatingProtocol, percent: 40, remainingMinutes: nil, overdue: false)
+        #expect(icon(progress: running(.generatingMinutes, elapsed: 86), busy: true) == .writing)
+        let unknown = ProcessingProgress(step: .generatingMinutes, percent: 40, remainingMinutes: nil, overdue: false)
         #expect(icon(progress: unknown) == .writing)
         #expect(icon(watching: true, busy: true) == .processing)
         let waiting = ProcessingEstimator().progress(.awaitingNames, audioSeconds: 600)
@@ -141,7 +141,7 @@ import Testing
     }
 
     @Test func voiceOverHearsStateAndActionWithoutPercent() {
-        let writing = summary(running(.generatingProtocol, elapsed: 0))
+        let writing = summary(running(.generatingMinutes, elapsed: 0))
         #expect(
             MenuBarIcon.accessibilityLabel(
                 recording: false, permissionProblem: nil, watching: true, summary: writing)

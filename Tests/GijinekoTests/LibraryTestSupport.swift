@@ -16,13 +16,13 @@ struct SampleFolder {
     var library: MeetingLibrary { MeetingLibrary(root: root) }
 
     init() throws {
-        for folder in [output.protocolsDirectory, output.recordingsDirectory] {
+        for folder in [output.minutesDirectory, output.recordingsDirectory] {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         }
     }
 
     func remove() { try? FileManager.default.removeItem(at: root) }
-    func url(_ kind: MeetingFileKind, _ name: String) -> URL { library.url(of: kind, name: name) }
+    func url(_ kind: MeetingFileKind, _ name: String) -> URL { library.locations(of: kind, name: name)[0] }
     func meeting(_ name: String) throws -> SavedMeeting { try #require(library.meeting(named: name)) }
 
     @discardableResult

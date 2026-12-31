@@ -173,11 +173,9 @@ package enum RecordingRecovery {
         let fileManager = FileManager.default
         var deferred: [String: Date] = [:]
         guard let names = try? fileManager.contentsOfDirectory(atPath: directory.path) else { return Scan() }
-        let recordings = names.filter { $0.hasSuffix("_recording.marker") }.sorted().compactMap {
-            marker -> FinishedRecording? in
+        let recordings = names.sorted().compactMap { marker -> FinishedRecording? in
+            guard let (name, files) = RecordingFiles.marked(by: marker, in: directory) else { return nil }
             if let retry, retry[marker] == nil { return nil }
-            let name = String(marker.dropLast("_recording.marker".count))
-            let files = RecordingFiles(directory: directory, name: name)
             guard let lease = try? FileLease(at: files.marker, create: false) else { return nil }
             defer { withExtendedLifetime(lease) {} }
             let modified = [files.app, files.mic].compactMap {

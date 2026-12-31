@@ -17,16 +17,16 @@ import Testing
             remote: [line(1, 2, "r1"), line(5, 6, "r2")],
             local: [line(0, 1, "m1"), line(3, 4, "m2")],
             micDelay: 1.5,
-            micLabel: "Me"
+            micLabel: "自分"
         )
         #expect(merged.map(\.text) == ["r1", "m1", "m2", "r2"])
-        #expect(merged.map(\.speaker) == ["Remote", "Me", "Me", "Remote"])
+        #expect(merged.map(\.speaker) == ["相手側", "自分", "自分", "相手側"])
         #expect(merged[1].start == 1.5)
     }
 
     @Test func mergeTracksKeepsRemoteFirstOnSameStart() {
         let merged = SpeakerAssigner.mergeTracks(
-            remote: [line(2, 3, "r")], local: [line(2, 3, "m")], micDelay: 0, micLabel: "Me")
+            remote: [line(2, 3, "r")], local: [line(2, 3, "m")], micDelay: 0, micLabel: "自分")
         #expect(merged.map(\.text) == ["r", "m"])
     }
 
@@ -42,9 +42,9 @@ import Testing
         let result = SpeakerAssigner.assign([line(7, 8, "x")], diarization: diarization, names: [:])
         #expect(result.map(\.speaker) == ["B"])
         let empty = SpeakerAssigner.assign(
-            [line(7, 8, "x"), line(9, 10, "y", "Remote")], diarization: Diarization(turns: []), names: [:])
-        // 区間が無ければ、行に話者があればそのまま、無ければ UNKNOWN。
-        #expect(empty.map(\.speaker) == ["UNKNOWN", "Remote"])
+            [line(7, 8, "x"), line(9, 10, "y", "相手側")], diarization: Diarization(turns: []), names: [:])
+        // 区間が無ければ、行に話者があればそのまま、無ければ 話者不明。
+        #expect(empty.map(\.speaker) == ["話者不明", "相手側"])
     }
 
     @Test func overlappingTurnsAndNearestTiesMatchFullScan() {
@@ -68,17 +68,17 @@ import Testing
 
     @Test func labelDualTrackUsesPrefixedNamesPerSide() {
         let lines = SpeakerAssigner.mergeTracks(
-            remote: [line(0, 1, "相手")], local: [line(2, 3, "自分")], micDelay: 0, micLabel: "Me")
+            remote: [line(0, 1, "相手")], local: [line(2, 3, "自分")], micDelay: 0, micLabel: "自分")
         let result = SpeakerAssigner.label(
             lines,
-            topology: .dualTrack(
-                remote: Diarization(turns: [turn(0, 1, "SPEAKER_0")]),
-                local: Diarization(turns: [turn(2, 3, "SPEAKER_0")])
+            topology: .bothSides(
+                remote: Diarization(turns: [turn(0, 1, "話者1")]),
+                local: Diarization(turns: [turn(2, 3, "話者1")])
             ),
-            names: ["R_SPEAKER_0": "田中", "M_SPEAKER_0": "M_SPEAKER_0"],
-            micLabel: "Me"
+            names: ["相手側の話者1": "田中", "マイク側の話者1": "マイク側の話者1"],
+            micLabel: "自分"
         )
-        #expect(result.map(\.speaker) == ["田中", "M_SPEAKER_0"])
+        #expect(result.map(\.speaker) == ["田中", "マイク側の話者1"])
     }
 
     @Test func identicalDisplayNamesKeepTrackAcrossSaveAndExclusion() throws {
@@ -86,57 +86,58 @@ import Testing
             remote: [line(0, 1, "相手")], local: [line(2, 3, "自分")], micDelay: 0, micLabel: "Remote")
         let restored = try JSONDecoder().decode([TranscriptSegment].self, from: JSONEncoder().encode(lines))
         let side = Diarization(turns: [turn(0, 3, "S")])
-        let topology = SpeakerAssigner.Topology.dualTrack(remote: side, local: side)
+        let topology = SpeakerAssigner.Topology.bothSides(remote: side, local: side)
         let named = SpeakerAssigner.label(
-            restored, topology: topology, names: ["R_S": "甲", "M_S": "乙"], micLabel: "Remote")
+            restored, topology: topology, names: ["相手側のS": "甲", "マイク側のS": "乙"], micLabel: "Remote")
         #expect(named.map(\.speaker) == ["甲", "乙"])
         let filtered = SpeakerAssigner.label(
-            restored, topology: topology, names: [:], micLabel: "Remote", excluded: ["M_S"])
+            restored, topology: topology, names: [:], micLabel: "Remote", excluded: ["マイク側のS"])
         #expect(filtered.map(\.text) == ["相手"])
         let old = try JSONDecoder().decode(
             TranscriptSegment.self, from: Data(#"{"start":0,"end":1,"speaker":"Me","text":"自分"}"#.utf8))
         #expect(
-            SpeakerAssigner.label([old], topology: topology, names: ["M_S": "乙"], micLabel: "Me").first?.speaker == "乙")
+            SpeakerAssigner.label([old], topology: topology, names: ["マイク側のS": "乙"], micLabel: "自分").first?.speaker
+                == "乙")
     }
 
     @Test func labelRemoteOnlyKeepsMicLines() {
         let lines = SpeakerAssigner.mergeTracks(
-            remote: [line(0, 1, "相手")], local: [line(5, 6, "自分")], micDelay: 0, micLabel: "Me")
+            remote: [line(0, 1, "相手")], local: [line(5, 6, "自分")], micDelay: 0, micLabel: "自分")
         let result = SpeakerAssigner.label(
             lines,
-            topology: .remoteOnly(Diarization(turns: [turn(0, 1, "SPEAKER_0")])),
-            names: ["SPEAKER_0": "田中"],
-            micLabel: "Me"
+            topology: .remoteOnly(Diarization(turns: [turn(0, 1, "話者1")])),
+            names: ["話者1": "田中"],
+            micLabel: "自分"
         )
-        #expect(result.map(\.speaker) == ["田中", "Me"])
+        #expect(result.map(\.speaker) == ["田中", "自分"])
     }
 
     @Test func labelSingleMergesConsecutiveLines() {
         let result = SpeakerAssigner.label(
             [line(0, 1, "一"), line(1.2, 2, "二"), line(2.5, 3, "三")],
-            topology: .single(Diarization(turns: [turn(0, 2.2, "SPEAKER_0"), turn(2.2, 3, "SPEAKER_1")])),
+            topology: .single(Diarization(turns: [turn(0, 2.2, "話者1"), turn(2.2, 3, "話者2")])),
             names: [:],
-            micLabel: "Me"
+            micLabel: "自分"
         )
-        #expect(result.map(\.formattedLine) == ["[00:00] SPEAKER_0: 一二", "[00:02] SPEAKER_1: 三"])
+        #expect(result.map(\.formattedLine) == ["[00:00] 話者1: 一二", "[00:02] 話者2: 三"])
     }
 
     @Test func mergingTracksPrefixesLabels() {
         let merged = Diarization.mergingTracks(
             remote: Diarization(
-                turns: [turn(1, 2, "SPEAKER_0")], speakingTimes: ["SPEAKER_0": 1], embeddings: ["SPEAKER_0": [1]]),
+                turns: [turn(1, 2, "話者1")], speakingTimes: ["話者1": 1], embeddings: ["話者1": [1]]),
             local: Diarization(
-                turns: [turn(0, 1, "SPEAKER_0")], speakingTimes: ["SPEAKER_0": 1], embeddings: ["SPEAKER_0": [2]])
+                turns: [turn(0, 1, "話者1")], speakingTimes: ["話者1": 1], embeddings: ["話者1": [2]])
         )
-        #expect(merged.turns.map(\.speaker) == ["M_SPEAKER_0", "R_SPEAKER_0"])
-        #expect(Set(merged.speakingTimes.keys) == ["R_SPEAKER_0", "M_SPEAKER_0"])
-        #expect(merged.embeddings["M_SPEAKER_0"] == [2])
+        #expect(merged.turns.map(\.speaker) == ["マイク側の話者1", "相手側の話者1"])
+        #expect(Set(merged.speakingTimes.keys) == ["相手側の話者1", "マイク側の話者1"])
+        #expect(merged.embeddings["マイク側の話者1"] == [2])
     }
 
     @Test(arguments: [
-        ("R_SPEAKER_3", SpeakerKey.Side.remote, "SPEAKER_3"),
-        ("M_SPEAKER_0", SpeakerKey.Side.local, "SPEAKER_0"),
-        ("SPEAKER_1", SpeakerKey.Side.single, "SPEAKER_1"),
+        ("相手側の話者4", SpeakerKey.Side.remote, "話者4"),
+        ("マイク側の話者1", SpeakerKey.Side.local, "話者1"),
+        ("話者2", SpeakerKey.Side.single, "話者2"),
     ])
     func speakerKeyRoundTrip(_ encoded: String, _ side: SpeakerKey.Side, _ id: String) {
         let key = SpeakerKey(encoded: encoded)

@@ -177,7 +177,7 @@ struct GlossaryView: View {
         panel.title = "修正する議事録を選択"
         panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText]
         if let outputFolder {
-            panel.directoryURL = OutputFolder(root: outputFolder).protocolsDirectory
+            panel.directoryURL = OutputFolder(root: outputFolder).minutesDirectory
         }
         guard panel.runModal() == .OK, let url = panel.url else { return }
         busy = true

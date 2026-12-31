@@ -37,7 +37,7 @@ package struct ProcessingSummary: Sendable, Equatable {
         // 残りの時間は 1 件分なので、ほかに待ちがあるときは全件分と読まれないよう省く。
         if let others { return ["\(stage.activeText)　\(others)"] }
         // 解析のあとには話者の確認が入ることがあるので、残りの時間は議事録を作っている間だけ出す。
-        guard stage == .generatingProtocol, let minutes = progress.remainingMinutes else { return [stage.activeText] }
+        guard stage == .generatingMinutes, let minutes = progress.remainingMinutes else { return [stage.activeText] }
         return ["\(stage.activeText)・" + (minutes < 1 ? "残り1分未満" : "残り約\(minutes)分")]
     }
 }
@@ -49,7 +49,7 @@ extension JobStage {
         case .transcribing: "文字起こし中"
         // 発言を話者ごとに分ける段階。名前まで決まったようには見せない。
         case .diarizing: "話者ごとに整理中"
-        case .generatingProtocol: "議事録を作成中"
+        case .generatingMinutes: "議事録を作成中"
         }
     }
 
@@ -58,7 +58,7 @@ extension JobStage {
         switch self {
         case .transcribing: "文字起こし"
         case .diarizing: "話者の整理"
-        case .generatingProtocol: "議事録の作成"
+        case .generatingMinutes: "議事録の作成"
         }
     }
 }
@@ -87,7 +87,7 @@ package enum MenuBarIcon: String, Sendable, CaseIterable {
         } else {
             // 所要時間の見込みがなくても、実際の処理段階を示す。
             switch progress?.step {
-            case .generatingProtocol: self = .writing
+            case .generatingMinutes: self = .writing
             case .diarizing: self = .diarizing
             case .transcribing: self = .processing
             case nil: self = busy ? .processing : (watching ? .watching : .idle)

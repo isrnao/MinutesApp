@@ -10,24 +10,24 @@ import Testing
 
     @Test func systemPromptStartsWithMeetingTime() {
         let prompt = PromptBuilder.build(
-            template: "Lang={LANGUAGE} Date={MEETING_DATE} Time={MEETING_TIME}",
+            template: "Lang={言語} Date={会議日} Time={開始時刻}",
             language: "Japanese",
             meetingStart: start,
-            transcript: "[00:00] SPEAKER_0: こんにちは",
+            transcript: "[00:00] 話者1: こんにちは",
             timeZone: utc
         )
         let expected =
             "Date: 2026-12-10\nTime: 14:05\n\n"
             + "Lang=Japanese Date=2026-12-10 Time=14:05"
         #expect(prompt.system == expected)
-        #expect(prompt.user == "[00:00] SPEAKER_0: こんにちは")
+        #expect(prompt.user == "[00:00] 話者1: こんにちは")
     }
 
     @Test func importWithoutDateUsesUnknownAndNoPreamble() {
         let prompt = PromptBuilder.build(
-            template: "{MEETING_DATE} {MEETING_TIME} {LANGUAGE}", language: "Japanese", meetingStart: nil,
-            transcript: "[00:00] SPEAKER_0: x")
-        #expect(prompt.system == "Unknown Unknown Japanese")
+            template: "{会議日} {開始時刻} {言語}", language: "Japanese", meetingStart: nil,
+            transcript: "[00:00] 話者1: x")
+        #expect(prompt.system == "不明 不明 Japanese")
     }
 }
 
@@ -39,8 +39,8 @@ import Testing
         ("20261208_0930_定例", "定例"),
         ("20261208_093000_20261208_0930_定例", "定例"),
         ("20261208_0930_", "20261208_0930_"),
-        ("!!!", "meeting"),
-        ("", "meeting"),
+        ("!!!", "会議"),
+        ("", "会議"),
     ])
     func slug(_ title: String, _ expected: String) {
         #expect(OutputNaming.slug(title) == expected)
@@ -57,19 +57,19 @@ import Testing
 
 @Suite struct UsableTracksTests {
     @Test(arguments: [
-        (1600, 1600, UsableTracks.both),
-        (1600, 1599, UsableTracks.appOnly),
-        (0, 1600, UsableTracks.micOnly),
-        (10, 10, UsableTracks.neither),
+        (1600, 1600, UsableTracks.bothSides),
+        (1600, 1599, UsableTracks.otherSideOnly),
+        (0, 1600, UsableTracks.microphoneOnly),
+        (10, 10, UsableTracks.unusable),
     ])
     func resolve(_ app: Int, _ mic: Int, _ expected: UsableTracks) {
         #expect(UsableTracks(appFrames: app, micFrames: mic) == expected)
     }
 
     @Test func notesOnlyWhenOneTrackIsMissing() {
-        #expect(UsableTracks.both.transcriptNote == nil)
-        #expect(UsableTracks.appOnly.transcriptNote?.contains("相手側の音声だけ") == true)
-        #expect(UsableTracks.micOnly.warning?.hasPrefix("相手側") == true)
+        #expect(UsableTracks.bothSides.transcriptNote == nil)
+        #expect(UsableTracks.otherSideOnly.transcriptNote?.contains("相手側の音声だけ") == true)
+        #expect(UsableTracks.microphoneOnly.warning?.hasPrefix("相手側") == true)
     }
 }
 
@@ -89,7 +89,7 @@ import Testing
 
     @Test func failuresAfterTranscriptionContinue() throws {
         #expect(try JobState.diarizing.applying(.stageFailed(.diarizing, reason: "x")) == .writingMinutes)
-        #expect(try JobState.writingMinutes.applying(.stageFailed(.generatingProtocol, reason: "x")) == .done)
+        #expect(try JobState.writingMinutes.applying(.stageFailed(.generatingMinutes, reason: "x")) == .done)
         #expect(
             try JobState.transcribing.applying(.stageFailed(.transcribing, reason: "x"))
                 == .failed(stage: .transcribing, reason: "x"))

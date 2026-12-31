@@ -1,28 +1,41 @@
-/// 2 本の録音のうち、文字起こしに使える音声。`jobs.json` に名前のまま保存するので、項目名は変えない。
+/// 2 本の録音のうち、文字起こしに使える音声。`jobs.json` に名前のまま保存する。
 public enum UsableTracks: String, Sendable, Equatable, Codable {
-    case both
+    case bothSides
     /// 設定でマイクを除外。ファイルの有無や長さは確認しない。
     case microphoneExcluded
-    case appOnly
-    case micOnly
-    case neither
+    case otherSideOnly
+    case microphoneOnly
+    case unusable
 
     /// 認識できる最短の長さちょうどの音声も使う。
     public init(appFrames: Int, micFrames: Int) {
         let app = appFrames >= Tuning.minimumTranscribableFrames
         let mic = micFrames >= Tuning.minimumTranscribableFrames
-        self = app && mic ? .both : app ? .appOnly : mic ? .micOnly : .neither
+        self = app && mic ? .bothSides : app ? .otherSideOnly : mic ? .microphoneOnly : .unusable
     }
 
-    public var carriesApp: Bool { self != .micOnly && self != .neither }
-    public var carriesMic: Bool { self == .both || self == .micOnly }
+    /// 前の版で保存した名前も読めるようにする。
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let name = try container.decode(String.self)
+        let former: [String: Self] = [
+            "both": .bothSides, "appOnly": .otherSideOnly, "micOnly": .microphoneOnly, "neither": .unusable,
+        ]
+        guard let value = Self(rawValue: name) ?? former[name] else {
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "知らない音声の種類")
+        }
+        self = value
+    }
+
+    public var carriesApp: Bool { self != .microphoneOnly && self != .unusable }
+    public var carriesMic: Bool { self == .bothSides || self == .microphoneOnly }
 
     /// 使えなかった側と、使った側。
     private var gap: (missing: String, used: String)? {
         switch self {
-        case .appOnly: ("マイク", "相手側")
-        case .micOnly: ("相手側", "マイク")
-        case .both, .neither, .microphoneExcluded: nil
+        case .otherSideOnly: ("マイク", "相手側")
+        case .microphoneOnly: ("相手側", "マイク")
+        case .bothSides, .unusable, .microphoneExcluded: nil
         }
     }
 

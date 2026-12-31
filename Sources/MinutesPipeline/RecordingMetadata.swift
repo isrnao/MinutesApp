@@ -1,10 +1,8 @@
 import Foundation
 
-/// 2 本の録音の横に置く説明（`<名前>_meta.json`）。前の版の録音も読めるよう、項目名と日付の形（ISO 8601）を変えない。
+/// 2 本の録音の横に置く説明（`<名前>_録音情報.json`）。前の版の録音も読めるよう、項目名と日付の形（ISO 8601）を変えない。
 /// 会議名に人名が入りうるので、ログには出さない。
 package struct RecordingMetadata: Sendable, Codable, Equatable {
-    package static let fileSuffix = "_meta.json"
-
     private var version = 2
     package private(set) var title: String
     package let appName: String

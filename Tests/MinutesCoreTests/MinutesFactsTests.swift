@@ -13,9 +13,9 @@ import Testing
         [1:02:03] 原田: 了解です。
         """
     private let numbered = """
-        [00:00] SPEAKER_0: 大野さん、お願いできますか。
-        [00:04] SPEAKER_1: わかりました。
-        [00:09] SPEAKER_10: よろしくお願いします。
+        [00:00] 話者1: 大野さん、お願いできますか。
+        [00:04] 話者2: わかりました。
+        [00:09] 話者11: よろしくお願いします。
         """
 
     private func minutes(_ participants: String) -> String {
@@ -27,10 +27,10 @@ import Testing
     }
 
     @Test(arguments: [
-        "- 木村\n- 石井\n- SPEAKER_0",
+        "- 木村\n- 石井\n- 話者1",
         "- 木村\n- 石井\n- 原田\n- 小川\n- 中島\n- 西田\n- 松本\n- 上田\n- 岡本",
         "木村、石井、小川",
-        "- 木村さん\n\n- 小川（木村）\n- 石井（SPEAKER_0）",
+        "- 木村さん\n\n- 小川（木村）\n- 石井（話者1）",
         "- 木村（石井）",
         "- 不明",
     ])
@@ -40,30 +40,30 @@ import Testing
 
     @Test func annotationsAreKept() {
         #expect(
-            rewrite("- 佐藤\n* **大野**（SPEAKER_1）\n- SPEAKER_1\n- SPEAKER_0", numbered)
-                == minutes("- SPEAKER_0\n- **大野**（SPEAKER_1）\n- SPEAKER_10"))
-        #expect(rewrite("- SPEAKER_1 (大野)", numbered) == minutes("- SPEAKER_0\n- SPEAKER_1 (大野)\n- SPEAKER_10"))
+            rewrite("- 佐藤\n* **大野**（話者2）\n- 話者2\n- 話者1", numbered)
+                == minutes("- 話者1\n- **大野**（話者2）\n- 話者11"))
+        #expect(rewrite("- 話者2 (大野)", numbered) == minutes("- 話者1\n- 話者2 (大野)\n- 話者11"))
         #expect(rewrite("- 木村（司会）", named) == minutes("- 木村（司会）\n- 石井\n- 原田"))
     }
 
     @Test(arguments: [
-        "- 大野（SPEAKER_1）\n- 佐藤（SPEAKER_1）",
-        "- 大野（SPEAKER_1）\n- 大野（SPEAKER_0）",
-        "- SPEAKER_1（大野、佐藤）",
-        "- SPEAKER_1（SPEAKER_0）",
-        "- 大野（SPEAKER_1、SPEAKER_0）",
-        "- 大野（SPEAKER_2）",
+        "- 大野（話者2）\n- 佐藤（話者2）",
+        "- 大野（話者2）\n- 大野（話者1）",
+        "- 話者2（大野、佐藤）",
+        "- 話者2（話者1）",
+        "- 大野（話者2、話者1）",
+        "- 大野（話者3）",
     ])
     func doubtfulAnnotationsFallBackToLabels(written: String) {
-        #expect(rewrite(written, numbered) == minutes("- SPEAKER_0\n- SPEAKER_1\n- SPEAKER_10"))
+        #expect(rewrite(written, numbered) == minutes("- 話者1\n- 話者2\n- 話者11"))
     }
 
     /// 「大森」「森田」の行を、ラベル「森」の行と取り違えない。
     @Test func labelInsideAnotherNameDoesNotMatch() {
-        let text = "[00:02] Me: 森さん、大森さんは。\n[00:12] 森: 欠席です。\n[00:14] SPEAKER_01: はい。"
+        let text = "[00:02] 自分: 森さん、大森さんは。\n[00:12] 森: 欠席です。\n[00:14] 話者1: はい。"
         #expect(
-            rewrite("- Me（録音した本人）\n- 大森（営業）\n- 森田", text)
-                == minutes("- Me（録音した本人）\n- 森\n- SPEAKER_01"))
+            rewrite("- 自分（録音した本人）\n- 大森（営業）\n- 森田", text)
+                == minutes("- 自分（録音した本人）\n- 森\n- 話者1"))
     }
 
     @Test(arguments: [
@@ -161,6 +161,6 @@ import Testing
     @Test func longGeneratedTitleFitsInAFileName() {
         let name = OutputNaming.basename(
             generatedTitle: String(repeating: "議", count: 300), start: .now, id: UUID(), timeZone: .autoupdatingCurrent)
-        #expect((name + "_recording.marker").utf8.count < 255)
+        #expect((name + "_録音情報.json").utf8.count < 255)
     }
 }

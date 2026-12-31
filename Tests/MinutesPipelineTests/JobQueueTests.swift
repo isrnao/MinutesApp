@@ -56,16 +56,16 @@ final class ManualClock: Clock, @unchecked Sendable {
     private func runner() -> JobRunner {
         let line = TranscriptSegment(start: 0, end: 1, text: "はい")
         let voiced = Diarization(
-            turns: [.init(start: 0, end: 1, speaker: "SPEAKER_0")], speakingTimes: ["SPEAKER_0": 5],
-            embeddings: ["SPEAKER_0": [1, 0]])
+            turns: [.init(start: 0, end: 1, speaker: "話者1")], speakingTimes: ["話者1": 5],
+            embeddings: ["話者1": [1, 0]])
         return JobRunner(
             dependencies: PipelineDependencies(
                 audio: FakeAudio(),
                 transcriber: FakeTranscriber(segments: [.single: [line]]),
                 diarizer: FakeDiarizer(results: [.single: voiced]),
                 writer: FakeWriter(result: .success("# 議事録")),
-                speakers: SpeakerStore(url: root.appendingPathComponent("data/speakers.json")),
-                timing: StageTimingLog(url: root.appendingPathComponent("data/stage_timing.jsonl")),
+                speakers: SpeakerStore(url: root.appendingPathComponent("data/voices.json")),
+                timing: StageTimingLog(url: root.appendingPathComponent("data/processing_times.jsonl")),
                 output: OutputFolder(root: root.appendingPathComponent("out")),
                 gate: HeavyWorkGate(), template: "T"))
     }
@@ -96,7 +96,7 @@ final class ManualClock: Clock, @unchecked Sendable {
         // 2 件とも名前付け待ちまで進む（1 件目が待っていても 2 件目が進む）。
         try await waitUntil { await queue.pendingNaming.count == 2 }
 
-        await queue.resolveNames(first.id, decision: NamingDecision(names: ["SPEAKER_0": "田中"], confirmedByUser: true))
+        await queue.resolveNames(first.id, decision: NamingDecision(names: ["話者1": "田中"], confirmedByUser: true))
         try await waitUntil { await queue.snapshot.first { $0.spec.id == first.id }?.state == .done }
         let report = try #require(await queue.snapshot.first { $0.spec.id == first.id }?.report)
         #expect(report.protocolPath != nil)
@@ -104,7 +104,7 @@ final class ManualClock: Clock, @unchecked Sendable {
         #expect(transcript == "[00:00] 田中: はい")
         // 人が確かめた名前の声を覚える。
         #expect(
-            try await SpeakerStore(url: root.appendingPathComponent("data/speakers.json")).load().map(\.name) == ["田中"])
+            try await SpeakerStore(url: root.appendingPathComponent("data/voices.json")).load().map(\.name) == ["田中"])
         #expect(await queue.pendingNaming.map(\.spec.id) == [second.id])
         await queue.stop()
     }
@@ -115,16 +115,16 @@ final class ManualClock: Clock, @unchecked Sendable {
         let writing = Gate()
         let line = TranscriptSegment(start: 0, end: 42, text: "はい")
         let voiced = Diarization(
-            turns: [.init(start: 0, end: 1, speaker: "SPEAKER_0")], speakingTimes: ["SPEAKER_0": 5],
-            embeddings: ["SPEAKER_0": [1, 0]])
+            turns: [.init(start: 0, end: 1, speaker: "話者1")], speakingTimes: ["話者1": 5],
+            embeddings: ["話者1": [1, 0]])
         let runner = JobRunner(
             dependencies: PipelineDependencies(
                 audio: FakeAudio(),
                 transcriber: GatedTranscriber(gate: transcription, inner: FakeTranscriber(segments: [.single: [line]])),
                 diarizer: FakeDiarizer(results: [.single: voiced]),
                 writer: GatedWriter(gate: writing),
-                speakers: SpeakerStore(url: root.appendingPathComponent("data/speakers.json")),
-                timing: StageTimingLog(url: root.appendingPathComponent("data/stage_timing.jsonl")),
+                speakers: SpeakerStore(url: root.appendingPathComponent("data/voices.json")),
+                timing: StageTimingLog(url: root.appendingPathComponent("data/processing_times.jsonl")),
                 output: OutputFolder(root: root.appendingPathComponent("out")),
                 gate: HeavyWorkGate(), template: "T"))
         let queue = JobQueue(
@@ -148,8 +148,8 @@ final class ManualClock: Clock, @unchecked Sendable {
         #expect(progress.awaitingNames.map(\.id) == [first.id, second.id])
         #expect(progress.awaitingNames.first?.transcriptEnd == 42)
 
-        await queue.resolveNames(first.id, decision: NamingDecision(names: ["SPEAKER_0": "田中"], confirmedByUser: true))
-        try await waitUntil { await queue.progress.running?.stage == .generatingProtocol }
+        await queue.resolveNames(first.id, decision: NamingDecision(names: ["話者1": "田中"], confirmedByUser: true))
+        try await waitUntil { await queue.progress.running?.stage == .generatingMinutes }
         #expect(await queue.progress.awaitingNames.map(\.id) == [second.id])
 
         await writing.open()
@@ -175,7 +175,7 @@ final class ManualClock: Clock, @unchecked Sendable {
 
         clock.advance(by: .seconds(3600))
         try await waitUntil { await queue.snapshot.first?.state == .done }
-        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("data/speakers.json").path))
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("data/voices.json").path))
         await queue.stop()
     }
 
@@ -213,7 +213,7 @@ final class ManualClock: Clock, @unchecked Sendable {
         #expect(await next.enqueue(job))
         #expect(await next.snapshot.count == 1)
         #expect(await next.pendingNaming.count == 1)
-        await next.resolveNames(job.id, decision: .init(names: ["SPEAKER_0": "テスト"], confirmedByUser: false))
+        await next.resolveNames(job.id, decision: .init(names: ["話者1": "テスト"], confirmedByUser: false))
         try await waitUntil { await next.snapshot.first?.state == .done }
         let data = try String(contentsOf: file, encoding: .utf8)
         #expect(!data.contains("analyzed"))
@@ -332,8 +332,8 @@ final class ManualClock: Clock, @unchecked Sendable {
         await restarted.resolveNames(job.id, decision: .init(names: [:], confirmedByUser: false))
         try await waitUntil { await restarted.snapshot.first?.state == .done }
         let report = try #require(await restarted.snapshot.first?.report)
-        #expect(report.protocolPath?.contains("/after/protocols/") == true)
-        #expect(report.transcriptPath?.contains("/after/protocols/") == true)
+        #expect(report.protocolPath?.contains("/after/議事録/") == true)
+        #expect(report.transcriptPath?.contains("/after/議事録/") == true)
         #expect(!FileManager.default.fileExists(atPath: original.path))
         await restarted.stop()
     }

@@ -131,7 +131,7 @@ struct SpeakerSettingsView: View {
         } catch {
             ready = false
             speakers = []
-            message = "speakers.json を読み込めません。ファイルを確認してください。"
+            message = "voices.json を読み込めません。ファイルを確認してください。"
         }
     }
 
@@ -156,7 +156,7 @@ struct SpeakerSettingsView: View {
             } catch let error as SpeakerStore.EditError {
                 message = error.errorDescription
             } catch {
-                message = "話者を保存できません。speakers.json の読み書きを確認してください。"
+                message = "話者を保存できません。voices.json の読み書きを確認してください。"
             }
         }
     }

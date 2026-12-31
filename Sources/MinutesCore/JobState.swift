@@ -1,10 +1,23 @@
 import Foundation
 
-/// ジョブの段階。処理の記録（`stage_timing.jsonl` の `stage`）にも同じ名前で書く。
+/// ジョブの段階。処理の記録（`processing_times.jsonl` の `stage`）にも同じ名前で書く。
 public enum JobStage: String, Sendable, Codable, CaseIterable {
     case transcribing
     case diarizing
-    case generatingProtocol
+    case generatingMinutes
+
+    /// 保存された名前から作る。前の版の名前も読む。
+    package init?(saved name: String) {
+        self.init(rawValue: name == "generatingProtocol" ? Self.generatingMinutes.rawValue : name)
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        guard let stage = Self(saved: try container.decode(String.self)) else {
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "知らない段階")
+        }
+        self = stage
+    }
 }
 
 /// ジョブの状態。ありえない状態を作れないよう、状態ごとに要るものだけを持たせる。
@@ -74,7 +87,7 @@ extension JobState {
             return .writingMinutes
         case (.writingMinutes, .minutesWritten):
             return .done
-        case (.writingMinutes, .stageFailed(.generatingProtocol, _)):
+        case (.writingMinutes, .stageFailed(.generatingMinutes, _)):
             // 議事録の作成が失敗しても、文字起こしは残して完了にする（警告つき）。
             return .done
         default:

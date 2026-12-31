@@ -212,7 +212,7 @@ private struct RecordingSettingsPane: View {
                     Text("マイク音声を議事録に含める")
                     Text("オフでも、マイクの録音は残ります")
                 }
-                TextField(text: $settings.micLabel, prompt: Text("Me")) {
+                TextField(text: $settings.micLabel, prompt: Text(SpeakerLabel.ownSide)) {
                     Text("マイクの話者名")
                     Text("話者を判別できないときに使用")
                 }

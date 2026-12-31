@@ -13,9 +13,25 @@ public struct Prompt: Sendable, Equatable {
     }
 }
 
+/// テンプレートの中の、会議ごとに書き換える所。
+public enum TemplateField: String, Sendable, CaseIterable {
+    case language = "{言語}"
+    case meetingDate = "{会議日}"
+    case startTime = "{開始時刻}"
+
+    /// 前の版の書き方。利用者が作ったテンプレートに残っているので、同じように書き換える。
+    var former: String {
+        switch self {
+        case .language: "{LANGUAGE}"
+        case .meetingDate: "{MEETING_DATE}"
+        case .startTime: "{MEETING_TIME}"
+        }
+    }
+}
+
 public enum PromptBuilder {
     /// 会議日が無いとき（取り込み）に、テンプレートの日付と時刻に入れる値。
-    public static let unknownMetadata = "Unknown"
+    public static let missingValue = "不明"
 
     public struct MeetingTime: Sendable, Equatable {
         public var date: String
@@ -33,8 +49,8 @@ public enum PromptBuilder {
     /// 依頼文を作る。
     /// - Parameters:
     ///   - template: テンプレート（`templates/ja_v4.md`）の中身。空なら使えないので、呼ぶ側で止める。
-    ///   - language: `{LANGUAGE}` に入れる言葉（`Japanese`）。
-    ///   - meetingStart: 会議の開始。nil（取り込み）なら時刻の前置きを付けず、日付と時刻を `Unknown` にする。
+    ///   - language: `TemplateField.language` に入れる言葉（`Japanese`）。
+    ///   - meetingStart: 会議の開始。nil（取り込み）なら時刻の前置きを付けず、日付と時刻を「不明」にする。
     public static func build(
         template: String,
         language: String,
@@ -43,11 +59,16 @@ public enum PromptBuilder {
         timeZone: TimeZone = .autoupdatingCurrent
     ) -> Prompt {
         let time = meetingStart.map { meetingTime(for: $0, timeZone: timeZone) }
-        let values = [
-            "{LANGUAGE}": language, "{MEETING_DATE}": time?.date ?? unknownMetadata,
-            "{MEETING_TIME}": time?.time ?? unknownMetadata,
-        ]
-        let instructions = values.reduce(template) { $0.replacingOccurrences(of: $1.key, with: $1.value) }
+        let instructions = TemplateField.allCases.reduce(template) { text, field in
+            let value =
+                switch field {
+                case .language: language
+                case .meetingDate: time?.date ?? missingValue
+                case .startTime: time?.time ?? missingValue
+                }
+            return text.replacingOccurrences(of: field.rawValue, with: value)
+                .replacingOccurrences(of: field.former, with: value)
+        }
         return Prompt(system: (time.map(header) ?? "") + instructions, user: transcript)
     }
 

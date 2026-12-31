@@ -137,7 +137,7 @@ def measure(binary, source, dest, variant, seconds, extra, deadline):
                "--mic-delay", "0", "--out", dest / "out", "--data", dest / "data", *extra]
     if variant == "remote":
         command.append("--no-mic")
-    done, record = watch.run(command, deadline, stages=dest / "data/stage_timing.jsonl", trace=dest / "trace.json")
+    done, record = watch.run(command, deadline, stages=dest / "data/processing_times.jsonl", trace=dest / "trace.json")
     if done.returncode:
         raise SystemExit(f"bench が失敗しました（終了コード {done.returncode}）")
     report = read_report(done.stdout)
@@ -147,7 +147,7 @@ def measure(binary, source, dest, variant, seconds, extra, deadline):
                stages=report["stages"], echo=report["echo"], warnings=report["warnings"],
                reported_peak=report["peakFootprintBytes"], reported_worker_peak=report.get("workerPeakBytes"),
                grade=grade(report["transcriptPath"], seconds), watch=record)
-    voices = dest / "data/speakers.json"
+    voices = dest / "data/voices.json"
     if voices.is_file():
         row["voices_sha256"] = digest(voices)
     return row

@@ -126,7 +126,8 @@ DATE_CHECK = re.compile(r"→\s*20\d\d|→2027|誤った日付|次回")
 
 
 def strip_full_transcript(md):
-    return re.split(r"\n-{3,}\s*\n+## Full Transcript", md)[0]
+    # 後ろの見出しは、前の版の出力を採点し直すとき。
+    return re.split(r"\n-{3,}\s*\n+## (?:文字起こし全文|Full Transcript)", md)[0]
 
 
 def score(case, md):

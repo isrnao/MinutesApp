@@ -3,7 +3,7 @@ import Foundation
 /// 名前付けに渡すもの。照合の結果（当てた名前か、ラベルそのもの）と候補を持つ。
 public struct NamingRequest: Sendable, Equatable, Codable {
     public var jobID: UUID
-    /// 名前を決めるラベル（2 本の録音では `R_`・`M_` が付いたもの）。並べたもの。
+    /// 名前を決めるラベル（2 本の録音では、どちらの音声かの前置きが付いたもの）。並べたもの。
     public var labels: [String]
     /// 照合の結果。当たらなかったラベルは、名前がラベルそのもの。
     public var matches: [String: VoiceMatcher.Match]
@@ -28,15 +28,24 @@ public struct NamingRequest: Sendable, Equatable, Codable {
 
     private enum CodingKeys: String, CodingKey { case jobID, labels, matches, speakingTimes, suggestedExclusions }
 
-    /// 前の版で保存した（`suggestedExclusions` の無い）ジョブも読めるようにする。
+    /// 前の版で保存した（`suggestedExclusions` の無い、前の呼び名の）ジョブも読めるようにする。
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
             jobID: try container.decode(UUID.self, forKey: .jobID),
-            labels: try container.decode([String].self, forKey: .labels),
-            matches: try container.decode([String: VoiceMatcher.Match].self, forKey: .matches),
-            speakingTimes: try container.decode([String: Double].self, forKey: .speakingTimes),
-            suggestedExclusions: try container.decodeIfPresent(Set<String>.self, forKey: .suggestedExclusions) ?? [])
+            labels: try container.decode([String].self, forKey: .labels).map(SpeakerLabel.current),
+            matches: SpeakerLabel.current(
+                try container.decode([String: VoiceMatcher.Match].self, forKey: .matches)
+            ).mapValues { match in
+                guard !match.isMatched else { return match }
+                var match = match
+                match.assignedName = SpeakerLabel.current(match.assignedName)
+                return match
+            },
+            speakingTimes: SpeakerLabel.current(try container.decode([String: Double].self, forKey: .speakingTimes)),
+            suggestedExclusions: Set(
+                (try container.decodeIfPresent(Set<String>.self, forKey: .suggestedExclusions) ?? [])
+                    .map(SpeakerLabel.current)))
     }
 
     /// 照合の結果だけで決めた名前（自動確定・コマンド版の既定）。
@@ -61,13 +70,19 @@ public struct NamingDecision: Sendable, Equatable, Codable {
 
     private enum CodingKeys: String, CodingKey { case names, confirmedByUser, excluded }
 
-    /// 前の版で保存した（`excluded` の無い）ジョブも読めるようにする。
+    /// 前の版で保存した（`excluded` の無い、前の呼び名の）ジョブも読めるようにする。
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        let saved = try container.decode([String: String].self, forKey: .names)
+        // 名前を付けなかったラベルは、名前がラベルと同じ。両方をそろえて直す。
+        let names = saved.map { label, name in
+            (SpeakerLabel.current(label), name == label ? SpeakerLabel.current(name) : name)
+        }
         self.init(
-            names: try container.decode([String: String].self, forKey: .names),
+            names: Dictionary(names, uniquingKeysWith: { first, _ in first }),
             confirmedByUser: try container.decode(Bool.self, forKey: .confirmedByUser),
-            excluded: try container.decodeIfPresent(Set<String>.self, forKey: .excluded) ?? [])
+            excluded: Set(
+                (try container.decodeIfPresent(Set<String>.self, forKey: .excluded) ?? []).map(SpeakerLabel.current)))
     }
 }
 

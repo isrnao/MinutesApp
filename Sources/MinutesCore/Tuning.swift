@@ -75,7 +75,7 @@ public enum Tuning {
         switch stage {
         case .transcribing: (3, 3.5)
         case .diarizing: (1, 1.3)
-        case .generatingProtocol: (25, 6)
+        case .generatingMinutes: (25, 6)
         }
     }
     /// 補正に使う、新しい記録の数。
@@ -110,7 +110,7 @@ public enum Tuning {
     /// 1 人あたり覚えておく声の数（新しいものから）。
     public static let maxRecentVoiceSamples = 3
     /// 声の平均を更新するのに要る、その会議で話した時間（秒）。
-    public static let minSpeakingTimeForCentroid = 3.0
+    public static let voiceAverageMinSeconds = 3.0
     /// 名前付けの画面の候補に出す、会話で「〜さん」と呼ばれた名前の数の上限。架空の会議 7 本で呼ばれた名前は多くて 3 人
     /// （2026-12-17）。誤変換の分を足し、ラベルが 2 行に収まる数にした。
     public static let maxMentionedNames = 5

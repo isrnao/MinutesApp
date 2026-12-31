@@ -11,7 +11,7 @@ struct MinutesPreview: Sendable {
     private let timestamps: [TranscriptTimestamp]
 
     nonisolated init(_ text: String) {
-        let separator = text.range(of: OutputFolder.transcriptSeparator)
+        let separator = OutputFolder.transcriptSeparator(in: text)
         let markdown = String(text[..<(separator?.lowerBound ?? text.endIndex)])
         body = (try? AttributedString(markdown: markdown)) ?? AttributedString(markdown)
         transcript = separator.map { String(text[$0.upperBound...]) }

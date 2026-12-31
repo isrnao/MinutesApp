@@ -58,7 +58,7 @@ class LongMeetingTests(unittest.TestCase):
             self.assertEqual(result["speaker_correct"], result["speaker_total"])
             # 2つ目の区切りだけラベルが入れ替わると、全体の対応では誤りになる。
             lines = text.count("\n") + (not text.endswith("\n"))
-            middle = [s.replace("Me:", "X:").replace("木村:", "Me:").replace("X:", "木村:")
+            middle = [s.replace("自分:", "X:").replace("木村:", "自分:").replace("X:", "木村:")
                       for s in shifted[lines:2 * lines]]
             path.write_text("\n".join(shifted[:lines] + middle + shifted[2 * lines:]), encoding="utf-8")
             swapped = long_meeting.grade(path, 600)
@@ -169,8 +169,9 @@ class EvaluationTests(unittest.TestCase):
     def test_exclude_full_transcript(self):
         case = {"transcript": "", "checks": [
             {"type": "any", "name": "決定", "patterns": ["決定済み"]}]}
-        checks, _ = score(case, "# 会議\n---\n## Full Transcript\n決定済み")
-        self.assertFalse(dict(checks)["決定"])
+        for heading in ("文字起こし全文", "Full Transcript"):
+            checks, _ = score(case, f"# 会議\n---\n## {heading}\n決定済み")
+            self.assertFalse(dict(checks)["決定"])
 
     def test_character_deletion_affects_cer_even_if_speaker_is_correct(self):
         with tempfile.TemporaryDirectory() as tmp:

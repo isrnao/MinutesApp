@@ -17,8 +17,8 @@ import Testing
 
     @Test func lineWithAndWithoutSpeaker() {
         #expect(
-            TranscriptSegment(start: 5, end: 6, text: "はい", speaker: "SPEAKER_0").formattedLine
-                == "[00:05] SPEAKER_0: はい")
+            TranscriptSegment(start: 5, end: 6, text: "はい", speaker: "話者1").formattedLine
+                == "[00:05] 話者1: はい")
         #expect(TranscriptSegment(start: 5, end: 6, text: "はい").formattedLine == "[00:05] はい")
     }
 

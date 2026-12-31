@@ -30,8 +30,9 @@ def require_idle():
                               for j in json.loads(queue.read_bytes())):
         raise SystemExit("ほかの議事録アプリが処理中です")
     jobs = data / "jobs.json"
+    # 後ろは前の版の目印。
     if (jobs.exists() and json.loads(jobs.read_bytes())["jobs"]) or any(
-            (data / "recordings-staging").glob("*_recording.marker")):
+            any((data / "recordings-staging").glob("*" + end)) for end in ("_録音中.marker", "_recording.marker")):
         raise SystemExit("録音や未完了の処理があるので測定を止めました")
 
 

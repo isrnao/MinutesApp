@@ -85,6 +85,7 @@ final class AppModel {
     ) {
         self.settings = settings
         self.dataDirectory = dataDirectory
+        PipelineConfiguration.renameFormerDataFiles(in: dataDirectory)
         self.makeSession = makeSession
         glossary = PipelineConfiguration.glossary(in: dataDirectory)
         speakers = PipelineConfiguration.speakers(in: dataDirectory)

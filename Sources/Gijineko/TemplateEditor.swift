@@ -113,8 +113,8 @@ extension TemplateEditorView {
     /// 書き方の決まり。文章にせず、書く記号と意味を対にして並べる。
     fileprivate var syntax: some View {
         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 4) {
-            rule("{LANGUAGE}", "言語")
-            rule("{MEETING_DATE}　{MEETING_TIME}", "会議の日付と時刻")
+            rule("{言語}", "言語")
+            rule("{会議日}　{開始時刻}", "会議の日付と時刻")
             rule("## 決定事項　## タスク", "見出しを変えると、期限と次回日程を自動で確認できません")
             Text("処理中の会議には適用されません")
         }

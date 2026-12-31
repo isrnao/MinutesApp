@@ -1,6 +1,6 @@
 import Foundation
 
-/// 録音のどちらの音声か。ファイル名の後ろ（`_app`・`_mic`・`_mix`）と同じ名前にする。
+/// 録音のどちらの音声か。値はジョブの記録に残るので変えない。
 public enum Track: String, Sendable, Hashable, Codable, CaseIterable {
     /// 相手側（会議アプリの音。プロセスタップ）。
     case remote = "app"

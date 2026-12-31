@@ -18,7 +18,7 @@ extension JobRunner {
                 "echoOverlap", "asrMicrophoneWait",
             ]
         case .diarizing: keys = ["diarizationWait", "nemotronLoad", "nemotronInference", "voiceEmbeddings"]
-        case .generatingProtocol: keys = WrittenMinutes.timingKeys
+        case .generatingMinutes: keys = WrittenMinutes.timingKeys
         }
         let details = seconds.filter { keys.contains($0.key) }
         await record(

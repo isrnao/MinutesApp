@@ -19,6 +19,39 @@ import Testing
         #expect(!AppSettings(defaults: defaults).openMinutesExternally)
     }
 
+    /// 前の版で決めたマイクの話者名は引き継ぎ、前の版の既定値のままなら今の既定値にする。
+    @Test(arguments: [(nil, "自分"), ("Me", "自分"), ("佐藤", "佐藤"), ("", "")])
+    func microphoneSpeakerIsCarriedOver(former: String?, expected: String) throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        if let former { defaults.set(former, forKey: "micLabel") }
+        #expect(AppSettings(defaults: defaults).micLabel == expected)
+        AppSettings(defaults: defaults).micLabel = "Me"
+        #expect(AppSettings(defaults: defaults).micLabel == "Me")
+    }
+
+    /// 名前を替えるのはアプリの起動時だけ。渡した場所の外には触れない。
+    @Test func launchRenamesFormerDataFiles() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: folder)
+        }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("[]".utf8).write(to: folder.appendingPathComponent("speakers.json"))
+        _ = AppModel(settings: AppSettings(defaults: defaults), dataDirectory: folder)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["voices.json"])
+    }
+
+    @Test func formerMinutesKeepTheirTranscript() {
+        let rendered = MinutesPreview("# 定例\n\n---\n\n## Full Transcript\n\n[00:00] A: **そのまま**").render().string
+        #expect(rendered.hasSuffix("[00:00] A: **そのまま**"))
+        #expect(!rendered.contains("Full Transcript"))
+    }
+
     @Test func rendersMinutesAndPreservesTranscript() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }

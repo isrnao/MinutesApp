@@ -37,7 +37,7 @@ package enum Composition {
         let directory = AppIdentity.defaultDataDirectory().appendingPathComponent("recordings-staging")
         do {
             return try FileManager.default.contentsOfDirectory(atPath: directory.path)
-                .contains { $0.hasSuffix("_recording.marker") }
+                .contains { RecordingFiles.marked(by: $0, in: directory) != nil }
         } catch CocoaError.fileReadNoSuchFile { return false } catch { return true }
     }
 
