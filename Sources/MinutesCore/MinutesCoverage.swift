@@ -57,8 +57,7 @@ extension RelativeDateResolver {
         let indexed = Dictionary(uniqueKeysWithValues: references.values.map { ($0.id, $0) })
         var meetings = [(reference: Reference, time: String, detail: String, definite: Bool)]()
         for line in annotated.split(separator: "\n") where line.contains(prefix) {
-            let timestamp = line.firstMatch(of: /^\[(?:\d+:)?\d{1,2}:\d{2}\]/).map { String($0.output) } ?? ""
-            let location = timestamp.isEmpty ? "" : " " + timestamp
+            let location = TranscriptLine.timestamp(of: line).map { " " + String($0) } ?? ""
             for sentence in line.split(whereSeparator: { "。！？?!".contains($0) }) {
                 for match in sentence.matches(of: /【D+[0-9]+】/) {
                     let token = String(match.output)

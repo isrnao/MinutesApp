@@ -20,14 +20,8 @@ package enum PromptContext {
     }
 
     private static func lacksSpeakers(_ text: String) -> Bool {
-        var lines = 0
-        var labeled = 0
-        for line in text.split(whereSeparator: \.isNewline) {
-            guard let match = line.prefixMatch(of: /^\[(?:\d+:)?\d{1,2}:\d{2}\]\s*(.*)$/) else { continue }
-            lines += 1
-            if match.1.prefixMatch(of: /^[^:：\s][^:：\n]{0,40}?:\s/) != nil { labeled += 1 }
-        }
-        return lines >= 5 && labeled * 10 < lines
+        let lines = TranscriptLine.all(in: text)
+        return lines.count >= 5 && lines.count(where: { $0.label != nil }) * 10 < lines.count
     }
 
     /// 会議日の暦だけを扱う。月曜起算で、実行環境の時差・夏時間に依存しない。

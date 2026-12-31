@@ -90,6 +90,7 @@ public struct GlossaryReview: Sendable {
     }
 
     /// 行の区切り（時刻と話者名）を「／」にして、1 行にする。
+    /// 行の途中から切った文も読むので、行頭から読む `TranscriptLine` は使わない。
     private static func flatten(_ text: Substring) -> String {
         let body = text.trimmingPrefix(#/\[[\d:]+\] [^:\n]+: /#)
         return String(

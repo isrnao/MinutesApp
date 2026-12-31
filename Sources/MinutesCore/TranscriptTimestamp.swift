@@ -1,6 +1,7 @@
 import Foundation
 
 /// 文字起こしの行頭の時刻。`TranscriptSegment.formattedLine` が書いた形だけを読む。
+/// 録音の位置へ移る所と、アプリの出力かの確かめ（`MeetingTrash`）に使うので、`TranscriptLine` より厳しい。
 package struct TranscriptTimestamp: Sendable, Equatable {
     /// `[` から `]` まで（UTF-16 の位置。`NSTextView` と同じ数え方）。
     package var range: NSRange

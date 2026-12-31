@@ -226,7 +226,7 @@ public enum GlossaryMatcher {
         _ text: String, _ line: Range<String.Index>, _ latin: LatinTargets, _ distances: inout DistanceCache,
         _ known: inout [String: [Phonetics.Sound]]
     ) -> [GlossaryCandidate] {
-        // 話者名と時刻は見ない。
+        // 話者名と時刻は見ない。`TranscriptLine` より緩く、全角のコロンの前も話者名とみなす（揃えると候補が変わる）。
         let body = text[line].firstMatch(of: /^\[[\d:]+\]\s*[^:：]{1,40}[:：]\s/)?.range.upperBound ?? line.lowerBound
         let words = Phonetics.words(in: text, range: body..<line.upperBound, known: &known)
         var all: [GlossaryCandidate] = []
