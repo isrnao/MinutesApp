@@ -110,6 +110,11 @@ public struct TimelineGapFiller: Sendable {
         self.sampleRate = sampleRate
     }
 
+    /// 変換に失敗した最初のバッファーなど、まだ書いていない時刻を起点にする。
+    public mutating func noteStartIfNeeded(_ time: Double) {
+        if anchorSeconds == nil { anchorSeconds = time }
+    }
+
     /// バッファーを書く前に呼ぶ。`time` はそのバッファーの頭の時刻（スリープ中も進む時計の秒）。
     /// 返した数だけ 0 を先に書く。
     public mutating func framesToPad(beforeBufferAt time: Double, frames: Int) -> Int {

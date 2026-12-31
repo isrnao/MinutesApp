@@ -192,7 +192,14 @@ package final class ProcessTapCapture: @unchecked Sendable {
         }
         // HFP 中の誤った値を避けるため、nominal ではなく実際の値を読む。
         let rate = Self.actualSampleRate(ioAggregateID) ?? 48_000
-        output.receive(resampler.convert(mono, measuredRate: rate), at: time)
+        switch resampler.convert(mono, measuredRate: rate) {
+        case .samples(let samples):
+            output.receive(samples, at: time)
+        case .waiting:
+            break
+        case .failed(let frames):
+            output.receiveDropped(frames: frames, at: time)
+        }
     }
 
     // MARK: - 出力機器の変化

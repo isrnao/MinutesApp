@@ -11,6 +11,8 @@ final class CaptureOutput: @unchecked Sendable {
 
     private var gapFiller = TimelineGapFiller(sampleRate: ModelAudio.sampleRate)
     private var pendingSilence = 0
+    /// 変換に失敗した末尾。次の成功か drain で、穴埋めと同じ規則で無音にする。
+    private var pendingDropEnd: Double?
     private var overflowed = false
     private var silentFrames = 0
     private var maxSilentFrames = 0
@@ -30,6 +32,7 @@ final class CaptureOutput: @unchecked Sendable {
 
     func receive(_ samples: [Float], at time: Double) {
         guard !samples.isEmpty else { return }
+        pendingDropEnd = nil
         if samples.allSatisfy({ $0 == 0 }) {
             silentFrames += samples.count
             maxSilentFrames = max(maxSilentFrames, silentFrames)
@@ -57,9 +60,20 @@ final class CaptureOutput: @unchecked Sendable {
         }
     }
 
-    /// 最後のバッファーがあふれた場合も末尾の無音を書き切る。
+    /// 変換に失敗したバッファー。正常な出力待ちとは分け、落ちた分は穴埋めに任せる。
+    func receiveDropped(frames: Int, at time: Double) {
+        guard frames > 0 else { return }
+        gapFiller.noteStartIfNeeded(time)
+        pendingDropEnd = time + Double(frames) / Double(ModelAudio.sampleRate)
+    }
+
+    /// 最後のバッファーがあふれた場合も末尾の無音を書き切る。変換失敗の末尾もここで埋める。
     func drain() -> Bool {
-        queue.sync {
+        if let end = pendingDropEnd {
+            pendingSilence += gapFiller.framesToPad(beforeBufferAt: end, frames: 0)
+            pendingDropEnd = nil
+        }
+        return queue.sync {
             do { try writer.appendSilence(frames: pendingSilence) } catch { writeFailed = true }
             pendingSilence = 0
             return !writeFailed && !overflowed

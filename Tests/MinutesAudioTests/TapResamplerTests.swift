@@ -10,8 +10,11 @@ struct TapResamplerTests {
     private func run(
         _ resampler: inout TapResampler, seconds: Int, sampleRate: Int, rate: (Int) -> Double
     ) -> [Float] {
-        (0..<(seconds * sampleRate / Self.chunk)).flatMap {
-            resampler.convert(Self.tone, measuredRate: rate($0))
+        (0..<(seconds * sampleRate / Self.chunk)).flatMap { index -> [Float] in
+            switch resampler.convert(Self.tone, measuredRate: rate(index)) {
+            case .samples(let samples): samples
+            case .waiting, .failed: []
+            }
         }
     }
 
