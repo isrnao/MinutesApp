@@ -188,10 +188,17 @@ final class AppModel {
 
     // MARK: - 順番待ち
 
-    /// 出力フォルダとテンプレートから、部品を組み立てる。設定が変わったら呼び直す。
+    /// 出力フォルダとテンプレートから、部品を組み立てる。キューは一度だけ作る。
+    /// 保存先を変えたあとは、一覧の場所と、使えなくなったときの退避先だけを今の保存先へ替える。
     func configurePipeline() {
         library.model.setRoot(settings.outputFolder)
-        guard queue == nil else { return }
+        if let queue {
+            if let output = settings.output, output.isUsable {
+                let root = output.url
+                Task { await queue.setFallbackOutput(root) }
+            }
+            return
+        }
         activeProblems.subtract([
             .outputFolderMissing, .outputFolderUnusable, .speechModelMissing, .builtInTemplateUnreadable,
         ])

@@ -30,7 +30,7 @@ package actor JobQueue {
     package static let keptFinishedJobs = 200
 
     private let store: JobQueueStore
-    private let runner: JobRunner
+    private var runner: JobRunner
     private let clock: any Clock<Duration>
     private let now: @Sendable () -> Date
     private let namingTimeout: Duration
@@ -171,6 +171,11 @@ package actor JobQueue {
             guard case .awaitingNames = entry.state else { return nil }
             return entry.analyzed
         }
+    }
+
+    /// 動いている処理は止めず、保存先が使えなくなったときの退避先だけを替える。
+    package func setFallbackOutput(_ root: URL) {
+        runner.setFallbackOutput(root)
     }
 
     package func stop() {

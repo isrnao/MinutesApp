@@ -8,7 +8,7 @@ package struct JobRunner: Sendable {
     /// 議事録の作成に失敗したときの警告。
     package static let minutesFailedWarning = "議事録を作成できませんでした。文字起こしは保存済みです。"
 
-    let deps: PipelineDependencies
+    var deps: PipelineDependencies
     let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "pipeline")
     let signposter = OSSignposter(subsystem: AppIdentity.bundleIdentifier, category: "stages")
 
@@ -123,6 +123,11 @@ package struct JobRunner: Sendable {
                 spec: spec, name: name, viability: loaded.viability, echo: echo, segments: segments, plan: plan,
                 naming: naming, warnings: warnings, stageSeconds: stageSeconds, transcriptPath: transcriptURL.path,
                 workerPeakBytes: workerPeak))
+    }
+
+    /// 保存先が使えなくなったときの退避先。動いているキューは作り直さず、今選ばれている場所へ替える。
+    package mutating func setFallbackOutput(_ root: URL) {
+        deps.output = OutputFolder(root: root)
     }
 
     /// 会議を順番待ちに入れたときの保存先。会議ごとの設定が無いコマンド版では、起動時に指定した場所。
