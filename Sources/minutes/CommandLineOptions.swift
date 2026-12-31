@@ -31,7 +31,6 @@ struct RunOptions {
                              [--date <ISO 8601>] [--template <テンプレート>] [--models <専用モデルフォルダ>]
                              [--json]（保存先ではなく計測秒数を JSON で出力）
                              [--glossary <glossary.json>|none]（既定はアプリの用語集。none で使わない）
-          minutes memwatch --pid <番号> [--interval <秒>]   ほかのプロセスの footprint の最大を外から測る
           minutes install-models <フォルダ>   検証して専用領域に初回取り込み
           minutes doctor [フォルダ]   単独動作用のモデル・同梱サーバー・標準テンプレートを検査（JSON）
           minutes verify-models [フォルダ]   モデルの検査
