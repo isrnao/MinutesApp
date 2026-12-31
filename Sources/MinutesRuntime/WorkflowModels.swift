@@ -3,6 +3,7 @@ import MinutesAudio
 import MinutesCore
 import MinutesLLM
 import MinutesML
+import MinutesPipeline
 
 /// 公開日は原モデルまたは採用した重みの公開日。出典は docs/アーキテクチャ.md に記載。
 package struct ModelRelease: Sendable, Equatable {
@@ -45,7 +46,9 @@ struct SpeechModel: Sendable {
 
     func verify() throws { try assets.verify() }
 
-    func makeTranscriber() -> any Transcribing { HaasTranscriber(assets: assets, limit: Tuning.asrPauseLimit) }
+    func makeTranscriber() -> any MicrophonePreparingTranscriber {
+        HaasTranscriber(assets: assets, limit: Tuning.asrPauseLimit)
+    }
 }
 
 /// 設定画面には表示に必要な値だけを渡す。モデルの読み込みや検証は行わない。
@@ -58,6 +61,7 @@ package struct WorkflowStep: Sendable, Equatable {
 }
 
 /// 既存の実行単位を保つ。話者分離と照合は一つの処理、補正と生成は同じサーバーを使う。
+/// 認識器と書き手は、重ねて処理できる型で返す。替えたときに、黙って直列だけになるのを防ぐ。
 struct WorkflowModels: Sendable {
     let pack: ModelPack
     let speech: SpeechModel
@@ -81,7 +85,7 @@ struct WorkflowModels: Sendable {
         }
     }
 
-    func makeWriter() -> any MinutesWriting {
+    func makeWriter() -> any PreparingMinutesWriter {
         ManagedMinutesWriter(executable: ModelPack.helper, model: pack.generation)
     }
 

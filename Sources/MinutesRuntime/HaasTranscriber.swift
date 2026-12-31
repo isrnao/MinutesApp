@@ -74,10 +74,11 @@ struct HaasTranscriber: MicrophonePreparingTranscriber {
             }
         } catch {
             if Task.isCancelled || error is CancellationError { throw .cancelled }
-            switch HaasWorker.classify(error) {
-            case .cancelled: throw .cancelled
-            case .track(let reason): throw .trackFailed(reason)
-            case .worker(let reason): throw .modelLoadFailed(reason)
+            // 区間だけの失敗は recognize が飛ばすので、ここに来るのはワーカー全体の故障。
+            switch error as? HaasWorker.Failure {
+            case .cancelled?: throw .cancelled
+            case .track(let reason)?, .worker(let reason)?: throw .modelLoadFailed(reason)
+            case nil: throw .modelLoadFailed("HaasWorker")
             }
         }
     }
@@ -163,7 +164,7 @@ struct HaasTranscriber: MicrophonePreparingTranscriber {
             async let microphone = prepare?()
             let start = ContinuousClock.now
             if checksAssets {
-                do { try assets.verify() } catch { throw TranscriptionError.modelLoadFailed("HaasAssets") }
+                do { try assets.verify() } catch { throw HaasWorker.Failure.worker("HaasAssets") }
             }
             try Task.checkCancellation()
             let worker = try HaasWorker(process: process, assets: assets, timeout: requestTimeout)
@@ -190,48 +191,38 @@ struct HaasTranscriber: MicrophonePreparingTranscriber {
             var skipped: [Range<Double>] = []
             var recognized = false
             var reason: String?
-            do {
-                let words = try HaasTranscriber.words(in: track.samples, limit: limit) { block, offset in
-                    do {
-                        let words = try worker.recognize(
-                            block, id: "\(track.track.rawValue)-\(offset)", offset: offset, hints: hints)
-                        recognized = true
-                        return words
-                    } catch HaasWorker.Failure.track(let code) {
-                        // この区間だけ飛ばす。ワーカーが止まっていれば、次の区間には使わない。
-                        guard worker.isRunning else { throw HaasWorker.Failure.worker("HaasEOF") }
-                        reason = code
-                        let rate = Double(HaasTranscriber.rate)
-                        let range = Double(offset) / rate..<Double(offset + block.count) / rate
-                        if let last = skipped.last, last.upperBound == range.lowerBound {
-                            skipped[skipped.count - 1] = last.lowerBound..<range.upperBound
-                        } else {
-                            skipped.append(range)
-                        }
-                        return []
+            let words = try HaasTranscriber.words(in: track.samples, limit: limit) { block, offset in
+                do {
+                    let words = try worker.recognize(
+                        block, id: "\(track.track.rawValue)-\(offset)", offset: offset, hints: hints)
+                    recognized = true
+                    return words
+                } catch HaasWorker.Failure.track(let code) {
+                    // この区間だけ飛ばす。ワーカーが止まっていれば、次の区間には使わない。
+                    guard worker.isRunning else { throw HaasWorker.Failure.worker("HaasEOF") }
+                    reason = code
+                    let rate = Double(HaasTranscriber.rate)
+                    let range = Double(offset) / rate..<Double(offset + block.count) / rate
+                    if let last = skipped.last, last.upperBound == range.lowerBound {
+                        skipped[skipped.count - 1] = last.lowerBound..<range.upperBound
+                    } else {
+                        skipped.append(range)
                     }
-                }
-                let post = ContinuousClock.now
-                timings.inference += post - begin
-                // 送った区間がすべて失敗したときだけ、この音声の失敗にする。
-                if let reason, !recognized {
-                    results[track.track] = .failure(.trackFailed(reason))
-                    return
-                }
-                if !skipped.isEmpty { gaps[track.track] = skipped }
-                let lines = SegmentBuilder.segments(
-                    text: words.map(\.word).joined(), words: words, audioDuration: track.duration)
-                results[track.track] = .success(lines)
-                timings.postprocessing += ContinuousClock.now - post
-            } catch {
-                switch HaasWorker.classify(error) {
-                case .cancelled:
-                    throw TranscriptionError.cancelled
-                case .track(let reason), .worker(let reason):
-                    // 区間だけの失敗は上で飛ばしたので、ここに来るのはワーカー全体の故障。
-                    throw TranscriptionError.modelLoadFailed(reason)
+                    return []
                 }
             }
+            let post = ContinuousClock.now
+            timings.inference += post - begin
+            // 送った区間がすべて失敗したときだけ、この音声の失敗にする。
+            if let reason, !recognized {
+                results[track.track] = .failure(.trackFailed(reason))
+                return
+            }
+            if !skipped.isEmpty { gaps[track.track] = skipped }
+            let lines = SegmentBuilder.segments(
+                text: words.map(\.word).joined(), words: words, audioDuration: track.duration)
+            results[track.track] = .success(lines)
+            timings.postprocessing += ContinuousClock.now - post
         }
     }
 }

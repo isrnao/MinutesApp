@@ -21,21 +21,6 @@ final class HaasWorker {
 
     var isRunning: Bool { process.isRunning }
 
-    /// 取り消しはそのまま伝え、種類の付いていない失敗はワーカー全体の故障にする。
-    static func classify(_ error: any Error) -> Failure {
-        if error is CancellationError { return .cancelled }
-        if let failure = error as? Failure { return failure }
-        if let error = error as? TranscriptionError {
-            switch error {
-            case .cancelled: return .cancelled
-            case .trackFailed(let reason): return .track(reason)
-            case .modelLoadFailed(let reason): return .worker(reason)
-            case .modelMissing: return .worker("HaasWorker")
-            }
-        }
-        return .worker("HaasWorker")
-    }
-
     init(process: Process, assets: HaasAssets, timeout: Duration = Tuning.haasRequestTimeout) throws {
         self.timeout = timeout
         self.process = process
