@@ -224,7 +224,7 @@ def host_row(at, used, snap):
 def run(command, deadline, stages=None, trace=None):
     """(CompletedProcess, 記録) を返す。中止したときは子を片付けてから SystemExit。
 
-    stages: 製品が書く stage_timing.jsonl の場所。trace: 1秒ごとに間引いた推移の保存先（新規）。
+    stages: 製品が書く processing_times.jsonl の場所。trace: 1秒ごとに間引いた推移の保存先（新規）。
     """
     used, before = status()
     thermal = [thermal_level()]

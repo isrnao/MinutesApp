@@ -1,6 +1,6 @@
 import Foundation
 
-/// 名前を付けた人の声（`speakers.json` の 1 件）。
+/// 名前を付けた人の声（`voices.json` の 1 件）。
 public struct KnownVoice: Sendable, Equatable {
     /// 話した時間が十分だった声の平均と、その件数。
     public struct Average: Sendable, Equatable {
@@ -64,7 +64,7 @@ public struct KnownVoice: Sendable, Equatable {
         if let old = average, old.vector.count != sample.count { average = nil }
         // 平均の無い古い項目は、覚えている声の平均から始める。
         average = average ?? Average(of: embeddings)
-        if seconds >= Tuning.minSpeakingTimeForCentroid, !sample.isEmpty {
+        if seconds >= Tuning.voiceAverageMinSeconds, !sample.isEmpty {
             if average == nil { average = Average(sample) } else { average?.add(sample) }
         }
         embeddings = (embeddings + [sample]).suffix(Tuning.maxRecentVoiceSamples)
@@ -116,7 +116,7 @@ extension KnownVoice: Codable {
 }
 
 extension [KnownVoice] {
-    /// `speakers.json` の中身を読む。日付は 2001-01-01 からの秒数。
+    /// `voices.json` の中身を読む。日付は 2001-01-01 からの秒数。
     public static func decodeSpeakersFile(_ data: Data) throws -> [KnownVoice] {
         try JSONDecoder().decode(Self.self, from: data)
     }

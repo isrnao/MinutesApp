@@ -1,6 +1,6 @@
 import Foundation
 
-/// 2 本の録音から 1 本のミックス（`_mix.wav`）を作る。
+/// 2 本の録音から 1 本のミックス（`_ミックス.wav`）を作る。
 /// ミックスは音声 1 本として取り込むときに使う。2 本の経路の文字起こしには使わない。
 public enum AudioMixing {
     /// - Parameter micDelay: マイク − 相手側（秒）。±30 秒で切り詰める。

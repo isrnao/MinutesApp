@@ -13,7 +13,7 @@ struct LibraryFixture {
     var library: MeetingLibrary { MeetingLibrary(root: root) }
 
     init() throws {
-        for folder in [output.protocolsDirectory, output.recordingsDirectory] {
+        for folder in [output.minutesDirectory, output.recordingsDirectory] {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         }
     }
@@ -29,7 +29,7 @@ struct LibraryFixture {
     ) throws -> String {
         let name = OutputNaming.basename(title: title, start: start, id: id)
         for kind in kinds {
-            let url = library.url(of: kind, name: name)
+            let url = library.locations(of: kind, name: name)[0]
             switch kind {
             case .minutes:
                 try Data(("# \(title)" + OutputFolder.transcriptSeparator + "[00:00] A: はい").utf8).write(to: url)
@@ -46,7 +46,7 @@ struct LibraryFixture {
         return name
     }
 
-    func url(_ kind: MeetingFileKind, _ name: String) -> URL { library.url(of: kind, name: name) }
+    func url(_ kind: MeetingFileKind, _ name: String) -> URL { library.locations(of: kind, name: name)[0] }
     func exists(_ kind: MeetingFileKind, _ name: String) -> Bool {
         FileManager.default.fileExists(atPath: url(kind, name).path)
     }
@@ -79,10 +79,10 @@ struct LibraryFixture {
         defer { box.remove() }
         let only = try box.add("説明だけ", kinds: [.metadata])
         let name = try box.add("定例", size: 1_000)
-        try Data("x".utf8).write(to: box.output.protocolsDirectory.appendingPathComponent("メモ.md"))
+        try Data("x".utf8).write(to: box.output.minutesDirectory.appendingPathComponent("メモ.md"))
         try Data("x".utf8).write(to: box.output.recordingsDirectory.appendingPathComponent("取り込み.wav"))
-        try Data("x".utf8).write(to: box.output.recordingsDirectory.appendingPathComponent("改名_app.wav"))
-        try Data("x".utf8).write(to: box.output.protocolsDirectory.appendingPathComponent(".\(name).md"))
+        try Data("x".utf8).write(to: box.output.recordingsDirectory.appendingPathComponent("改名_相手側.wav"))
+        try Data("x".utf8).write(to: box.output.minutesDirectory.appendingPathComponent(".\(name).md"))
         let snapshot = try box.library.scan()
         // 説明だけになった会議は、一覧に出さずに大きさへ数える。
         #expect(snapshot.meetings.map(\.name.text) == [name])
@@ -146,7 +146,7 @@ struct LibraryFixture {
 
     @Test func distinguishesEmptyFromMissing() throws {
         let box = try LibraryFixture()
-        try FileManager.default.removeItem(at: box.output.protocolsDirectory)
+        try FileManager.default.removeItem(at: box.output.minutesDirectory)
         try FileManager.default.removeItem(at: box.output.recordingsDirectory)
         #expect(try box.library.scan() == LibrarySnapshot())
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: box.root.path)
@@ -196,7 +196,7 @@ struct LibraryFixture {
             #expect(location.name == name)
             #expect(location.root.path == box.root.path)
         }
-        #expect(MeetingLibrary.location(of: box.output.protocolsDirectory.appendingPathComponent("メモ.md")) == nil)
+        #expect(MeetingLibrary.location(of: box.output.minutesDirectory.appendingPathComponent("メモ.md")) == nil)
         #expect(MeetingLibrary.location(of: box.root.appendingPathComponent(name + ".md")) == nil)
     }
 

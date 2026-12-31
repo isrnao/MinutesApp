@@ -47,7 +47,7 @@ package struct PipelineDependencies: Sendable {
         gate: HeavyWorkGate,
         template: String,
         language: String = "Japanese",
-        micLabel: String = "Me",
+        micLabel: String = SpeakerLabel.ownSide,
         timeZone: TimeZone = .autoupdatingCurrent,
         now: @escaping @Sendable () -> Date = { Date() },
         echoCanceller: (any EchoCancelling)? = nil,

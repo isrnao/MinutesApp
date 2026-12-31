@@ -23,9 +23,9 @@ package struct MinutesCorrection: Sendable, Identifiable {
         guard url.isFileURL, url.pathExtension.lowercased() == "md",
             text.utf8.elementsEqual(source), !text.contains("\0")
         else { throw .invalid }
-        let marker = "## Full Transcript"
-        let matches = text.matches(of: /\R\R---\R\R## Full Transcript\R\R/)
-        guard matches.count <= 1, text.components(separatedBy: marker).count == matches.count + 1 else {
+        // 後ろの見出しは、前の版の議事録のもの。
+        let matches = text.matches(of: /\R\R---\R\R## (?:文字起こし全文|Full Transcript)\R\R/)
+        guard matches.count <= 1, text.matches(of: /## (?:文字起こし全文|Full Transcript)/).count == matches.count else {
             throw .invalid
         }
         let end = matches.first?.range.lowerBound ?? text.endIndex

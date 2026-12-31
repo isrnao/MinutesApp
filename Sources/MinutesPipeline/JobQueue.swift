@@ -254,7 +254,7 @@ package actor JobQueue {
                 continuation.yield(.finished(report))
             }
         case .finish(let analyzed, let decision):
-            running = (analyzed.spec.id, .generatingProtocol, now())
+            running = (analyzed.spec.id, .generatingMinutes, now())
             continuation.yield(.changed)
             let report = await runner.finish(analyzed, decision: decision)
             running = nil

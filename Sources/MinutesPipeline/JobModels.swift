@@ -13,12 +13,12 @@ package struct JobSpec: Sendable, Codable, Equatable {
     package var id: UUID
     /// 会議名。取り込みではファイル名から取る。
     package var title: String
-    /// 会議の開始。取り込みでは nil（会議日は Unknown になる）。
+    /// 会議の開始。取り込みでは nil（会議日は「不明」になる）。
     package var meetingStart: Date?
     /// ジョブを受け付けた時刻。会議の開始が無いとき、ファイル名の日付に使う。
     package var enqueuedAt: Date
     package var audio: Audio
-    /// アプリが録った録音。あれば、議事録を作る前に出力の `recordings/` へ移す。
+    /// アプリが録った録音。あれば、議事録を作る前に出力の録音フォルダへ移す。
     /// コマンド版に渡したファイルは動かさないので nil。
     package var recordings: RecordingFiles?
     /// 旧形式では nil。名前確認中に設定を変えても同じ場所に書き戻す。
@@ -81,16 +81,23 @@ package struct EchoReport: Sendable, Codable, Equatable {
 /// 話者の当て方の形（`SpeakerAssigner.Topology` を保存できる形にしたもの）。
 package enum LabelingPlan: Sendable, Codable, Equatable {
     case single(Diarization)
-    case dualTrack(remote: Diarization, local: Diarization)
+    case bothSides(remote: Diarization, local: Diarization)
     case remoteOnly(Diarization)
     case localOnly(Diarization)
     /// 話者分離が無い（失敗した）。文字起こしは下書きのまま。
     case none
 
+    /// `jobs.json` に書く名前。前の版で保存した会議も読めるよう、変えない。
+    private enum CodingKeys: String, CodingKey {
+        case single
+        case bothSides = "dualTrack"
+        case remoteOnly, localOnly, none
+    }
+
     var topology: SpeakerAssigner.Topology? {
         switch self {
         case .single(let diarization): .single(diarization)
-        case .dualTrack(let remote, let local): .dualTrack(remote: remote, local: local)
+        case .bothSides(let remote, let local): .bothSides(remote: remote, local: local)
         case .remoteOnly(let diarization): .remoteOnly(diarization)
         case .localOnly(let diarization): .localOnly(diarization)
         case .none: nil
@@ -99,7 +106,7 @@ package enum LabelingPlan: Sendable, Codable, Equatable {
 
     func microphoneLabels(_ labels: some Sequence<String>) -> Set<String> {
         switch self {
-        case .dualTrack: Set(labels.filter { SpeakerKey(encoded: $0).side == .local })
+        case .bothSides: Set(labels.filter { SpeakerKey(encoded: $0).side == .local })
         case .localOnly: Set(labels)
         case .single, .remoteOnly, .none: []
         }
@@ -109,7 +116,7 @@ package enum LabelingPlan: Sendable, Codable, Equatable {
     var combined: Diarization? {
         switch self {
         case .single(let diarization), .remoteOnly(let diarization), .localOnly(let diarization): diarization
-        case .dualTrack(let remote, let local): Diarization.mergingTracks(remote: remote, local: local)
+        case .bothSides(let remote, let local): Diarization.mergingTracks(remote: remote, local: local)
         case .none: nil
         }
     }
@@ -121,7 +128,7 @@ package struct AnalyzedJob: Sendable, Codable, Equatable {
     package var name: String
     package var viability: UsableTracks
     package var echo: EchoReport
-    /// 話者の無い（2 本なら `Remote`・`Me` の付いた）行。
+    /// 話者の無い（2 本なら「相手側」「自分」の付いた）行。
     package var segments: [TranscriptSegment]
     package var plan: LabelingPlan
     package var naming: NamingRequest?
@@ -143,7 +150,7 @@ package struct JobReport: Sendable, Codable, Equatable {
     package var protocolPath: String?
     package var echo: EchoReport
     package var viability: UsableTracks?
-    /// 段階ごとの時間（秒）。キーは `transcribing`・`diarizing`・`generatingProtocol`。
+    /// 段階ごとの時間（秒）。キーは `transcribing`・`diarizing`・`generatingMinutes`。
     package var stages: [String: Double]
     package var peakFootprintBytes: UInt64?
     package var workerPeakBytes: UInt64? = nil

@@ -84,10 +84,10 @@ actor PromptBox {
         PipelineDependencies(
             audio: FakeAudio(),
             transcriber: transcriber, diarizer: diarizer, writer: writer,
-            speakers: SpeakerStore(url: root.appendingPathComponent("data/speakers.json")),
-            timing: StageTimingLog(url: root.appendingPathComponent("data/stage_timing.jsonl")),
+            speakers: SpeakerStore(url: root.appendingPathComponent("data/voices.json")),
+            timing: StageTimingLog(url: root.appendingPathComponent("data/processing_times.jsonl")),
             output: OutputFolder(root: root.appendingPathComponent("out")),
-            gate: HeavyWorkGate(), template: "Date={MEETING_DATE} Lang={LANGUAGE}",
+            gate: HeavyWorkGate(), template: "Date={会議日} Lang={言語}",
             timeZone: TimeZone(identifier: "UTC")!, now: { Date(timeIntervalSince1970: 1_796_900_000) })
     }
 
@@ -157,7 +157,8 @@ actor PromptBox {
         #expect(report.stages["voiceInference"] == 2.25)
         #expect(report.stages["voiceFirstInference"] == nil)
         #expect((0...3).map { report.stages["voiceWindowCount\($0)"] } == [1, 4, 2, 0])
-        let contents = try String(contentsOf: root.appendingPathComponent("data/stage_timing.jsonl"), encoding: .utf8)
+        let contents = try String(
+            contentsOf: root.appendingPathComponent("data/processing_times.jsonl"), encoding: .utf8)
         let entries = try contents.split(separator: "\n").map {
             try JSONDecoder().decode(StageTimingLog.Entry.self, from: Data($0.utf8))
         }
@@ -275,10 +276,10 @@ actor PromptBox {
         #expect(report.transcriptPath != nil)
         #expect(report.protocolPath == nil)
         #expect(report.warnings.isEmpty)
-        #expect(report.stages["generatingProtocol"] == nil)
+        #expect(report.stages["generatingMinutes"] == nil)
         #expect(report.stages["asrWait"] != nil)
         #expect(report.workerPeakBytes == 123456)
-        let log = StageTimingLog.read(root.appendingPathComponent("data/stage_timing.jsonl"))
+        let log = StageTimingLog.read(root.appendingPathComponent("data/processing_times.jsonl"))
         #expect(log.first?.workerPeakBytes == 123456)
         #expect(report.stages["asrLoad"] == 2)
         #expect(report.stages["asrInference"] == 5)
@@ -286,8 +287,8 @@ actor PromptBox {
     }
 
     @Test func dualTrackJobWritesLabeledTranscriptAndMinutes() async throws {
-        let app = try FakeAudio.input(in: root, name: "x_app.wav")
-        let mic = try FakeAudio.input(in: root, name: "x_mic.wav")
+        let app = try FakeAudio.input(in: root, name: "x_相手側.wav")
+        let mic = try FakeAudio.input(in: root, name: "x_マイク.wav")
         defer { try? FileManager.default.removeItem(at: root) }
         let writer = FakeWriter(result: .success("\n# 議事録\n"))
         let runner = JobRunner(
@@ -297,29 +298,29 @@ actor PromptBox {
                 ]),
                 diarizer: FakeDiarizer(results: [
                     .remote: Diarization(
-                        turns: [.init(start: 0, end: 1, speaker: "SPEAKER_0")], speakingTimes: ["SPEAKER_0": 1],
-                        embeddings: ["SPEAKER_0": [1, 0]]),
-                    .local: Diarization(turns: [.init(start: 0, end: 1, speaker: "SPEAKER_0")]),
+                        turns: [.init(start: 0, end: 1, speaker: "話者1")], speakingTimes: ["話者1": 1],
+                        embeddings: ["話者1": [1, 0]]),
+                    .local: Diarization(turns: [.init(start: 0, end: 1, speaker: "話者1")]),
                 ]),
                 writer: writer))
         let spec = JobSpec(
             title: "定例", meetingStart: start, enqueuedAt: start, audio: .dual(app: app, mic: mic, micDelay: 2))
         let report = await runner.run(
-            spec, naming: FixedNamingResolver(overrides: ["R_SPEAKER_0": "田中"], confirmed: true))
+            spec, naming: FixedNamingResolver(overrides: ["相手側の話者1": "田中"], confirmed: true))
 
         #expect(report.state == "done")
         #expect(report.warnings.isEmpty)
         #expect(report.name.hasPrefix("20261210_0930_定例_"))
         let transcript = try String(contentsOfFile: try #require(report.transcriptPath), encoding: .utf8)
         // マイク側は micDelay（2 秒）だけ後ろ。マイク側の話者には声が無いので、前置きの無いラベルのまま。
-        #expect(transcript == "[00:00] 田中: 相手です。\n[00:02] SPEAKER_0: 自分です。")
+        #expect(transcript == "[00:00] 田中: 相手です。\n[00:02] 話者1: 自分です。")
         let minutes = try String(contentsOfFile: try #require(report.protocolPath), encoding: .utf8)
-        #expect(minutes == "\n# 議事録\n\n\n---\n\n## Full Transcript\n\n" + transcript)
+        #expect(minutes == "\n# 議事録\n\n\n---\n\n## 文字起こし全文\n\n" + transcript)
         #expect(await writer.seen.prompt?.system.hasSuffix("Date=2026-12-10 Lang=Japanese") == true)
         // 確かめた名前だけ、声を覚える。
-        let stored = try await SpeakerStore(url: root.appendingPathComponent("data/speakers.json")).load()
+        let stored = try await SpeakerStore(url: root.appendingPathComponent("data/voices.json")).load()
         #expect(stored.map(\.name) == ["田中"])
-        let timing = try String(contentsOf: root.appendingPathComponent("data/stage_timing.jsonl"), encoding: .utf8)
+        let timing = try String(contentsOf: root.appendingPathComponent("data/processing_times.jsonl"), encoding: .utf8)
         #expect(timing.split(separator: "\n").count == 3)
         #expect(!timing.contains("定例"))
     }
@@ -346,8 +347,8 @@ actor PromptBox {
                 #expect(mic[rate..<(2 * rate)].allSatisfy { $0 == 0 })
                 #expect(mic[(2 * rate)...].allSatisfy { $0 == 0.1 })
                 return [
-                    .remote: .success(Diarization(turns: [.init(start: 0, end: 6, speaker: "SPEAKER_0")])),
-                    .local: .success(Diarization(turns: [.init(start: 3, end: 5, speaker: "SPEAKER_0")])),
+                    .remote: .success(Diarization(turns: [.init(start: 0, end: 6, speaker: "話者1")])),
+                    .local: .success(Diarization(turns: [.init(start: 3, end: 5, speaker: "話者1")])),
                 ]
             }
         }
@@ -377,18 +378,18 @@ actor PromptBox {
             dependencies: dependencies(
                 transcriber: FakeTranscriber(segments: [.single: [line(0, 1, "一"), line(1.5, 2, "二")]]),
                 diarizer: FakeDiarizer(results: [
-                    .single: Diarization(turns: [.init(start: 0, end: 3, speaker: "SPEAKER_0")])
+                    .single: Diarization(turns: [.init(start: 0, end: 3, speaker: "話者1")])
                 ]),
                 writer: writer))
         let spec = JobSpec(title: "01_poc_kickoff", meetingStart: nil, enqueuedAt: start, audio: .single(audio))
         let report = await runner.run(spec, naming: FixedNamingResolver())
         #expect(report.state == "done")
-        #expect(await writer.seen.prompt?.system == "Date=Unknown Lang=Japanese")
+        #expect(await writer.seen.prompt?.system == "Date=不明 Lang=Japanese")
         let transcript = try String(contentsOfFile: try #require(report.transcriptPath), encoding: .utf8)
-        #expect(transcript == "[00:00] SPEAKER_0: 一二")
+        #expect(transcript == "[00:00] 話者1: 一二")
         #expect(FileManager.default.fileExists(atPath: audio.path))
         // 声が無いので名前付けも記憶も無い。
-        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("data/speakers.json").path))
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("data/voices.json").path))
     }
 
     @Test func minutesFailureKeepsTranscriptWithWarning() async throws {
@@ -431,15 +432,15 @@ actor PromptBox {
     }
 
     @Test func oneTrackFailingContinuesWithTheOther() async throws {
-        let app = try FakeAudio.input(in: root, name: "y_app.wav")
-        let mic = try FakeAudio.input(in: root, name: "y_mic.wav")
+        let app = try FakeAudio.input(in: root, name: "y_相手側.wav")
+        let mic = try FakeAudio.input(in: root, name: "y_マイク.wav")
         defer { try? FileManager.default.removeItem(at: root) }
         let runner = JobRunner(
             dependencies: dependencies(
                 transcriber: FakeTranscriber(
                     segments: [.remote: [line(0, 1, "相手")]], failing: [.local]),
                 diarizer: FakeDiarizer(results: [
-                    .remote: Diarization(turns: [.init(start: 0, end: 1, speaker: "SPEAKER_1")])
+                    .remote: Diarization(turns: [.init(start: 0, end: 1, speaker: "話者2")])
                 ]),
                 writer: FakeWriter(result: .success("ok"))))
         let report = await runner.run(
@@ -448,7 +449,7 @@ actor PromptBox {
         #expect(report.state == "done")
         #expect(report.warnings.contains("Transcription of the mic track failed"))
         let transcript = try String(contentsOfFile: try #require(report.transcriptPath), encoding: .utf8)
-        #expect(transcript == "[00:00] SPEAKER_1: 相手")
+        #expect(transcript == "[00:00] 話者2: 相手")
     }
 
     @Test func transcriptionFailureFailsTheJob() async throws {
@@ -533,15 +534,15 @@ actor Counter {
             ]),
             diarizer: FakeDiarizer(results: [
                 .remote: Diarization(
-                    turns: [.init(start: 0, end: 1, speaker: "SPEAKER_0")], speakingTimes: ["SPEAKER_0": 1],
-                    embeddings: ["SPEAKER_0": [1, 0]]),
+                    turns: [.init(start: 0, end: 1, speaker: "話者1")], speakingTimes: ["話者1": 1],
+                    embeddings: ["話者1": [1, 0]]),
                 .local: Diarization(
-                    turns: [.init(start: 0, end: 1, speaker: "SPEAKER_0")], speakingTimes: ["SPEAKER_0": 1],
-                    embeddings: ["SPEAKER_0": [0, 1]]),
+                    turns: [.init(start: 0, end: 1, speaker: "話者1")], speakingTimes: ["話者1": 1],
+                    embeddings: ["話者1": [0, 1]]),
             ]),
             writer: writer,
-            speakers: SpeakerStore(url: root.appendingPathComponent("data/speakers.json")),
-            timing: StageTimingLog(url: root.appendingPathComponent("data/stage_timing.jsonl")),
+            speakers: SpeakerStore(url: root.appendingPathComponent("data/voices.json")),
+            timing: StageTimingLog(url: root.appendingPathComponent("data/processing_times.jsonl")),
             output: OutputFolder(root: root.appendingPathComponent("out")),
             gate: HeavyWorkGate(), template: "T", glossary: glossary, jobOptions: { options })
     }
@@ -567,20 +568,20 @@ actor Counter {
         let spec = JobSpec(
             title: "t", meetingStart: nil, enqueuedAt: Date(),
             audio: .dual(
-                app: try FakeAudio.input(in: root, name: "t_app.wav"),
-                mic: try FakeAudio.input(in: root, name: "t_mic.wav"), micDelay: 0))
+                app: try FakeAudio.input(in: root, name: "t_相手側.wav"),
+                mic: try FakeAudio.input(in: root, name: "t_マイク.wav"), micDelay: 0))
         let report = await JobRunner(
             dependencies: dependencies(options: JobOptions(), glossary: glossary, writer: writer)
         ).run(
             spec,
-            naming: FixedNamingResolver(overrides: ["R_SPEAKER_0": "宮崎"], confirmed: true, excluded: ["M_SPEAKER_0"]))
+            naming: FixedNamingResolver(overrides: ["相手側の話者1": "宮崎"], confirmed: true, excluded: ["マイク側の話者1"]))
         let transcript = try String(contentsOfFile: try #require(report.transcriptPath), encoding: .utf8)
         #expect(transcript == "[00:00] 宮崎: クロードの話")
         #expect(await writer.seen.prompt?.user == "[00:00] 宮崎: \(readable ? "Claude" : "クロード")の話")
         #expect(report.warnings.contains("The glossary could not be read") == !readable)
         #expect((report.stages["glossarySearch"] != nil) == readable)
         // 外した話者の声は覚えない。
-        let stored = try await SpeakerStore(url: root.appendingPathComponent("data/speakers.json")).load()
+        let stored = try await SpeakerStore(url: root.appendingPathComponent("data/voices.json")).load()
         #expect(stored.map(\.name) == ["宮崎"])
     }
 
@@ -622,8 +623,8 @@ actor Counter {
         let spec = JobSpec(
             title: "t", meetingStart: nil, enqueuedAt: Date(),
             audio: .dual(
-                app: try FakeAudio.input(in: root, name: "t_app.wav"),
-                mic: try FakeAudio.input(in: root, name: "t_mic.wav"), micDelay: 0))
+                app: try FakeAudio.input(in: root, name: "t_相手側.wav"),
+                mic: try FakeAudio.input(in: root, name: "t_マイク.wav"), micDelay: 0))
         let job = try await JobRunner(dependencies: deps).analyze(spec).get()
         #expect(await transcriber.seen.hints == (scenario == "present" ? ["VQJ", "備品選考会"] : []))
         #expect(!job.warnings.contains("The glossary could not be read"))
@@ -647,7 +648,7 @@ actor Counter {
         }
         let restored = try JSONDecoder().decode(JobSpec.self, from: JSONEncoder().encode(spec))
         let report = await runner.run(restored, naming: FixedNamingResolver())
-        #expect(report.viability == (micMissing ? .appOnly : .micOnly))
+        #expect(report.viability == (micMissing ? .otherSideOnly : .microphoneOnly))
         #expect(report.warnings.contains("warning"))
         let text = try String(contentsOfFile: try #require(report.transcriptPath), encoding: .utf8)
         #expect(text.contains("クロードの話") == micMissing)
@@ -675,7 +676,7 @@ actor Counter {
             options: JobOptions(), glossary: nil, writer: FakeWriter(result: .success("# 議事録 - \(heading)\n本文")))
         deps.timeZone = .autoupdatingCurrent
         if scenario == "blocked" {
-            _ = try FakeAudio.input(in: deps.output.recordingsDirectory, name: new + "_mix.wav")
+            _ = try FakeAudio.input(in: deps.output.recordingsDirectory, name: new + "_ミックス.wav")
         }
         let spec = JobSpec(
             id: id, title: "会議", meetingStart: start, enqueuedAt: start,
@@ -687,7 +688,7 @@ actor Counter {
         #expect(report.name == name)
         #expect(report.protocolPath == deps.output.minutesURL(name).path)
         #expect(report.transcriptPath == deps.output.transcriptURL(name).path)
-        let texts = try FileManager.default.contentsOfDirectory(atPath: deps.output.protocolsDirectory.path)
+        let texts = try FileManager.default.contentsOfDirectory(atPath: deps.output.minutesDirectory.path)
         #expect(Set(texts) == [name + ".md", name + ".txt"])
         guard scenario != "imported" else {
             #expect(files.all.allSatisfy { FileManager.default.fileExists(atPath: $0.path) })
@@ -718,7 +719,7 @@ actor Counter {
         let report = await runner.finish(
             job,
             decision: NamingDecision(
-                names: [:], confirmedByUser: true, excluded: ["M_SPEAKER_0"]))
+                names: [:], confirmedByUser: true, excluded: ["マイク側の話者1"]))
         let text = try String(contentsOfFile: try #require(report.transcriptPath), encoding: .utf8)
         #expect(!text.contains("まわりの声"))
         #expect(text.contains("クロードの話") != legacy)
@@ -748,7 +749,7 @@ actor Counter {
         let spec = JobSpec(
             title: "t", meetingStart: nil, enqueuedAt: Date(),
             audio: .dual(
-                app: try FakeAudio.input(in: root, name: "u_app.wav"),
+                app: try FakeAudio.input(in: root, name: "u_相手側.wav"),
                 mic: root.appendingPathComponent("missing.wav"), micDelay: 0))
         let report = await JobRunner(
             dependencies: dependencies(options: JobOptions(includeMicrophone: false), glossary: nil)
@@ -756,20 +757,20 @@ actor Counter {
         let transcript = try String(contentsOfFile: try #require(report.transcriptPath), encoding: .utf8)
         #expect(report.viability == .microphoneExcluded)
         #expect(!report.echo.measured)
-        #expect(transcript == "[00:00] SPEAKER_0: クロードの話")
+        #expect(transcript == "[00:00] 話者1: クロードの話")
     }
 
     @Test func suggestsExcludingMicSpeakersThatAreNotMe() {
         let me = KnownVoice(name: "自分", embeddings: [[Float](repeating: 1, count: 448)])
         let legacy = KnownVoice(name: "自分", embeddings: [[Float](repeating: 1, count: 192)])
         let matches: [String: VoiceMatcher.Match] = [
-            "M_SPEAKER_0": .init(assignedName: "自分", topCandidates: [], isMatched: true),
-            "M_SPEAKER_1": .init(assignedName: "M_SPEAKER_1", topCandidates: [], isMatched: false),
-            "R_SPEAKER_0": .init(assignedName: "R_SPEAKER_0", topCandidates: [], isMatched: false),
+            "マイク側の話者1": .init(assignedName: "自分", topCandidates: [], isMatched: true),
+            "マイク側の話者2": .init(assignedName: "マイク側の話者2", topCandidates: [], isMatched: false),
+            "相手側の話者1": .init(assignedName: "相手側の話者1", topCandidates: [], isMatched: false),
         ]
-        let plan = LabelingPlan.dualTrack(remote: Diarization(turns: []), local: Diarization(turns: []))
+        let plan = LabelingPlan.bothSides(remote: Diarization(turns: []), local: Diarization(turns: []))
         #expect(
-            JobRunner.suggestedExclusions(plan: plan, matches: matches, stored: [me], ownName: "自分") == ["M_SPEAKER_1"])
+            JobRunner.suggestedExclusions(plan: plan, matches: matches, stored: [me], ownName: "自分") == ["マイク側の話者2"])
         // 自分の声が旧版のものしかない場合、マイク側を勝手に除外しない。
         #expect(JobRunner.suggestedExclusions(plan: plan, matches: matches, stored: [legacy], ownName: "自分").isEmpty)
         // 自分の声を覚えていなければ、案を出さない。

@@ -11,7 +11,7 @@ enum SettingsPane: String { case general, recording, minutes, models }
 final class AppSettings {
     private let defaults: UserDefaults
 
-    /// 議事録の出力フォルダ（`protocols/`・`recordings/` を作る所）。未設定なら処理しない。
+    /// 議事録の出力フォルダ（`議事録/`・`録音/` を作る所）。未設定なら処理しない。
     private(set) var output: SavedLocation?
     var outputFolder: URL? { output?.url }
     /// 会議を見つけたら自動で録音する。開発中は既定で切る。
@@ -20,7 +20,7 @@ final class AppSettings {
     }
     /// マイク側の話者名。
     var micLabel: String {
-        didSet { defaults.set(micLabel, forKey: Keys.micLabel) }
+        didSet { defaults.set(micLabel, forKey: Keys.microphoneSpeaker) }
     }
     /// 議事録のテンプレートとして選んだファイル（読むだけ）。無ければ標準を使う。
     private(set) var template: SavedLocation?
@@ -46,7 +46,9 @@ final class AppSettings {
     nonisolated private enum Keys {
         static let outputFolder = "outputFolder"
         static let autoRecord = "autoRecord"
-        static let micLabel = "micLabel"
+        static let microphoneSpeaker = "microphoneSpeaker"
+        /// 前の版のキー。読むだけ。
+        static let formerMicrophoneSpeaker = "micLabel"
         static let templatePath = "templatePath"
         static let openMinutesExternally = "openMinutesExternally"
         static let includeMicrophone = "includeMicrophone"
@@ -60,11 +62,18 @@ final class AppSettings {
         template = Self.open(defaults, key: Keys.templatePath, isDirectory: false)
         openMinutesExternally = defaults.bool(forKey: Keys.openMinutesExternally)
         autoRecord = defaults.bool(forKey: Keys.autoRecord)
-        micLabel = defaults.string(forKey: Keys.micLabel) ?? "Me"
+        micLabel = Self.microphoneSpeaker(defaults)
         let options = Self.currentJobOptions(defaults)
         includeMicrophone = options.includeMicrophone
         ownName = options.ownName ?? ""
         pane = defaults.string(forKey: Keys.pane).flatMap(SettingsPane.init(rawValue:)) ?? .general
+    }
+
+    /// 前の版で決めた名前は引き継ぐ。前の版の既定値のままなら、今の既定値にする。
+    private static func microphoneSpeaker(_ defaults: UserDefaults) -> String {
+        if let saved = defaults.string(forKey: Keys.microphoneSpeaker) { return saved }
+        let former = defaults.string(forKey: Keys.formerMicrophoneSpeaker)
+        return former.flatMap { $0 == SpeakerLabel.formerOwnSide ? nil : $0 } ?? SpeakerLabel.ownSide
     }
 
     /// 選択画面で選んだ保存先に替える。

@@ -35,7 +35,7 @@ extension JobRunner {
             let viable = samples.count >= Tuning.minimumTranscribableFrames
             return LoadedAudio(
                 tracks: viable ? [TrackAudio(track: .single, samples: samples)] : [],
-                viability: viable ? .both : .neither, micDelay: 0, originalInputs: nil)
+                viability: viable ? .bothSides : .unusable, micDelay: 0, originalInputs: nil)
         case .dual(let appURL, let micURL, let rawDelay):
             let delay = MicDelay.clamped(rawDelay)
             let app = try readTrack(appURL)
@@ -43,7 +43,7 @@ extension JobRunner {
                 let viable = app.samples.count >= Tuning.minimumTranscribableFrames
                 return LoadedAudio(
                     tracks: viable ? [TrackAudio(track: .remote, samples: app.samples)] : [],
-                    viability: viable ? .microphoneExcluded : .neither, micDelay: delay, originalInputs: nil)
+                    viability: viable ? .microphoneExcluded : .unusable, micDelay: delay, originalInputs: nil)
             }
             let mic = try readTrack(micURL)
             let viability = UsableTracks(appFrames: app.samples.count, micFrames: mic.samples.count)

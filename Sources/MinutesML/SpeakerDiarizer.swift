@@ -178,10 +178,10 @@ final class NemotronDiarizer {
         )
     }
 
-    /// 区間を作る。ラベルは `SPEAKER_<番号>`。
+    /// 区間を作る。ラベルは `SpeakerLabel.numbered`（声の特徴 `VoiceEmbedder` と同じ番号）。
     static func diarization(from timeline: DiarizerTimeline) -> Diarization {
         let unsorted = timeline.speakers.sorted { $0.key < $1.key }.flatMap { index, speaker in
-            let label = (speaker.name ?? "Speaker \(index)").replacingOccurrences(of: "Speaker ", with: "SPEAKER_")
+            let label = SpeakerLabel.numbered(index)
             return speaker.finalizedSegments.map {
                 Diarization.Turn(start: Double($0.startTime), end: Double($0.endTime), speaker: label)
             }

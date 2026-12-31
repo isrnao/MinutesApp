@@ -17,20 +17,20 @@ import Testing
             KnownVoice(name: "田中", embeddings: [unit(0)]),
             KnownVoice(name: "佐藤", embeddings: [unit(90)]),
         ]
-        let result = VoiceMatcher.match(embeddings: ["SPEAKER_0": unit(10)], against: stored)
-        #expect(result["SPEAKER_0"]?.assignedName == "田中")
-        #expect(result["SPEAKER_0"]?.isMatched == true)
-        #expect(result["SPEAKER_0"]?.topCandidates.map(\.name) == ["田中", "佐藤"])
+        let result = VoiceMatcher.match(embeddings: ["話者1": unit(10)], against: stored)
+        #expect(result["話者1"]?.assignedName == "田中")
+        #expect(result["話者1"]?.isMatched == true)
+        #expect(result["話者1"]?.topCandidates.map(\.name) == ["田中", "佐藤"])
     }
 
     @Test func rejectsAboveThreshold() {
         let stored = [KnownVoice(name: "田中", embeddings: [unit(0)])]
         // 現在の照合しきい値を少し超える。
         let result = VoiceMatcher.match(
-            embeddings: ["SPEAKER_0": unit(distanceDegrees(Double(Tuning.speakerMatchThreshold) + 0.02))],
+            embeddings: ["話者1": unit(distanceDegrees(Double(Tuning.speakerMatchThreshold) + 0.02))],
             against: stored)
-        #expect(result["SPEAKER_0"]?.assignedName == "SPEAKER_0")
-        #expect(result["SPEAKER_0"]?.isMatched == false)
+        #expect(result["話者1"]?.assignedName == "話者1")
+        #expect(result["話者1"]?.isMatched == false)
     }
 
     @Test func rejectsWhenRunnerUpIsTooClose() {
@@ -39,23 +39,23 @@ import Testing
             KnownVoice(name: "佐藤", embeddings: [unit(30)]),
         ]
         // 15 度: 両方とも距離 0.034。差が 0.15 未満なので当てない。
-        let result = VoiceMatcher.match(embeddings: ["SPEAKER_0": unit(15)], against: stored)
-        #expect(result["SPEAKER_0"]?.isMatched == false)
+        let result = VoiceMatcher.match(embeddings: ["話者1": unit(15)], against: stored)
+        #expect(result["話者1"]?.isMatched == false)
     }
 
     @Test func oneNamePerMeetingInLabelOrder() {
         let stored = [KnownVoice(name: "田中", embeddings: [unit(0)])]
         let result = VoiceMatcher.match(
-            embeddings: ["SPEAKER_1": unit(1), "SPEAKER_0": unit(2)], against: stored)
-        // ラベルの順（SPEAKER_0 が先）に当てるので、SPEAKER_0 が田中になり、SPEAKER_1 には残らない。
-        #expect(result["SPEAKER_0"]?.assignedName == "田中")
-        #expect(result["SPEAKER_1"]?.assignedName == "SPEAKER_1")
+            embeddings: ["話者2": unit(1), "話者1": unit(2)], against: stored)
+        // ラベルの順（話者1 が先）に当てるので、話者1 が田中になり、話者2 には残らない。
+        #expect(result["話者1"]?.assignedName == "田中")
+        #expect(result["話者2"]?.assignedName == "話者2")
     }
 
     @Test func usesCloserOfSamplesAndCentroid() {
         let stored = [KnownVoice(name: "田中", embeddings: [unit(80)], average: .init(unit(5)))]
-        let result = VoiceMatcher.match(embeddings: ["SPEAKER_0": unit(0)], against: stored)
-        #expect(result["SPEAKER_0"]?.assignedName == "田中")
+        let result = VoiceMatcher.match(embeddings: ["話者1": unit(0)], against: stored)
+        #expect(result["話者1"]?.assignedName == "田中")
     }
 
     @Test func newVoiceReplacesOnlyLegacyFeatures() throws {
@@ -82,9 +82,9 @@ import Testing
             KnownVoice(name: "試験", embeddings: [unit(0)], isSynthetic: true),
             KnownVoice(name: "古い声", embeddings: [[1, 0, 0]]),
         ]
-        let result = VoiceMatcher.match(embeddings: ["SPEAKER_0": unit(0)], against: stored)
-        #expect(result["SPEAKER_0"]?.isMatched == false)
-        #expect(result["SPEAKER_0"]?.topCandidates.isEmpty == true)
+        let result = VoiceMatcher.match(embeddings: ["話者1": unit(0)], against: stored)
+        #expect(result["話者1"]?.isMatched == false)
+        #expect(result["話者1"]?.topCandidates.isEmpty == true)
         #expect(VoiceMatcher.cosineDistance([1, 0, 0], unit(0)) == 2)
         #expect(VoiceMatcher.cosineDistance([0, 0], [0, 0]) == 2)
     }
@@ -134,10 +134,10 @@ import Testing
     @Test func skipsUnnamedExcludedAndBrokenVoices() {
         let outcome = VoiceMemory.update(
             [],
-            mapping: ["R_SPEAKER_0": "R_SPEAKER_0", "M_SPEAKER_0": "自分", "R_SPEAKER_1": "佐藤"],
-            embeddings: ["R_SPEAKER_0": [1, 0], "M_SPEAKER_0": [0, 1], "R_SPEAKER_1": [.nan, 0]],
+            mapping: ["相手側の話者1": "相手側の話者1", "マイク側の話者1": "自分", "相手側の話者2": "佐藤"],
+            embeddings: ["相手側の話者1": [1, 0], "マイク側の話者1": [0, 1], "相手側の話者2": [.nan, 0]],
             speakingTimes: [:],
-            excludedLabels: ["M_SPEAKER_0"],
+            excludedLabels: ["マイク側の話者1"],
             now: now
         )
         #expect(outcome.speakers.isEmpty)

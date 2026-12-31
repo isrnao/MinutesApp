@@ -379,7 +379,7 @@ import os
 
     /// 移せなかったら、同じ会議の同じ位置で待つ。
     @Test func refusedMeetingKeepsThePosition() async throws {
-        let rig = try Rig(failing: "_app.wav")
+        let rig = try Rig(failing: "_相手側.wav")
         defer { rig.box.remove() }
         try rig.box.add("定例")
         try await rig.openList()
@@ -396,7 +396,7 @@ import os
     }
 
     @Test func partialFailureReportsWhatIsLeft() async throws {
-        let rig = try Rig(failing: "_mic.wav")
+        let rig = try Rig(failing: "_マイク.wav")
         defer { rig.box.remove() }
         try rig.box.add("定例")
         try await rig.openList()

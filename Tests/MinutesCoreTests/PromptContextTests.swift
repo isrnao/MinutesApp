@@ -27,15 +27,15 @@ import Testing
     @Test func missingSpeakersAndDateBoundaries() {
         let unlabeled = "[00:03] 本文\n"
         let labeled = "[1:00:02] 甲: はい\n"
-        func check(_ text: String, _ system: String = "Unknown") -> String {
+        func check(_ text: String, _ system: String = "不明") -> String {
             PromptContext.augment(Prompt(system: system, user: text)).system
         }
-        #expect(check(String(repeating: unlabeled, count: 4)) == "Unknown")
+        #expect(check(String(repeating: unlabeled, count: 4)) == "不明")
         #expect(
-            check(String(repeating: unlabeled, count: 5)) == "Unknown"
-                + "\n\n注意: この文字起こしには話者名が付いていない（話者を区別できなかった）。参加者と担当者は、発言の中に名前が出てくる場合だけ書き、それ以外は「不明」と書く。SPEAKER_0・Me・Remote などのラベルを自分で付けない。"
+            check(String(repeating: unlabeled, count: 5)) == "不明"
+                + "\n\n注意: この文字起こしには話者名が付いていない（話者を区別できなかった）。参加者と担当者は、発言の中に名前が出てくる場合だけ書き、それ以外は「不明」と書く。「話者1」「自分」「相手側」などのラベルを新しく付けない。"
         )
-        #expect(check(labeled + String(repeating: unlabeled, count: 9)) == "Unknown")
+        #expect(check(labeled + String(repeating: unlabeled, count: 9)) == "不明")
         #expect(check(labeled + String(repeating: unlabeled, count: 10)).contains("不明"))
         #expect(check(String(repeating: unlabeled, count: 6), "Date: 2025-02-29") == "Date: 2025-02-29")
     }

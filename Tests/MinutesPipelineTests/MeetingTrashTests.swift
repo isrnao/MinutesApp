@@ -40,7 +40,7 @@ private final class FakeTrash: Sendable {
         let name = try box.add("定例")
         // 名前の前の方が同じ、別の会議と別の種類のファイル。
         let similar = try box.add("定例", kinds: [.appAudio])
-        let extra = box.output.recordingsDirectory.appendingPathComponent(name + "_app.wav.bak")
+        let extra = box.output.recordingsDirectory.appendingPathComponent(name + "_相手側.wav.bak")
         try Data(count: 1).write(to: extra)
         let fake = try FakeTrash(in: box.root)
         let service = trash(box, fake)
@@ -53,7 +53,7 @@ private final class FakeTrash: Sendable {
         let outcome = service.execute(plan)
         #expect(outcome.failure == nil)
         #expect(outcome.moved == MeetingFileKind.recordings)
-        #expect(fake.moved == [name + "_app.wav", name + "_mic.wav", name + "_mix.wav"])
+        #expect(fake.moved == [name + "_相手側.wav", name + "_マイク.wav", name + "_ミックス.wav"])
         for kind in [MeetingFileKind.minutes, .transcript, .metadata] { #expect(box.exists(kind, name)) }
         #expect(box.exists(.appAudio, similar))
         #expect(FileManager.default.fileExists(atPath: extra.path))
@@ -97,7 +97,7 @@ private final class FakeTrash: Sendable {
     }
 
     /// 途中で止まっても、読む文書が残るので一覧から消えず、もう一度移せる。
-    @Test(arguments: ["_app.wav", "_meta.json", ".txt", ".md"])
+    @Test(arguments: ["_相手側.wav", "_録音情報.json", ".txt", ".md"])
     func keepsTheMeetingVisibleAfterAFailure(_ failing: String) throws {
         let box = try LibraryFixture()
         defer { box.remove() }
@@ -115,7 +115,7 @@ private final class FakeTrash: Sendable {
         let box = try LibraryFixture()
         defer { box.remove() }
         let name = try box.add("定例")
-        let fake = try FakeTrash(in: box.root, failing: "_mic.wav")
+        let fake = try FakeTrash(in: box.root, failing: "_マイク.wav")
         let service = trash(box, fake)
         let outcome = service.execute(try service.plan(.recordings, name: name))
         #expect(outcome.moved == [.appAudio])
@@ -169,7 +169,7 @@ private final class FakeTrash: Sendable {
             try files.moveItem(at: box.root, to: moved)
             defer { try? files.removeItem(at: moved) }
             try files.createDirectory(at: box.root, withIntermediateDirectories: true)
-            for folder in ["protocols", "recordings"] {
+            for folder in ["議事録", "録音"] {
                 try files.moveItem(
                     at: moved.appendingPathComponent(folder), to: box.root.appendingPathComponent(folder))
             }
@@ -236,7 +236,7 @@ private final class FakeTrash: Sendable {
         #expect(lease.withLock { $0 != nil })
         let writer = Task.detached { try output.saveTranscript("[00:00] A: はい", name: "架空") }
         try await Task.sleep(for: .milliseconds(150))
-        let url = output.protocolsDirectory.appendingPathComponent("架空.txt")
+        let url = output.minutesDirectory.appendingPathComponent("架空.txt")
         #expect(!FileManager.default.fileExists(atPath: url.path))
         lease.withLock { $0 = nil }
         _ = try await writer.value

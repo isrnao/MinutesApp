@@ -16,7 +16,7 @@ import Testing
         let original = try Data(contentsOf: old)
         let writer = FakeWriter(result: .success("# 改訂"))
         let generator = MinutesGenerator(
-            writer: writer, template: "{MEETING_DATE}", gate: HeavyWorkGate(),
+            writer: writer, template: "{会議日}", gate: HeavyWorkGate(),
             timeZone: TimeZone(secondsFromGMT: 0)!)
         let url = try await generator.regenerate(
             transcript: input, meetingStart: Date(timeIntervalSince1970: 0), output: output
@@ -24,7 +24,7 @@ import Testing
         #expect(await writer.seen.prompt?.user == text)
         #expect(await writer.seen.prompt?.system.contains("1970-01-01") == true)
         #expect(url != old)
-        #expect(try String(contentsOf: url, encoding: .utf8) == "# 改訂\n\n---\n\n## Full Transcript\n\n" + text)
+        #expect(try String(contentsOf: url, encoding: .utf8) == "# 改訂\n\n---\n\n## 文字起こし全文\n\n" + text)
         #expect(throws: StoreError.self) {
             try output.saveMinutes("別の内容", transcript: text, name: "meeting", replace: false)
         }
@@ -66,7 +66,7 @@ import Testing
         await #expect(throws: WriterError.truncated) {
             try await generator.regenerate(transcript: input, meetingStart: nil, output: output)
         }
-        #expect(try FileManager.default.contentsOfDirectory(atPath: output.protocolsDirectory.path).count == 2)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: output.minutesDirectory.path).count == 2)
     }
 
     /// 判定の答えを返し、議事録の依頼文を覚える。
@@ -102,7 +102,7 @@ import Testing
         #expect(result.corrections.count == (corrected ? 1 : 0))
         // 用語集は議事録の依頼文に入れない。添付する全文と元のファイルは原文のまま。
         #expect(!prompt.system.contains("販促物"))
-        #expect(try String(contentsOf: result.file, encoding: .utf8).hasSuffix("## Full Transcript\n\n" + text))
+        #expect(try String(contentsOf: result.file, encoding: .utf8).hasSuffix("## 文字起こし全文\n\n" + text))
         #expect(try String(contentsOf: input, encoding: .utf8) == text)
     }
 
@@ -157,7 +157,7 @@ import Testing
         let zone = try #require(TimeZone(identifier: "Asia/Tokyo"))
         let meeting = try #require(ISO8601DateFormatter().date(from: "2026-12-06T15:01:00Z"))
         let generator = MinutesGenerator(
-            writer: writer, template: "{MEETING_DATE}", gate: HeavyWorkGate(), timeZone: zone)
+            writer: writer, template: "{会議日}", gate: HeavyWorkGate(), timeZone: zone)
         let direct = try await generator.generateReviewed(transcript: input, meetingStart: meeting).minutes
         #expect(direct.text == "# 会議\n初稿は来週金曜（2026-12-18）まで。")
         let file = try await generator.regenerate(transcript: url, meetingStart: meeting, output: output).file
@@ -165,7 +165,7 @@ import Testing
         #expect(prompt.user == "初稿は来週の金曜【D01】までに。")
         #expect(!PromptContext.augment(prompt).system.contains("早見表"))
         #expect(
-            try String(contentsOf: file, encoding: .utf8) == direct.text + "\n\n---\n\n## Full Transcript\n\n" + input)
+            try String(contentsOf: file, encoding: .utf8) == direct.text + "\n\n---\n\n## 文字起こし全文\n\n" + input)
         #expect(try String(contentsOf: url, encoding: .utf8) == input)
     }
 
@@ -181,7 +181,7 @@ import Testing
     }
 
     @Test func participantsAndTitleAreWrittenByTheApp() async throws {
-        let body = "\n\n## 参加者\n- 木村\n- SPEAKER_0\n- 小川\n\n## 決定事項\n- 初稿は来週金曜【D01】まで\n"
+        let body = "\n\n## 参加者\n- 木村\n- 話者1\n- 小川\n\n## 決定事項\n- 初稿は来週金曜【D01】まで\n"
         let writer = FakeWriter(result: .success("# 議事録 - 課題の確認" + body))
         let generator = MinutesGenerator(
             writer: writer, template: "template", gate: HeavyWorkGate(), timeZone: TimeZone(secondsFromGMT: 0)!)

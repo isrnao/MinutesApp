@@ -46,7 +46,7 @@ package struct TrashPlan: Sendable, Equatable {
     /// 同期している場所。ほかの機器からも消えうる。
     package let isSynced: Bool
     let folder: FileIdentity
-    /// ファイルのあるフォルダ（`protocols/` と `recordings/`）。
+    /// ファイルのあるフォルダ（`議事録/` と `録音/`）。
     let directories: [URL: FileIdentity]
 
     package var total: ByteTotal { files.reduce(into: ByteTotal()) { $0.add($1) } }
@@ -93,7 +93,9 @@ package struct MeetingTrash: Sendable {
         let files = kind.files.compactMap { meeting.files[$0] }
         guard let first = files.first else {
             // 一覧には出さないリンクなどが、その名前で置いてある。
-            let exists = kind.files.contains { (try? FileIdentity(library.url(of: $0, name: name))) != nil }
+            let exists = kind.files.contains {
+                library.locations(of: $0, name: name).contains { (try? FileIdentity($0)) != nil }
+            }
             throw exists ? .notRegular : .nothing
         }
         var directories: [URL: FileIdentity] = [:]
@@ -162,7 +164,7 @@ package struct MeetingTrash: Sendable {
         try Self.check(file)
     }
 
-    /// 保存先の中の `protocols/`・`recordings/` がリンクなら、別の場所のファイルを動かしてしまう。
+    /// 保存先の中の `議事録/`・`録音/` がリンクなら、別の場所のファイルを動かしてしまう。
     private static func realDirectory(_ url: URL) throws(TrashRefusal) -> FileIdentity {
         guard let identity = try? FileIdentity(url) else { throw .folderUnavailable }
         guard identity.isDirectory else { throw .notRegular }
@@ -184,7 +186,11 @@ package struct MeetingTrash: Sendable {
             !identity.isPlaceholder, identity.size <= 64 * 1024 * 1024,
             let data = try? Data(contentsOf: file.url, options: .mappedIfSafe)
         else { return false }
-        if file.kind == .minutes { return data.range(of: Data(OutputFolder.transcriptSeparator.utf8)) != nil }
+        if file.kind == .minutes {
+            return [OutputFolder.transcriptSeparator, OutputFolder.formerTranscriptSeparator].contains {
+                data.range(of: Data($0.utf8)) != nil
+            }
+        }
         return !TranscriptTimestamp.all(in: String(decoding: data, as: UTF8.self)).isEmpty
     }
 

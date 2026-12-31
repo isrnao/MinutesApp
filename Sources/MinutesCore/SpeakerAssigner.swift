@@ -2,13 +2,8 @@ import Foundation
 
 /// 文字起こしの行に話者を当てる。
 public enum SpeakerAssigner {
-    /// 2 本の録音で、相手側の行に付けるラベル。
-    public static let remoteLabel = "Remote"
-    /// 区間が 1 つも無いときに付けるラベル（行に話者が無いときだけ）。
-    public static let unknownLabel = "UNKNOWN"
-
     /// 2 本の行を 1 本にまとめる。
-    /// 相手側は `Remote`、マイク側は `micLabel`。マイク側は `micDelay` だけ後ろへずらしてから、開始の順に並べる。
+    /// 相手側は `SpeakerLabel.otherSide`、マイク側は `micLabel`。マイク側は `micDelay` だけ後ろへずらしてから、開始の順に並べる。
     public static func mergeTracks(
         remote: [TranscriptSegment],
         local: [TranscriptSegment],
@@ -19,7 +14,7 @@ public enum SpeakerAssigner {
         var mic = micDelay != 0 ? local.map { $0.shifted(by: micDelay) } : local
         for index in app.indices {
             app[index].track = .remote
-            app[index].speaker = remoteLabel
+            app[index].speaker = SpeakerLabel.otherSide
         }
         for index in mic.indices {
             mic[index].track = .local
@@ -87,7 +82,7 @@ public enum SpeakerAssigner {
                 // 後方で最も近い候補も調べてから打ち切る。
                 if sorted, turn.start >= segment.end { break }
             }
-            if best.speaker.isEmpty { best.speaker = unknownLabel }
+            if best.speaker.isEmpty { best.speaker = SpeakerLabel.unidentified }
             return best
         }
     }
@@ -128,8 +123,8 @@ public enum SpeakerAssigner {
     /// 話者分離の結果の形。2 本の録音では、片方の話者分離が失敗しても、もう片方の行には話者を当てる。
     public enum Topology: Sendable {
         case single(Diarization)
-        /// 2 本とも話者分離できた。どちらもラベルに前置きが無い（`R_`・`M_` を付ける前）もの。
-        case dualTrack(remote: Diarization, local: Diarization)
+        /// 2 本とも話者分離できた。どちらもラベルに前置きが無い（どちらの音声かを付ける前）もの。
+        case bothSides(remote: Diarization, local: Diarization)
         case remoteOnly(Diarization)
         case localOnly(Diarization)
     }
@@ -137,8 +132,8 @@ public enum SpeakerAssigner {
     /// 行に話者を当てて、同じ人の続く行をまとめる。
     ///
     /// - Parameters:
-    ///   - segments: `.single` なら話者の無い行。2 本なら `mergeTracks` の結果（話者が `Remote`・`micLabel`）。
-    ///   - names: ラベルから名前へ。2 本とも話者分離できたときは、キーに `R_`・`M_` が付いたもの。
+    ///   - segments: `.single` なら話者の無い行。2 本なら `mergeTracks` の結果（話者が `SpeakerLabel.otherSide`・`micLabel`）。
+    ///   - names: ラベルから名前へ。2 本とも話者分離できたときは、キーにどちらの音声かの前置きが付いたもの。
     ///     片方だけのときと 1 本のときは、前置きの無いもの。
     ///   - excluded: 議事録から外すラベル（`names` と同じキー）。その話者の行は、同じ人の行をまとめる前に除く
     ///     （外した行が、ほかの人の話の途中に割り込まなくなる）。
@@ -156,12 +151,12 @@ public enum SpeakerAssigner {
             var mic: [TranscriptSegment] = []
             var unknown: [TranscriptSegment] = []
             for line in segments {
-                // 旧形式で両側の表示名が同じ場合、除外指定があれば音源不明の行は残さない。
+                // 旧形式の行は話者名で見分ける。両側の表示名が同じ場合、除外指定があれば音源不明の行は残さない。
                 switch line.track {
                 case .remote: app.append(line)
                 case .local: mic.append(line)
-                case nil where micLabel != remoteLabel:
-                    if line.speaker == remoteLabel { app.append(line) } else { mic.append(line) }
+                case nil where micLabel != SpeakerLabel.formerOtherSide:
+                    if line.speaker == SpeakerLabel.formerOtherSide { app.append(line) } else { mic.append(line) }
                 default:
                     if excluded.isEmpty { unknown.append(line) }
                 }
@@ -170,7 +165,7 @@ public enum SpeakerAssigner {
         }
         let labeled: [TranscriptSegment]
         switch topology {
-        case .dualTrack(let remote, let local):
+        case .bothSides(let remote, let local):
             let input = splitTracks()
             let app = assign(input.app, diarization: remote, names: unprefixed(names, .remote))
             let mic = assign(input.mic, diarization: local, names: unprefixed(names, .local))
@@ -186,7 +181,7 @@ public enum SpeakerAssigner {
         return mergeConsecutive(labeled.filter { $0.speaker != excludedMarker })
     }
 
-    /// `R_`・`M_` の付いたキーのうち、片側のものだけを前置きを外して返す。
+    /// 前置きの付いたキーのうち、片側のものだけを前置きを外して返す。
     private static func unprefixed(_ names: [String: String], _ side: SpeakerKey.Side) -> [String: String] {
         var result: [String: String] = [:]
         for (label, name) in names {

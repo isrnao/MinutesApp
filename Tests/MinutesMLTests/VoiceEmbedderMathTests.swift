@@ -59,7 +59,7 @@ import Testing
             predictions: predictions, speakerCount: 4, frameSeconds: 0.01, onsetThreshold: 0.5)
         let embedder = try await VoiceEmbedder.load(from: Self.model)
         let embeddings = try embedder.speakerEmbeddings(audio: audio, activity: activity)
-        #expect(Set(embeddings.keys) == ["SPEAKER_0", "SPEAKER_1", "SPEAKER_2"])
+        #expect(Set(embeddings.keys) == ["話者1", "話者2", "話者3"])
         for vector in embeddings.values {
             #expect(vector.count == 448)
             #expect(abs(vector.reduce(Float(0)) { $0 + $1 * $1 } - 1) < 0.0001)
@@ -95,7 +95,7 @@ import Testing
     }
 
     @Test func averagesThenNormalizes() {
-        let result = VoiceEmbedder.averaged(sums: ["SPEAKER_0": [2, 0]], counts: ["SPEAKER_0": 2])
-        #expect(result["SPEAKER_0"] == [1, 0])
+        let result = VoiceEmbedder.averaged(sums: ["話者1": [2, 0]], counts: ["話者1": 2])
+        #expect(result["話者1"] == [1, 0])
     }
 }

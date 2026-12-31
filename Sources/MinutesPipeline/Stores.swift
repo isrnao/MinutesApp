@@ -3,7 +3,7 @@ import MinutesCore
 
 package enum StoreError: Error, Sendable, Equatable {
     case writeFailed(String)
-    /// `speakers.json` が読めない。上書きして声を失わないよう、止める。
+    /// `voices.json` が読めない。上書きして声を失わないよう、止める。
     case unreadableSpeakers
     /// `glossary.json` が読めない。上書きして一覧を失わないよう、画面では保存を止める。
     case unreadableGlossary
@@ -23,7 +23,7 @@ package enum SecureFile {
     }
 }
 
-/// 出力のフォルダ（`protocols/`・`recordings/`）。
+/// 出力のフォルダ（`議事録/`・`録音/`）。
 package struct OutputFolder: Sendable {
     package let root: URL
 
@@ -31,11 +31,34 @@ package struct OutputFolder: Sendable {
         self.root = root
     }
 
-    package var protocolsDirectory: URL { root.appendingPathComponent("protocols", isDirectory: true) }
-    package var recordingsDirectory: URL { root.appendingPathComponent("recordings", isDirectory: true) }
+    /// 議事録と文字起こし。
+    package var minutesDirectory: URL { root.appendingPathComponent("議事録", isDirectory: true) }
+    package var recordingsDirectory: URL { root.appendingPathComponent("録音", isDirectory: true) }
 
-    package func transcriptURL(_ name: String) -> URL { protocolsDirectory.appendingPathComponent(name + ".txt") }
-    package func minutesURL(_ name: String) -> URL { protocolsDirectory.appendingPathComponent(name + ".md") }
+    /// 読むときに探す順。後ろは前の版が使ったフォルダで、新しい会議は入れない。
+    var minutesDirectories: [URL] {
+        [minutesDirectory, root.appendingPathComponent("protocols", isDirectory: true)]
+    }
+    var recordingsDirectories: [URL] {
+        [recordingsDirectory, root.appendingPathComponent("recordings", isDirectory: true)]
+    }
+
+    /// ファイルの選択画面で最初に開くフォルダ。更新した後、新しい会議をまだ保存していなければ、前の版のフォルダ。
+    package var minutesDirectoryToBrowse: URL {
+        minutesDirectories.first { FileManager.default.fileExists(atPath: $0.path) } ?? minutesDirectory
+    }
+
+    package func transcriptURL(_ name: String) -> URL { directory(of: name).appendingPathComponent(name + ".txt") }
+    package func minutesURL(_ name: String) -> URL { directory(of: name).appendingPathComponent(name + ".md") }
+
+    /// 会議の議事録と文字起こしを置くフォルダ。前の版が書き始めた会議は、2 つのフォルダに分かれないよう、そこに書き続ける。
+    private func directory(of name: String) -> URL {
+        minutesDirectories.first { directory in
+            [".txt", ".md"].contains {
+                FileManager.default.fileExists(atPath: directory.appendingPathComponent(name + $0).path)
+            }
+        } ?? minutesDirectory
+    }
 
     /// 保存先への書き込みと、履歴からの片付け（`MeetingTrash`）を、アプリとコマンド版を通して重ねない。
     /// 利用者のフォルダに余計なファイルを増やさないよう、フォルダそのものをロックする。使用中なら nil。
@@ -64,7 +87,15 @@ package struct OutputFolder: Sendable {
         return url
     }
 
-    package static let transcriptSeparator = "\n\n---\n\n## Full Transcript\n\n"
+    /// 議事録の本文と、後ろに付ける文字起こしの全文との区切り。
+    package static let transcriptSeparator = "\n\n---\n\n## 文字起こし全文\n\n"
+    /// 前の版の区切り。
+    static let formerTranscriptSeparator = "\n\n---\n\n## Full Transcript\n\n"
+
+    /// 議事録のファイルの中の区切りの場所。前の版の議事録でも探す。
+    package static func transcriptSeparator(in text: String) -> Range<String.Index>? {
+        text.range(of: transcriptSeparator) ?? text.range(of: formerTranscriptSeparator)
+    }
 
     /// 議事録の後ろに、文字起こしの全文を付けて書く。
     @discardableResult
@@ -77,7 +108,7 @@ package struct OutputFolder: Sendable {
             if replace {
                 try SecureFile.write(data, to: url)
             } else {
-                let temporary = protocolsDirectory.appendingPathComponent(".\(UUID().uuidString).tmp")
+                let temporary = url.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).tmp")
                 defer { try? FileManager.default.removeItem(at: temporary) }
                 try SecureFile.write(data, to: temporary)
                 do {
@@ -90,7 +121,7 @@ package struct OutputFolder: Sendable {
         }
     }
 
-    /// 録音を `recordings/` へ移す（アプリが録ったものだけ。コマンド版は入力のファイルを動かさない）。
+    /// 録音を `録音/` へ移す（アプリが録ったものだけ。コマンド版は入力のファイルを動かさない）。
     package func moveRecording(_ source: URL, as fileName: String) throws(StoreError) -> URL {
         let destination = recordingsDirectory.appendingPathComponent(fileName)
         return try exclusively { () throws(StoreError) in
@@ -114,16 +145,23 @@ package struct OutputFolder: Sendable {
 
     private func renameFiles(_ old: String, to new: String, title: String, recordings: RecordingFiles?) -> Bool {
         let fileManager = FileManager.default
-        var moves = [(from: transcriptURL(old), to: transcriptURL(new))]
+        let transcript = transcriptURL(old)
+        var moves = [
+            (from: transcript, to: transcript.deletingLastPathComponent().appendingPathComponent(new + ".txt"))
+        ]
         var meta: URL?
         for source in recordings?.all ?? [] {
             let file = source.lastPathComponent
-            guard let kind = file.lastIndex(of: "_") else { continue }
-            let destination = recordingsDirectory.appendingPathComponent(new + file[kind...])
-            moves.append((recordingsDirectory.appendingPathComponent(file), destination))
+            guard let kind = file.lastIndex(of: "_"),
+                let directory = recordingsDirectories.first(where: {
+                    fileManager.fileExists(atPath: $0.appendingPathComponent(file).path)
+                })
+            else { continue }
+            let destination = directory.appendingPathComponent(new + file[kind...])
+            moves.append((directory.appendingPathComponent(file), destination))
             if source == recordings?.meta { meta = destination }
         }
-        moves.removeAll { !fileManager.fileExists(atPath: $0.from.path) }
+        if !fileManager.fileExists(atPath: transcript.path) { moves.removeFirst() }
         for (index, move) in moves.enumerated() {
             do {
                 try fileManager.moveItem(at: move.from, to: move.to)
@@ -141,7 +179,7 @@ package struct OutputFolder: Sendable {
     }
 }
 
-/// 名前を付けた人の声（`speakers.json`）。読み書きを 1 か所にまとめ、確定が重なっても壊さない。
+/// 名前を付けた人の声（`voices.json`）。読み書きを 1 か所にまとめ、確定が重なっても壊さない。
 package actor SpeakerStore {
     private let url: URL
 
@@ -260,7 +298,7 @@ package actor SpeakerStore {
     }
 }
 
-/// 段階ごとの時間の記録（`stage_timing.jsonl`）。本文や名前は入れない。
+/// 段階ごとの時間の記録（`processing_times.jsonl`）。本文や名前は入れない。
 package actor StageTimingLog {
     package struct Entry: Sendable, Codable, Equatable {
         package var ts: String
@@ -317,24 +355,25 @@ package actor StageTimingLog {
         var echo: [String: Double] = [:]
         var samples: [ProcessingEstimator.Sample] = []
         for entry in entries {
-            switch entry.stage {
-            case EchoReport.stageName:
+            if entry.stage == EchoReport.stageName {
                 echo[entry.jobID, default: 0] += entry.wallClockSeconds
-            case JobStage.transcribing.rawValue:
+                continue
+            }
+            switch JobStage(saved: entry.stage) {
+            case .transcribing:
                 audio[entry.jobID] = entry.audioSeconds
                 samples.append(
                     .init(
                         stage: .transcribing, audioSeconds: entry.audioSeconds,
                         seconds: entry.wallClockSeconds + (echo[entry.jobID] ?? 0)))
-            case JobStage.diarizing.rawValue:
+            case .diarizing:
                 samples.append(
                     .init(stage: .diarizing, audioSeconds: entry.audioSeconds, seconds: entry.wallClockSeconds))
-            case JobStage.generatingProtocol.rawValue:
+            case .generatingMinutes:
                 guard let seconds = audio[entry.jobID] else { continue }
                 samples.append(
-                    .init(stage: .generatingProtocol, audioSeconds: seconds, seconds: entry.wallClockSeconds))
-            default:
-                continue
+                    .init(stage: .generatingMinutes, audioSeconds: seconds, seconds: entry.wallClockSeconds))
+            case nil: continue
             }
         }
         return samples

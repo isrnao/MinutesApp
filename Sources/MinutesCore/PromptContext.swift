@@ -5,7 +5,7 @@ package enum PromptContext {
     private static let note = """
 
 
-        注意: この文字起こしには話者名が付いていない（話者を区別できなかった）。参加者と担当者は、発言の中に名前が出てくる場合だけ書き、それ以外は「不明」と書く。SPEAKER_0・Me・Remote などのラベルを自分で付けない。
+        注意: この文字起こしには話者名が付いていない（話者を区別できなかった）。参加者と担当者は、発言の中に名前が出てくる場合だけ書き、それ以外は「不明」と書く。「話者1」「自分」「相手側」などのラベルを新しく付けない。
         """
 
     package static func augment(_ prompt: Prompt) -> Prompt {

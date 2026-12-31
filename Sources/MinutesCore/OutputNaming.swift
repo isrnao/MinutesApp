@@ -20,7 +20,7 @@ public enum OutputNaming {
     public static func shortID(_ id: UUID) -> String { id.uuidString.prefix(8).lowercased() }
 
     /// 会議名をファイル名に使える形にする。文字（日本語を含む）・数字・`-`・`_` だけを小文字で残し、空白は `_` にする。
-    /// 何も残らなければ `meeting`。録音のファイル名から取り込んだときに日付が重ならないよう、先頭の日付は除く。
+    /// 何も残らなければ「会議」。録音のファイル名から取り込んだときに日付が重ならないよう、先頭の日付は除く。
     public static func slug(_ title: String) -> String {
         let undated = title.replacing(/^(?:\d{8}_(?:\d{6}|\d{4})_)+/, with: "")
         var slug = String.UnicodeScalarView()
@@ -31,6 +31,6 @@ public enum OutputNaming {
                 slug.append(scalar)
             }
         }
-        return slug.isEmpty ? "meeting" : String(slug)
+        return slug.isEmpty ? "会議" : String(slug)
     }
 }

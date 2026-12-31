@@ -32,13 +32,13 @@ extension JobRunner {
             report.warnings.append("Transcript could not be rewritten with speaker names")
         }
 
-        // 録音を出力の recordings/ へ移す（議事録を作る前）。
+        // 録音を出力の録音フォルダへ移す（議事録を作る前）。
         if let recordings = job.spec.recordings {
             for source in recordings.all where FileManager.default.fileExists(atPath: source.path) {
                 do {
                     _ = try output.moveRecording(source, as: source.lastPathComponent)
                 } catch {
-                    report.warnings.append("A recording file could not be moved to recordings/")
+                    report.warnings.append("A recording file could not be moved to the recordings folder")
                 }
             }
         }
@@ -46,7 +46,7 @@ extension JobRunner {
         // 6. 議事録
         if canGenerate, let writer = deps.writer {
             let minutesStart = ContinuousClock.now
-            let signpost = signposter.beginInterval("generatingProtocol")
+            let signpost = signposter.beginInterval("generatingMinutes")
             var generator = MinutesGenerator(
                 writer: writer, template: job.spec.settings?.customTemplate ?? deps.template,
                 gate: deps.gate, language: deps.language, timeZone: deps.timeZone, allowsOverlap: deps.allowsOverlap)
@@ -73,9 +73,9 @@ extension JobRunner {
                 report.warnings.append(Self.minutesFailedWarning)
                 logger.error("minutes_failed job=\(OutputNaming.shortID(job.spec.id), privacy: .public)")
             }
-            signposter.endInterval("generatingProtocol", signpost)
-            stageSeconds[JobStage.generatingProtocol.rawValue] = Self.seconds(since: minutesStart)
-            await record(.generatingProtocol, spec: job.spec, seconds: stageSeconds, audio: 0)
+            signposter.endInterval("generatingMinutes", signpost)
+            stageSeconds[JobStage.generatingMinutes.rawValue] = Self.seconds(since: minutesStart)
+            await record(.generatingMinutes, spec: job.spec, seconds: stageSeconds, audio: 0)
         }
         stageSeconds["processingElapsed"] = (stageSeconds["analysisElapsed"] ?? 0) + Self.seconds(since: finishStart)
         report.stages = stageSeconds
@@ -107,15 +107,15 @@ extension JobRunner {
         let micLabel = job.spec.settings?.micLabel ?? deps.micLabel
         var note = job.viability.transcriptNote
         if let topology = job.plan.topology {
-            // 旧版で両側が Remote の場合、片側だけの録音なら保存済みの判定から音源を復元できる。
-            if case .dual = job.spec.audio, micLabel == SpeakerAssigner.remoteLabel,
+            // 旧版で両側の話者名が同じ場合、片側だけの録音なら保存済みの判定から音源を復元できる。
+            if case .dual = job.spec.audio, micLabel == SpeakerLabel.formerOtherSide,
                 segments.contains(where: { $0.track == nil })
             {
                 switch job.viability {
-                case .appOnly, .microphoneExcluded, .micOnly:
+                case .otherSideOnly, .microphoneExcluded, .microphoneOnly:
                     let track: Track = job.viability.carriesApp ? .remote : .local
                     for i in segments.indices where segments[i].track == nil { segments[i].track = track }
-                case .both, .neither:
+                case .bothSides, .unusable:
                     if !excluded.isEmpty {
                         warnings.append("Legacy transcript lines with ambiguous audio sources were omitted")
                         note = "旧版の録音で音源を区別できないため、除外した話者を含む可能性のある行を省きました。元の録音から再処理してください。"

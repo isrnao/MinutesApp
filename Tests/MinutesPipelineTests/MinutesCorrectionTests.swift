@@ -14,7 +14,7 @@ import Testing
     @Test(arguments: ["\n", "\r\n"])
     func preservesOriginalAndChangesOneSelection(newline: String) async throws {
         let body = "\u{feff}# 🍎 反則もの\n\n店頭の反則ものを用意。".replacing("\n", with: newline)
-        let suffix = "\n\n---\n\n## Full Transcript\n\n[00:00] A: 反則もの\n".replacing("\n", with: newline)
+        let suffix = "\n\n---\n\n## 文字起こし全文\n\n[00:00] A: 反則もの\n".replacing("\n", with: newline)
         let url = try temporaryFile(body + suffix)
         defer { try? FileManager.default.removeItem(at: url) }
         let original = try await MinutesCorrection.open(url)
@@ -46,7 +46,7 @@ import Testing
     }
 
     @Test func rejectsAmbiguousOriginal() async throws {
-        let url = try temporaryFile("本文\n## Full Transcript\n例\n\n---\n\n## Full Transcript\n\n全文")
+        let url = try temporaryFile("本文\n## 文字起こし全文\n例\n\n---\n\n## 文字起こし全文\n\n全文")
         defer { try? FileManager.default.removeItem(at: url) }
         await #expect(throws: MinutesCorrection.Failure.invalid) {
             _ = try await MinutesCorrection.open(url)

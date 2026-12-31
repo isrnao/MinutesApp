@@ -68,7 +68,7 @@ final class VoiceEmbedder {
             let embeddings = try autoreleasepool { try predict(batch.map(\.samples)) }
             for (item, vector) in zip(batch, embeddings) {
                 guard let vector else { continue }
-                let label = "SPEAKER_\(item.slot)"
+                let label = SpeakerLabel.numbered(item.slot)
                 // 短い端数が、十分な長さの発言と同じ重みにならないようにする。
                 let weighted = vector.map { $0 * Float(item.samples.count) }
                 sums[label] = sums[label].map { zip($0, weighted).map(+) } ?? weighted

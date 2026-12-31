@@ -82,8 +82,6 @@ case "doctor", "install-models", "verify-models":
     } catch {
         fail("モデルのファイルを読み書きできません")
     }
-case "memwatch":
-    await MemoryWatch.run(Array(arguments.dropFirst()))
 case "version", "--version":
     print("\(AppIdentity.displayName) \(AppIdentity.version)")
 case nil, "help", "--help", "-h":

@@ -44,7 +44,7 @@ extension JobRunner {
         let remote = success(.remote)
         let local = success(.local)?.shifted(by: micDelay)
         switch (remote, local) {
-        case (let remote?, let local?): return .dualTrack(remote: remote, local: local)
+        case (let remote?, let local?): return .bothSides(remote: remote, local: local)
         case (let remote?, nil): return .remoteOnly(remote)
         case (nil, let local?): return .localOnly(local)
         case (nil, nil):

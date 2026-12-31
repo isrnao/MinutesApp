@@ -8,15 +8,15 @@ package enum MeetingFileKind: Sendable, Hashable, CaseIterable {
 
     package static let recordings: [MeetingFileKind] = [.appAudio, .micAudio, .mixAudio]
 
-    /// 共通の名前の後ろに付くもの（`OutputFolder`・`RecordingFiles` と同じ）。
-    var suffix: String {
+    /// 共通の名前の後ろに付くもの（`OutputFolder`・`RecordingFiles` と同じ）。前の版のものも、後ろに並べる。
+    var suffixes: [String] {
         switch self {
-        case .minutes: ".md"
-        case .transcript: ".txt"
-        case .appAudio: "_app.wav"
-        case .micAudio: "_mic.wav"
-        case .mixAudio: "_mix.wav"
-        case .metadata: RecordingMetadata.fileSuffix
+        case .minutes: [".md"]
+        case .transcript: [".txt"]
+        case .appAudio: RecordingFiles.Suffixes.all.map(\.app)
+        case .micAudio: RecordingFiles.Suffixes.all.map(\.mic)
+        case .mixAudio: RecordingFiles.Suffixes.all.map(\.mix)
+        case .metadata: RecordingFiles.Suffixes.all.map(\.meta)
         }
     }
 
@@ -166,8 +166,8 @@ package enum LibraryProblem: Error, Sendable, Equatable {
     case unreadable
 }
 
-/// 保存先の `protocols/` と `recordings/` の直下から、会議の一覧を作る。
-/// 名前と大きさと説明のファイル（`_meta.json`）だけを見て、議事録の本文と音声は読まない。
+/// 保存先の `議事録/` と `録音/` の直下から、会議の一覧を作る。前の版のフォルダ（`protocols/`・`recordings/`）も見る。
+/// 名前と大きさと説明のファイル（`_録音情報.json`）だけを見て、議事録の本文と音声は読まない。
 package struct MeetingLibrary: Sendable {
     package let root: URL
     private let timeZone: TimeZone
@@ -185,16 +185,20 @@ package struct MeetingLibrary: Sendable {
         var snapshot = LibrarySnapshot()
         var groups: [String: [MeetingFileKind: MeetingFile]] = [:]
         for documents in [true, false] {
-            let directory = directory(documents: documents)
-            for (index, file) in try names(in: directory).enumerated() where !file.hasPrefix(".") {
-                if index % 256 == 0, isCancelled() { throw CancellationError() }
-                guard let (kind, name) = Self.kind(of: file, documents: documents) else { continue }
-                guard OutputName(name, timeZone: timeZone) != nil else {
-                    snapshot.unrecognized += 1
-                    continue
+            for directory in directories(documents: documents) {
+                for (index, file) in try names(in: directory).enumerated() where !file.hasPrefix(".") {
+                    if index % 256 == 0, isCancelled() { throw CancellationError() }
+                    guard let (kind, name) = Self.kind(of: file, documents: documents) else { continue }
+                    guard OutputName(name, timeZone: timeZone) != nil else {
+                        snapshot.unrecognized += 1
+                        continue
+                    }
+                    // 同じ会議の同じ種類が前の版のフォルダにもあれば、先に見た今のフォルダの方を使う。
+                    guard groups[name]?[kind] == nil,
+                        let found = Self.file(kind, at: directory.appendingPathComponent(file))
+                    else { continue }
+                    groups[name, default: [:]][kind] = found
                 }
-                guard let found = Self.file(kind, at: directory.appendingPathComponent(file)) else { continue }
-                groups[name, default: [:]][kind] = found
             }
         }
         for (name, files) in groups {
@@ -209,7 +213,9 @@ package struct MeetingLibrary: Sendable {
     package func meeting(named name: String) -> SavedMeeting? {
         guard let folder = try? folderIdentity() else { return nil }
         var files: [MeetingFileKind: MeetingFile] = [:]
-        for kind in MeetingFileKind.allCases { files[kind] = Self.file(kind, at: url(of: kind, name: name)) }
+        for kind in MeetingFileKind.allCases {
+            files[kind] = locations(of: kind, name: name).lazy.compactMap { Self.file(kind, at: $0) }.first
+        }
         return meeting(name, files: files, folder: folder)
     }
 
@@ -217,19 +223,25 @@ package struct MeetingLibrary: Sendable {
     package static func location(of document: URL) -> (root: URL, name: String)? {
         let directory = document.deletingLastPathComponent()
         let root = directory.deletingLastPathComponent()
-        guard OutputFolder(root: root).protocolsDirectory.lastPathComponent == directory.lastPathComponent,
+        guard
+            OutputFolder(root: root).minutesDirectories.contains(where: {
+                $0.lastPathComponent == directory.lastPathComponent
+            }),
             let (_, name) = kind(of: document.lastPathComponent, documents: true), OutputName(name) != nil
         else { return nil }
         return (root, name)
     }
 
-    func directory(documents: Bool) -> URL {
+    private func directories(documents: Bool) -> [URL] {
         let output = OutputFolder(root: root)
-        return documents ? output.protocolsDirectory : output.recordingsDirectory
+        return documents ? output.minutesDirectories : output.recordingsDirectories
     }
 
-    func url(of kind: MeetingFileKind, name: String) -> URL {
-        directory(documents: kind.isDocument).appendingPathComponent(name + kind.suffix)
+    /// 会議のファイルがありうる場所。先頭が今の場所で、後ろは前の版のもの。
+    func locations(of kind: MeetingFileKind, name: String) -> [URL] {
+        directories(documents: kind.isDocument).flatMap { directory in
+            kind.suffixes.map { directory.appendingPathComponent(name + $0) }
+        }
     }
 
     /// 保存先そのもの。利用者がリンクを選んでいることもあるので、先を見る。
@@ -260,8 +272,9 @@ package struct MeetingLibrary: Sendable {
     }
 
     private static func kind(of file: String, documents: Bool) -> (MeetingFileKind, name: String)? {
-        for kind in MeetingFileKind.allCases where kind.isDocument == documents && file.hasSuffix(kind.suffix) {
-            return (kind, String(file.dropLast(kind.suffix.count)))
+        for kind in MeetingFileKind.allCases where kind.isDocument == documents {
+            guard let suffix = kind.suffixes.first(where: file.hasSuffix) else { continue }
+            return (kind, String(file.dropLast(suffix.count)))
         }
         return nil
     }

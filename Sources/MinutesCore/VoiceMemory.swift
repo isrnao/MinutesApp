@@ -14,7 +14,7 @@ public enum VoiceMemory {
     ///   - mapping: ラベルから確定した名前へ。名前がラベルと同じ（名前を付けなかった）ものは覚えない。
     ///   - embeddings: ラベルごとの声。
     ///   - speakingTimes: ラベルごとの話した時間（秒）。
-    ///   - excludedLabels: 覚えないラベル。回り込みのある会議のマイク側（`M_`）を入れる。
+    ///   - excludedLabels: 覚えないラベル。回り込みのある会議のマイク側を入れる。
     public static func update(
         _ stored: [KnownVoice],
         mapping: [String: String],

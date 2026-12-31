@@ -5,7 +5,7 @@ public struct Diarization: Sendable, Equatable, Codable {
     public struct Turn: Sendable, Equatable, Codable {
         public var start: Double
         public var end: Double
-        /// `SPEAKER_0` など。2 本をまとめたあとは `R_SPEAKER_0`・`M_SPEAKER_0`。
+        /// 「話者1」など。2 本をまとめたあとは「相手側の話者1」「マイク側の話者1」。
         public var speaker: String
 
         public init(start: Double, end: Double, speaker: String) {
@@ -13,6 +13,17 @@ public struct Diarization: Sendable, Equatable, Codable {
             self.end = end
             self.speaker = speaker
         }
+
+        /// 前の版で保存した呼び名も読めるようにする。
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            self.init(
+                start: try container.decode(Double.self, forKey: .start),
+                end: try container.decode(Double.self, forKey: .end),
+                speaker: SpeakerLabel.current(try container.decode(String.self, forKey: .speaker)))
+        }
+
+        private enum CodingKeys: String, CodingKey { case start, end, speaker }
     }
 
     /// 開始の順に並んだ区間。
@@ -28,6 +39,17 @@ public struct Diarization: Sendable, Equatable, Codable {
         self.embeddings = embeddings
     }
 
+    private enum CodingKeys: String, CodingKey { case turns, speakingTimes, embeddings }
+
+    /// 前の版で保存した呼び名も読めるようにする。
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            turns: try container.decode([Turn].self, forKey: .turns),
+            speakingTimes: SpeakerLabel.current(try container.decode([String: Double].self, forKey: .speakingTimes)),
+            embeddings: SpeakerLabel.current(try container.decode([String: [Float]].self, forKey: .embeddings)))
+    }
+
     /// 区間を後ろへずらす（マイク側の `micDelay`）。話した時間と声は変わらない。
     package func shifted(by offset: Double) -> Diarization {
         guard offset != 0 else { return self }
@@ -38,7 +60,7 @@ public struct Diarization: Sendable, Equatable, Codable {
 }
 
 /// 2 本の録音で、話者がどちらの音声のものかを表すラベル。
-/// 番号は付け替えず、相手側に `R_`、マイク側に `M_` を前に付ける。
+/// 番号は付け替えず、「相手側の」「マイク側の」を前に付ける。
 public struct SpeakerKey: Sendable, Equatable, Hashable {
     public enum Side: Sendable, Equatable, Hashable {
         case remote
@@ -55,12 +77,12 @@ public struct SpeakerKey: Sendable, Equatable, Hashable {
         self.id = id
     }
 
-    /// `R_SPEAKER_0` などを読む。前に何も付いていなければ `.single`。
+    /// 「相手側の話者1」などを読む。前に何も付いていなければ `.single`。
     public init(encoded: String) {
-        if encoded.hasPrefix("R_") {
-            self.init(side: .remote, id: String(encoded.dropFirst(2)))
-        } else if encoded.hasPrefix("M_") {
-            self.init(side: .local, id: String(encoded.dropFirst(2)))
+        if encoded.hasPrefix(SpeakerLabel.otherSidePrefix) {
+            self.init(side: .remote, id: String(encoded.dropFirst(SpeakerLabel.otherSidePrefix.count)))
+        } else if encoded.hasPrefix(SpeakerLabel.ownSidePrefix) {
+            self.init(side: .local, id: String(encoded.dropFirst(SpeakerLabel.ownSidePrefix.count)))
         } else {
             self.init(side: .single, id: encoded)
         }
@@ -68,15 +90,15 @@ public struct SpeakerKey: Sendable, Equatable, Hashable {
 
     public var encoded: String {
         switch side {
-        case .remote: "R_" + id
-        case .local: "M_" + id
+        case .remote: SpeakerLabel.otherSidePrefix + id
+        case .local: SpeakerLabel.ownSidePrefix + id
         case .single: id
         }
     }
 }
 
 extension Diarization {
-    /// 2 本の話者分離をまとめる。ラベルに `R_`・`M_` を付けて、開始の順に並べる。
+    /// 2 本の話者分離をまとめる。ラベルにどちらの音声かの前置きを付けて、開始の順に並べる。
     package static func mergingTracks(remote: Diarization, local: Diarization) -> Diarization {
         func prefixed(_ diarization: Diarization, _ side: SpeakerKey.Side) -> Diarization {
             let key = { (label: String) in SpeakerKey(side: side, id: label).encoded }

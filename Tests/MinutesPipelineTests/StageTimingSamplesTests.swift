@@ -16,15 +16,18 @@ import Testing
             entry("a", "echoCancelling", 5, audio: 300),
             entry("a", "transcribing", 20, audio: 300),
             entry("a", "diarizing", 8, audio: 300),
-            entry("a", "generatingProtocol", 60, audio: 0),
+            entry("a", "generatingMinutes", 60, audio: 0),
+            // 前の版の段階の名前。
+            entry("a", "generatingProtocol", 70, audio: 0),
             // 文字起こしの記録が無いジョブの議事録は、音声の長さが分からないので使わない。
-            entry("b", "generatingProtocol", 40, audio: 0),
+            entry("b", "generatingMinutes", 40, audio: 0),
         ])
         #expect(
             samples == [
                 .init(stage: .transcribing, audioSeconds: 300, seconds: 25),
                 .init(stage: .diarizing, audioSeconds: 300, seconds: 8),
-                .init(stage: .generatingProtocol, audioSeconds: 300, seconds: 60),
+                .init(stage: .generatingMinutes, audioSeconds: 300, seconds: 60),
+                .init(stage: .generatingMinutes, audioSeconds: 300, seconds: 70),
             ])
     }
 

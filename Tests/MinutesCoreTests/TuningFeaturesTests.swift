@@ -22,15 +22,15 @@ import Testing
                 TranscriptSegment(start: 0, end: 2, text: "前半"), TranscriptSegment(start: 2.5, end: 4, text: "後半"),
             ],
             local: [TranscriptSegment(start: 2.1, end: 2.4, text: "まわりの声")],
-            micDelay: 0, micLabel: "Me")
-        let topology = SpeakerAssigner.Topology.dualTrack(
-            remote: Diarization(turns: [.init(start: 0, end: 4, speaker: "SPEAKER_0")]),
-            local: Diarization(turns: [.init(start: 2, end: 3, speaker: "SPEAKER_0")]))
-        let names = ["R_SPEAKER_0": "宮崎", "M_SPEAKER_0": "M_SPEAKER_0"]
-        let kept = SpeakerAssigner.label(segments, topology: topology, names: names, micLabel: "Me")
-        #expect(kept.map(\.formattedLine) == ["[00:00] 宮崎: 前半", "[00:02] M_SPEAKER_0: まわりの声", "[00:02] 宮崎: 後半"])
+            micDelay: 0, micLabel: "自分")
+        let topology = SpeakerAssigner.Topology.bothSides(
+            remote: Diarization(turns: [.init(start: 0, end: 4, speaker: "話者1")]),
+            local: Diarization(turns: [.init(start: 2, end: 3, speaker: "話者1")]))
+        let names = ["相手側の話者1": "宮崎", "マイク側の話者1": "マイク側の話者1"]
+        let kept = SpeakerAssigner.label(segments, topology: topology, names: names, micLabel: "自分")
+        #expect(kept.map(\.formattedLine) == ["[00:00] 宮崎: 前半", "[00:02] マイク側の話者1: まわりの声", "[00:02] 宮崎: 後半"])
         let dropped = SpeakerAssigner.label(
-            segments, topology: topology, names: names, micLabel: "Me", excluded: ["M_SPEAKER_0"])
+            segments, topology: topology, names: names, micLabel: "自分", excluded: ["マイク側の話者1"])
         #expect(dropped.map(\.formattedLine) == ["[00:00] 宮崎: 前半後半"])
     }
 

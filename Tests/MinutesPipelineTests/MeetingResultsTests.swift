@@ -4,8 +4,8 @@ import Testing
 @testable import MinutesPipeline
 
 @Suite struct MeetingResultsTests {
-    private let transcript = "/tmp/架空/protocols/会議.txt"
-    private let minutes = "/tmp/架空/protocols/会議.md"
+    private let transcript = "/tmp/架空/議事録/会議.txt"
+    private let minutes = "/tmp/架空/議事録/会議.md"
     private let recordings = RecordingFiles(directory: URL(fileURLWithPath: "/tmp/架空/staging"), name: "会議")
 
     private func report(
@@ -104,7 +104,7 @@ import Testing
         let failed = finished(report(transcript: transcript, warnings: [JobRunner.minutesFailedWarning]))
         var results = MeetingResults()
         for meeting in [latest, warned, failed] { results.add(meeting) }
-        results.documentRemoved(URL(fileURLWithPath: "/tmp/架空/protocols/別の会議.md"))
+        results.documentRemoved(URL(fileURLWithPath: "/tmp/架空/議事録/別の会議.md"))
         #expect(results.latest == latest)
         #expect(results.attention.count == 2)
         results.documentRemoved(URL(fileURLWithPath: minutes))

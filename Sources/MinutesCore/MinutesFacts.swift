@@ -8,7 +8,7 @@ package enum MinutesFacts {
     // MARK: 参加者
 
     /// 「## 参加者」の中身を、文字起こしの行頭の話者ラベルから作り直す。
-    /// 生成モデルは、発言に出ただけの人を足したり、話者を落としたりする。ラベルへの併記（「大野（SPEAKER_1）」）だけは活かす。
+    /// 生成モデルは、発言に出ただけの人を足したり、話者を落としたりする。ラベルへの併記（「大野（話者2）」）だけは活かす。
     /// 節が無いとき（利用者のテンプレート）や、文字起こしに話者ラベルが無いときは変えない。
     package static func replacingParticipants(in minutes: String, transcript: String) -> String {
         let labels = speakerLabels(in: transcript)
@@ -60,29 +60,25 @@ package enum MinutesFacts {
             switch (labels.contains(head), labels.contains(inside)) {
             case (true, false): (label, note) = (head, inside)
             // 名前のラベルが括弧の中にある行は、別の人の説明かもしれない。
-            case (false, true) where isGeneric(inside): (label, note) = (inside, head)
+            case (false, true) where SpeakerLabel.isPlaceholder(inside): (label, note) = (inside, head)
             default: continue
             }
             // 文字起こしに無い番号のラベルは、生成モデルが作ったもの。
-            guard !isGeneric(note) else { continue }
+            guard !SpeakerLabel.isPlaceholder(note) else { continue }
             found[label, default: []].append((text, note))
         }
         var result: [String: String] = [:]
         for (label, candidates) in found where candidates.count == 1 {
             // 同じ名前が別の番号にも付いていれば、どちらが本人か分からない。
             let shared =
-                isGeneric(label)
+                SpeakerLabel.isPlaceholder(label)
                 && found.contains { other, notes in
-                    other != label && isGeneric(other) && notes.contains { $0.note == candidates[0].note }
+                    other != label && SpeakerLabel.isPlaceholder(other)
+                        && notes.contains { $0.note == candidates[0].note }
                 }
             if !shared { result[label] = candidates[0].text }
         }
         return result
-    }
-
-    /// 人の名前ではないラベル。
-    private static func isGeneric(_ label: String) -> Bool {
-        label.wholeMatch(of: /(?:(?:[RM]_)?SPEAKER[_ ]?\d+|Me|Remote|UNKNOWN)/.ignoresCase()) != nil
     }
 
     private static func withoutHonorific(_ text: Substring, _ labels: [String]) -> String {
