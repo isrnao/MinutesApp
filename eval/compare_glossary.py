@@ -99,7 +99,8 @@ def run(binary, arm, case, dest, repeat):
         before, start = host_memory.snapshot(), time.monotonic()
         result = subprocess.run(command, capture_output=True)
         wall = time.monotonic() - start
-        files = list((tmp / "議事録").glob("*.md"))
+        # 後ろは、前の版と比べるときの出力先。
+        files = [f for folder in ("議事録", "protocols") for f in (tmp / folder).glob("*.md")]
         if result.returncode or len(files) != 1:
             raise SystemExit(f"{arm} {case} の生成に失敗しました: {result.stderr.decode(errors='replace')[:300]}")
         raw = strip_full_transcript(files[0].read_text(encoding="utf-8"))

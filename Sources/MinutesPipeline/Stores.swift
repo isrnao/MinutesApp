@@ -43,6 +43,11 @@ package struct OutputFolder: Sendable {
         [recordingsDirectory, root.appendingPathComponent("recordings", isDirectory: true)]
     }
 
+    /// ファイルの選択画面で最初に開くフォルダ。更新した後、新しい会議をまだ保存していなければ、前の版のフォルダ。
+    package var minutesDirectoryToBrowse: URL {
+        minutesDirectories.first { FileManager.default.fileExists(atPath: $0.path) } ?? minutesDirectory
+    }
+
     package func transcriptURL(_ name: String) -> URL { directory(of: name).appendingPathComponent(name + ".txt") }
     package func minutesURL(_ name: String) -> URL { directory(of: name).appendingPathComponent(name + ".md") }
 

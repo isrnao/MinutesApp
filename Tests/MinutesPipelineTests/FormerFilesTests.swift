@@ -100,6 +100,16 @@ import Testing
         #expect(output.minutesURL("別の会議").deletingLastPathComponent() == output.minutesDirectory)
     }
 
+    /// 更新した直後は「議事録」フォルダがまだ無い。選択画面を、前の版の会議がある所から始める。
+    @Test func fileSelectionStartsWhereTheMeetingsAre() throws {
+        defer { remove() }
+        #expect(output.minutesDirectoryToBrowse == output.minutesDirectory)
+        _ = try add("前の定例")
+        #expect(output.minutesDirectoryToBrowse.lastPathComponent == "protocols")
+        try output.saveMinutes("# 新しい定例", transcript: "本文", name: "新しい定例")
+        #expect(output.minutesDirectoryToBrowse == output.minutesDirectory)
+    }
+
     @Test func markerTellsTheVersionOfTheRecording() throws {
         for suffixes in RecordingFiles.Suffixes.all {
             let files = RecordingFiles(directory: root, name: "定例_1", suffixes: suffixes)
