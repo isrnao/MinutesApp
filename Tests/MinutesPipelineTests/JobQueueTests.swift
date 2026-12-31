@@ -64,8 +64,8 @@ final class ManualClock: Clock, @unchecked Sendable {
                 transcriber: FakeTranscriber(segments: [.single: [line]]),
                 diarizer: FakeDiarizer(results: [.single: voiced]),
                 writer: FakeWriter(result: .success("# 議事録")),
-                speakers: SpeakerStore(url: root.appendingPathComponent("data/voices.json")),
-                timing: StageTimingLog(url: root.appendingPathComponent("data/processing_times.jsonl")),
+                speakers: VoiceStore(url: root.appendingPathComponent("data/voices.json")),
+                timing: ProcessingTimeLog(url: root.appendingPathComponent("data/processing_times.jsonl")),
                 output: OutputFolder(root: root.appendingPathComponent("out")),
                 gate: HeavyWorkGate(), template: "T"))
     }
@@ -104,7 +104,7 @@ final class ManualClock: Clock, @unchecked Sendable {
         #expect(transcript == "[00:00] 田中: はい")
         // 人が確かめた名前の声を覚える。
         #expect(
-            try await SpeakerStore(url: root.appendingPathComponent("data/voices.json")).load().map(\.name) == ["田中"])
+            try await VoiceStore(url: root.appendingPathComponent("data/voices.json")).load().map(\.name) == ["田中"])
         #expect(await queue.pendingNaming.map(\.spec.id) == [second.id])
         await queue.stop()
     }
@@ -123,8 +123,8 @@ final class ManualClock: Clock, @unchecked Sendable {
                 transcriber: GatedTranscriber(gate: transcription, inner: FakeTranscriber(segments: [.single: [line]])),
                 diarizer: FakeDiarizer(results: [.single: voiced]),
                 writer: GatedWriter(gate: writing),
-                speakers: SpeakerStore(url: root.appendingPathComponent("data/voices.json")),
-                timing: StageTimingLog(url: root.appendingPathComponent("data/processing_times.jsonl")),
+                speakers: VoiceStore(url: root.appendingPathComponent("data/voices.json")),
+                timing: ProcessingTimeLog(url: root.appendingPathComponent("data/processing_times.jsonl")),
                 output: OutputFolder(root: root.appendingPathComponent("out")),
                 gate: HeavyWorkGate(), template: "T"))
         let queue = JobQueue(
@@ -382,8 +382,8 @@ final class ManualClock: Clock, @unchecked Sendable {
                 transcriber: FakeTranscriber(segments: [.single: [TranscriptSegment(start: 0, end: 1, text: "はい")]]),
                 diarizer: ThrowingCancel(),
                 writer: writer,
-                speakers: SpeakerStore(url: root.appendingPathComponent("data/voices.json")),
-                timing: StageTimingLog(url: root.appendingPathComponent("data/processing_times.jsonl")),
+                speakers: VoiceStore(url: root.appendingPathComponent("data/voices.json")),
+                timing: ProcessingTimeLog(url: root.appendingPathComponent("data/processing_times.jsonl")),
                 output: OutputFolder(root: root.appendingPathComponent("out")),
                 gate: HeavyWorkGate(), template: "T"))
         let queue = JobQueue(fileURL: root.appendingPathComponent("data/jobs.json"), runner: runner)
@@ -430,8 +430,8 @@ final class ManualClock: Clock, @unchecked Sendable {
                 transcriber: FakeTranscriber(segments: [.single: [TranscriptSegment(start: 0, end: 1, text: "はい")]]),
                 diarizer: GatedDiarizer(started: started),
                 writer: FakeWriter(result: .success("# 議事録")),
-                speakers: SpeakerStore(url: root.appendingPathComponent("data/voices.json")),
-                timing: StageTimingLog(url: root.appendingPathComponent("data/processing_times.jsonl")),
+                speakers: VoiceStore(url: root.appendingPathComponent("data/voices.json")),
+                timing: ProcessingTimeLog(url: root.appendingPathComponent("data/processing_times.jsonl")),
                 output: OutputFolder(root: root.appendingPathComponent("out")),
                 gate: HeavyWorkGate(), template: "T"))
     }

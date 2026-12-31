@@ -17,8 +17,8 @@ import Testing
                 .local: [TranscriptSegment(start: 0, end: 1, text: "自分です。")],
             ]),
             diarizer: diarizer, writer: FakeWriter(result: .success("# 議事録")),
-            speakers: SpeakerStore(url: root.appendingPathComponent("data/voices.json")),
-            timing: StageTimingLog(url: root.appendingPathComponent("data/processing_times.jsonl")),
+            speakers: VoiceStore(url: root.appendingPathComponent("data/voices.json")),
+            timing: ProcessingTimeLog(url: root.appendingPathComponent("data/processing_times.jsonl")),
             output: OutputFolder(root: root.appendingPathComponent("out")),
             gate: HeavyWorkGate(), template: "T",
             timeZone: TimeZone(identifier: "UTC")!, now: { Date(timeIntervalSince1970: 1_796_900_000) })
@@ -51,7 +51,7 @@ import Testing
         let namedText = try String(contentsOfFile: try #require(named.transcriptPath), encoding: .utf8)
         #expect(namedText.contains("[00:00] 田中: 相手です。"))
         #expect(namedText.contains("自分です。"))
-        let namedVoices = try await SpeakerStore(url: root.appendingPathComponent("data/voices.json")).load()
+        let namedVoices = try await VoiceStore(url: root.appendingPathComponent("data/voices.json")).load()
         #expect(namedVoices.map(\.name) == ["田中"])
 
         try FileManager.default.removeItem(at: root.appendingPathComponent("data/voices.json"))
@@ -62,7 +62,7 @@ import Testing
         let excludedText = try String(contentsOfFile: try #require(excluded.transcriptPath), encoding: .utf8)
         #expect(!excludedText.contains("相手です。"))
         #expect(excludedText.contains("自分です。"))
-        let excludedVoices = try await SpeakerStore(url: root.appendingPathComponent("data/voices.json")).load()
+        let excludedVoices = try await VoiceStore(url: root.appendingPathComponent("data/voices.json")).load()
         #expect(excludedVoices.isEmpty)
 
         let former = await runner.finish(
@@ -86,7 +86,7 @@ import Testing
         let namedText = try String(contentsOfFile: try #require(named.transcriptPath), encoding: .utf8)
         #expect(namedText.contains("[00:00] 相手側: 相手です。"))
         #expect(namedText.contains("[00:00] 佐藤: 自分です。"))
-        let namedVoices = try await SpeakerStore(url: root.appendingPathComponent("data/voices.json")).load()
+        let namedVoices = try await VoiceStore(url: root.appendingPathComponent("data/voices.json")).load()
         #expect(namedVoices.map(\.name) == ["佐藤"])
 
         try FileManager.default.removeItem(at: root.appendingPathComponent("data/voices.json"))
@@ -98,7 +98,7 @@ import Testing
         let excludedText = try String(contentsOfFile: try #require(excluded.transcriptPath), encoding: .utf8)
         #expect(excludedText.contains("相手です。"))
         #expect(!excludedText.contains("自分です。"))
-        let excludedVoices = try await SpeakerStore(url: root.appendingPathComponent("data/voices.json")).load()
+        let excludedVoices = try await VoiceStore(url: root.appendingPathComponent("data/voices.json")).load()
         #expect(excludedVoices.isEmpty)
     }
 
@@ -178,7 +178,7 @@ import Testing
                 overrides: ["相手側の話者1": "宮崎"], confirmed: true, excluded: ["マイク側の話者1"]))
         let transcript = try String(contentsOfFile: try #require(report.transcriptPath), encoding: .utf8)
         #expect(transcript == "[00:00] 宮崎: 相手です。")
-        let stored = try await SpeakerStore(url: root.appendingPathComponent("data/voices.json")).load()
+        let stored = try await VoiceStore(url: root.appendingPathComponent("data/voices.json")).load()
         #expect(stored.map(\.name) == ["宮崎"])
     }
 }

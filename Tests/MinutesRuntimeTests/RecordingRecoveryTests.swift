@@ -57,7 +57,7 @@ import Testing
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let speakers = directory.appendingPathComponent("speakers.json")
         let timing = directory.appendingPathComponent("stage_timing.jsonl")
-        try await SpeakerStore(url: speakers).save([KnownVoice(name: "佐藤")])
+        try await VoiceStore(url: speakers).save([KnownVoice(name: "佐藤")])
         try Data("{}\n".utf8).write(to: timing)
         // 読むだけなら、前の名前のまま使う（動いているほかの版のファイルを動かさない）。
         #expect(try await PipelineConfiguration.speakers(in: directory).load().map(\.name) == ["佐藤"])
@@ -71,7 +71,7 @@ import Testing
             Set(try FileManager.default.contentsOfDirectory(atPath: directory.path))
                 == ["voices.json", "processing_times.jsonl"])
         // 今のファイルがあれば、前の名前のファイルで上書きしない。
-        try await SpeakerStore(url: speakers).save([KnownVoice(name: "田中")])
+        try await VoiceStore(url: speakers).save([KnownVoice(name: "田中")])
         PipelineConfiguration.renameFormerDataFiles(in: directory)
         #expect(try await PipelineConfiguration.speakers(in: directory).load().map(\.name) == ["佐藤"])
         #expect(FileManager.default.fileExists(atPath: speakers.path))

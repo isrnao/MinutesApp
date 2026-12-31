@@ -83,8 +83,8 @@ actor PromptBox {
         PipelineDependencies(
             audio: FakeAudio(),
             transcriber: transcriber, diarizer: diarizer, writer: writer,
-            speakers: SpeakerStore(url: root.appendingPathComponent("data/voices.json")),
-            timing: StageTimingLog(url: root.appendingPathComponent("data/processing_times.jsonl")),
+            speakers: VoiceStore(url: root.appendingPathComponent("data/voices.json")),
+            timing: ProcessingTimeLog(url: root.appendingPathComponent("data/processing_times.jsonl")),
             output: OutputFolder(root: root.appendingPathComponent("out")),
             gate: HeavyWorkGate(), template: "Date={会議日} Lang={言語}",
             timeZone: TimeZone(identifier: "UTC")!, now: { Date(timeIntervalSince1970: 1_796_900_000) })
@@ -159,7 +159,7 @@ actor PromptBox {
         let contents = try String(
             contentsOf: root.appendingPathComponent("data/processing_times.jsonl"), encoding: .utf8)
         let entries = try contents.split(separator: "\n").map {
-            try JSONDecoder().decode(StageTimingLog.Entry.self, from: Data($0.utf8))
+            try JSONDecoder().decode(ProcessingTimeLog.Entry.self, from: Data($0.utf8))
         }
         #expect(entries.first?.detailSeconds?["nemotronLoad"] == nil)
         #expect(entries.last?.detailSeconds?["nemotronLoad"] == 0.22)
@@ -270,7 +270,7 @@ actor PromptBox {
         #expect(report.stages["generatingMinutes"] == nil)
         #expect(report.stages["asrWait"] != nil)
         #expect(report.workerPeakBytes == 123456)
-        let log = StageTimingLog.read(root.appendingPathComponent("data/processing_times.jsonl"))
+        let log = ProcessingTimeLog.read(root.appendingPathComponent("data/processing_times.jsonl"))
         #expect(log.first?.workerPeakBytes == 123456)
         #expect(report.stages["asrLoad"] == 2)
         #expect(report.stages["asrInference"] == 5)
@@ -309,7 +309,7 @@ actor PromptBox {
         #expect(minutes == "\n# 議事録\n\n\n---\n\n## 文字起こし全文\n\n" + transcript)
         #expect(await writer.seen.prompt?.system.hasSuffix("Date=2026-12-10 Lang=Japanese") == true)
         // 確かめた名前だけ、声を覚える。
-        let stored = try await SpeakerStore(url: root.appendingPathComponent("data/voices.json")).load()
+        let stored = try await VoiceStore(url: root.appendingPathComponent("data/voices.json")).load()
         #expect(stored.map(\.name) == ["田中"])
         let timing = try String(contentsOf: root.appendingPathComponent("data/processing_times.jsonl"), encoding: .utf8)
         #expect(timing.split(separator: "\n").count == 3)
@@ -704,8 +704,8 @@ actor Counter {
                     embeddings: ["話者1": [0, 1]]),
             ]),
             writer: writer,
-            speakers: SpeakerStore(url: root.appendingPathComponent("data/voices.json")),
-            timing: StageTimingLog(url: root.appendingPathComponent("data/processing_times.jsonl")),
+            speakers: VoiceStore(url: root.appendingPathComponent("data/voices.json")),
+            timing: ProcessingTimeLog(url: root.appendingPathComponent("data/processing_times.jsonl")),
             output: OutputFolder(root: root.appendingPathComponent("out")),
             gate: HeavyWorkGate(), template: "T", glossary: glossary, jobOptions: { options })
     }
@@ -744,7 +744,7 @@ actor Counter {
         #expect(report.warnings.contains(.glossaryUnreadable) == !readable)
         #expect((report.stages["glossarySearch"] != nil) == readable)
         // 外した話者の声は覚えない。
-        let stored = try await SpeakerStore(url: root.appendingPathComponent("data/voices.json")).load()
+        let stored = try await VoiceStore(url: root.appendingPathComponent("data/voices.json")).load()
         #expect(stored.map(\.name) == ["宮崎"])
     }
 

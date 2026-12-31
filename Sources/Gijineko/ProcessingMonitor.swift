@@ -28,7 +28,7 @@ final class ProcessingMonitor {
     func reloadEstimator(from directory: URL) async {
         let url = PipelineConfiguration.stageTimingURL(in: directory)
         let samples = await Task.detached(priority: .utility) {
-            StageTimingLog.samples(StageTimingLog.read(url))
+            ProcessingTimeLog.samples(ProcessingTimeLog.read(url))
         }.value
         estimator = ProcessingEstimator(history: samples)
     }

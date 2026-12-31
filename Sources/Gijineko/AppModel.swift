@@ -50,7 +50,7 @@ final class AppModel {
     /// 標準テンプレートの編集画面の状態。
     let templateEditor: TemplateEditor
     /// 名前を付けた人の声。名前付けの候補と設定画面での編集に使う。
-    let speakers: SpeakerStore
+    let speakers: VoiceStore
     private var jobsFile: URL { dataDirectory.appendingPathComponent("jobs.json") }
 
     typealias NewRecording = MeetingRecorder.NewRecording

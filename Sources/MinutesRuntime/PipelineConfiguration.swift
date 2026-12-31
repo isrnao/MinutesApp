@@ -50,9 +50,9 @@ package struct PipelineConfiguration: Sendable {
     }
 
     /// 名前を付けた人の声（アプリのデータの場所）。
-    package var speakers: SpeakerStore { Self.speakers(in: dataDirectory) }
-    package static func speakers(in directory: URL) -> SpeakerStore {
-        SpeakerStore(url: dataFile(.voices, in: directory))
+    package var speakers: VoiceStore { Self.speakers(in: dataDirectory) }
+    package static func speakers(in directory: URL) -> VoiceStore {
+        VoiceStore(url: dataFile(.voices, in: directory))
     }
     package var stageTimingURL: URL { Self.stageTimingURL(in: dataDirectory) }
     package static func stageTimingURL(in directory: URL) -> URL {

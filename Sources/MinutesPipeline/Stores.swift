@@ -183,7 +183,7 @@ package struct OutputFolder: Sendable {
 }
 
 /// 名前を付けた人の声（`voices.json`）。読み書きを 1 か所にまとめ、確定が重なっても壊さない。
-package actor SpeakerStore {
+package actor VoiceStore {
     private let url: URL
 
     package init(url: URL) {
@@ -302,7 +302,7 @@ package actor SpeakerStore {
 }
 
 /// 段階ごとの時間の記録（`processing_times.jsonl`）。本文や名前は入れない。
-package actor StageTimingLog {
+package actor ProcessingTimeLog {
     package struct Entry: Sendable, Codable, Equatable {
         package var ts: String
         package var jobID: String
