@@ -145,4 +145,51 @@ import Testing
         scroll.show(MinutesPreview(transcript: long).document())
         #expect(scroll.textView.firstVisibleCharacter == 0)
     }
+
+    /// 途中を読んでいるときは先にまとめて配置する。折り返しと高さは、初めからその幅で開いたときと同じ。
+    /// 配置の幅が 1 回の変更で行き来すると、配置がそのたびに捨てられて遅くなる。
+    @Test func resizingLaysOutLikeOpeningAtThatWidth() throws {
+        let long = (0..<400).map {
+            String(format: "[%02d:%02d] A: ", $0 / 60, $0 % 60) + String(repeating: "長い発言です。", count: 12)
+        }.joined(separator: "\n")
+        let document = MinutesPreview(transcript: long).document()
+        let (window, scroll) = window(document, width: 900)
+        defer { window.close() }
+        let target = document.timestamps[200].range.location
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: try #require(scroll.textView.lineRect(at: target)).minY))
+        let changes = WidthChanges()
+        scroll.textView.layoutManager?.delegate = changes
+        for width in [500.0, 760, 420, 900] {
+            changes.count = 0
+            window.setContentSize(NSSize(width: width, height: 300))
+            window.layoutIfNeeded()
+            #expect(changes.count == 1)
+            let (freshWindow, fresh) = self.window(document, width: width)
+            defer { freshWindow.close() }
+            #expect(scroll.textView.frame.width == fresh.textView.frame.width)
+            #expect(scroll.textView.textContainer?.size.width == fresh.textView.textContainer?.size.width)
+            for index in [0, 200, 399] {
+                let character = document.timestamps[index].range.location
+                #expect(scroll.textView.lineRect(at: character) == fresh.textView.lineRect(at: character))
+            }
+            // 表示の枠の高さは画素に丸められるので、本文が使った高さで比べる。
+            let heights = try [scroll.textView, fresh.textView].map { view in
+                let container = try #require(view.textContainer)
+                view.layoutManager?.ensureLayout(for: container)
+                return view.layoutManager?.usedRect(for: container).height
+            }
+            #expect(heights[0] == heights[1])
+        }
+    }
+}
+
+/// 本文を配置する幅が変わった回数。
+private final class WidthChanges: NSObject, NSLayoutManagerDelegate {
+    var count = 0
+
+    func layoutManager(
+        _ layoutManager: NSLayoutManager, textContainer: NSTextContainer, didChangeGeometryFrom oldSize: NSSize
+    ) {
+        if textContainer.size.width != oldSize.width { count += 1 }
+    }
 }

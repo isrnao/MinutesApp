@@ -132,6 +132,25 @@ final class PreviewTextView: NSTextView {
 
     // MARK: - 位置
 
+    /// 幅が変わったら、見えている所までを先にまとめて配置する。
+    /// AppKit に任せると数行ずつ配置し直すので、長い本文の途中では 5〜10 倍の時間がかかり、画面が止まる。
+    override func setFrameSize(_ newSize: NSSize) {
+        if newSize.width != frame.width, let layoutManager, let textContainer,
+            let shown = enclosingScrollView?.contentView.bounds, shown.minY > 0
+        {
+            let bottom = NSPoint(x: 0, y: shown.maxY - textContainerOrigin.y)
+            let glyph = layoutManager.glyphIndex(for: bottom, in: textContainer)
+            let last = layoutManager.characterIndexForGlyph(at: glyph)
+            // 配置の途中で高さを合わせさせない。まだ古い幅に戻されて、配置がすべて捨てられる。
+            isVerticallyResizable = false
+            textContainer.size.width = max(0, newSize.width - textContainerInset.width * 2)
+            layoutManager.ensureLayout(
+                forCharacterRange: NSRange(location: 0, length: min(last + 1, textStorage?.length ?? 0)))
+            isVerticallyResizable = true
+        }
+        super.setFrameSize(newSize)
+    }
+
     /// 画面の一番上に見えている文字。
     var firstVisibleCharacter: Int {
         guard let layoutManager, let textContainer, layoutManager.numberOfGlyphs > 0 else { return 0 }
