@@ -39,9 +39,12 @@ public enum UsableTracks: String, Sendable, Equatable, Codable {
         }
     }
 
-    /// 処理の記録に残す警告。
-    public var warning: String? {
-        gap.map { "\($0.missing)の音声が無いか短すぎるため、\($0.used)だけを文字起こししました。" }
+    package var warning: MeetingWarning? {
+        switch self {
+        case .otherSideOnly: .microphoneUnusable
+        case .microphoneOnly: .otherSideUnusable
+        case .bothSides, .unusable, .microphoneExcluded: nil
+        }
     }
 
     /// 文字起こしの先頭に置く注記。

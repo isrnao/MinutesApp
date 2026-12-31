@@ -7,7 +7,7 @@ package struct PreparedMicrophone: Sendable {
     let effect: EchoRemoval?
     /// 除去で下がった音量。除去した音声を使うときだけ。
     let removal: RemovedLevels?
-    let warning: String?
+    let warning: MeetingWarning?
     let seconds: Double
 }
 
@@ -28,7 +28,7 @@ extension JobRunner {
         var audio = mic
         var effect: EchoRemoval?
         var removal: RemovedLevels?
-        var warning: String?
+        var warning: MeetingWarning?
         do {
             let result = try canceller.cancel(
                 mic: mic.samples, reference: reference.samples, referenceLead: MicDelay.clamped(delay))
@@ -41,9 +41,9 @@ extension JobRunner {
                 warning = judged.warning
             }
         } catch EchoFailure.missingModel {
-            warning = "エコー除去のモデルが無いため、マイクは元の音声を使いました。"
+            warning = .echoModelMissing
         } catch {
-            warning = "エコー除去に失敗したため、マイクは元の音声を使いました。"
+            warning = .echoRemovalFailed
         }
         try Task.checkCancellation()
         return PreparedMicrophone(

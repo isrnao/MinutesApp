@@ -45,9 +45,9 @@ extension JobRunner {
 
     func transcribe(
         _ tracks: [TrackAudio], delay: Double, echo: inout EchoReport,
-        warnings: inout [String], stages: inout [String: Double], workerPeak: inout UInt64?
+        warnings: inout [MeetingWarning], stages: inout [String: Double], workerPeak: inout UInt64?
     ) async throws(Failure) -> (segments: TrackSegments, tracks: [TrackAudio], losses: [TranscriptionLoss]) {
-        guard !tracks.isEmpty else { throw .transcription("no audio") }
+        guard !tracks.isEmpty else { throw .noUsableAudio }
         let removeEcho = echo.affected
         let hints = await transcriptionHints()
         var finalTracks = tracks
@@ -97,8 +97,10 @@ extension JobRunner {
             throw .cancelled
         } catch is CancellationError {
             throw .cancelled
+        } catch let error as TranscriptionError {
+            throw .transcription(error)
         } catch {
-            throw .transcription(String(describing: error))
+            throw .transcription(.modelLoadFailed(String(describing: error)))
         }
         var segments: [Track: [TranscriptSegment]] = [:]
         var losses: [TranscriptionLoss] = []
@@ -120,7 +122,7 @@ extension JobRunner {
             }
         }
         warnings += losses.map(\.warning)
-        guard !segments.isEmpty else { throw .transcription("all tracks failed") }
+        guard !segments.isEmpty else { throw .nothingTranscribed }
         if let remote = segments[.remote], let local = segments[.local] {
             let (kept, echoed) = EchoedLines(remote: remote, micDelay: delay, removal: removal).split(local)
             if !echoed.isEmpty {

@@ -4,11 +4,14 @@ package enum TranscriptionLoss: Sendable, Equatable {
     /// 範囲は会議の頭からの秒。
     case part(Track, [Range<Double>])
 
-    /// 処理の記録に残す警告。
-    package var warning: String {
+    package var warning: MeetingWarning {
         switch self {
-        case .whole(let track): "Transcription of the \(track.rawValue) track failed"
-        case .part(let track, _): "Part of the \(track.rawValue) track could not be transcribed"
+        case .whole(.remote): .otherSideNotTranscribed
+        case .whole(.local): .microphoneNotTranscribed
+        case .whole(.single): .audioNotTranscribed
+        case .part(.remote, _): .otherSidePartlyTranscribed
+        case .part(.local, _): .microphonePartlyTranscribed
+        case .part(.single, _): .audioPartlyTranscribed
         }
     }
 
@@ -22,15 +25,6 @@ package enum TranscriptionLoss: Sendable, Equatable {
                 "\(TranscriptSegment.clock($0.lowerBound))〜\(TranscriptSegment.clock($0.upperBound))"
             }
             return "※ 文字起こしの注記: \(track.audioName)のうち、\(times.joined(separator: "、")) を文字起こしできませんでした。"
-        }
-    }
-
-    /// 警告のうち、件数だけでなくメニューに出す文。
-    package static func menuMessages(in warnings: [String]) -> [String] {
-        Track.allCases.compactMap { track in
-            if warnings.contains(whole(track).warning) { return "\(track.audioName)を文字起こしできませんでした" }
-            if warnings.contains(part(track, []).warning) { return "\(track.audioName)の一部を文字起こしできませんでした" }
-            return nil
         }
     }
 }

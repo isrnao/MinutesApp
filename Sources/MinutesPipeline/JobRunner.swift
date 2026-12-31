@@ -5,9 +5,6 @@ import os
 /// 1 件のジョブを処理する。名前付けの前（`analyze`）と後（`finish`）に分ける。
 /// アプリは、名前付けを待つ間 `AnalyzedJob` を保存して、ほかのジョブを進める。
 package struct JobRunner: Sendable {
-    /// 議事録の作成に失敗したときの警告。
-    package static let minutesFailedWarning = "議事録を作成できませんでした。文字起こしは保存済みです。"
-
     var deps: PipelineDependencies
     let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "pipeline")
     let signposter = OSSignposter(subsystem: AppIdentity.bundleIdentifier, category: "stages")
@@ -17,9 +14,25 @@ package struct JobRunner: Sendable {
     }
 
     package enum Failure: Error, Sendable, Equatable {
-        case transcription(String)
-        case output(String)
+        case audioUnreadable
+        case noUsableAudio
+        case transcription(TranscriptionError)
+        /// 渡した音声が、すべて文字起こしできなかった。
+        case nothingTranscribed
+        case transcriptNotSaved
         case cancelled
+
+        package var message: String {
+            switch self {
+            case .audioUnreadable: "録音のファイルを読み込めませんでした。"
+            case .noUsableAudio: "録音に、文字起こしに使える長さの音声がありませんでした。"
+            case .transcription(.modelMissing): "文字起こしのモデルが見つかりませんでした。"
+            case .transcription(.modelLoadFailed): "文字起こしを続けられなくなりました。"
+            case .transcription(.trackFailed), .nothingTranscribed: "音声を文字起こしできませんでした。"
+            case .transcriptNotSaved: "文字起こしを保存先に書き込めませんでした。"
+            case .transcription(.cancelled), .cancelled: "処理を取り消しました。"
+            }
+        }
     }
 
     /// コマンド版: 分析して、名前を決めて、仕上げる。
@@ -57,7 +70,7 @@ package struct JobRunner: Sendable {
                 spec.audio, includeMicrophone: options.includeMicrophone, allowMissingTrack: spec.recordings != nil)
         } catch {
             signposter.endInterval("transcribing", signpost)
-            return .failure(.transcription("audio unreadable"))
+            return .failure(.audioUnreadable)
         }
         stageSeconds["audioLoad"] = Self.seconds(since: transcribeStart)
         if let warning = loaded.viability.warning { warnings.append(warning) }
@@ -98,7 +111,7 @@ package struct JobRunner: Sendable {
             // 話者分離の途中で止まっても、名前の無い文字起こしが残るよう、ここで下書きを保存する。
             transcriptURL = try output.saveTranscript(segments.transcriptText(note: note), name: name)
         } catch {
-            return .failure(.output("transcript"))
+            return .failure(.transcriptNotSaved)
         }
 
         // 4〜5. 話者分離・声の特徴・照合
@@ -139,12 +152,11 @@ package struct JobRunner: Sendable {
         return OutputFolder(root: folder.url)
     }
 
-    private func failedReport(_ spec: JobSpec, _ failure: Failure) -> JobReport {
+    func failedReport(_ spec: JobSpec, _ failure: Failure) -> JobReport {
         JobReport(
-            jobID: spec.id, name: spec.basename(timeZone: deps.timeZone), state: "error",
-            error: String(describing: failure), warnings: spec.recordingWarnings ?? [], transcriptPath: nil,
-            protocolPath: nil,
-            echo: .notMeasured,
+            jobID: spec.id, name: spec.basename(timeZone: deps.timeZone), state: .error,
+            error: String(describing: failure), failureMessage: failure.message,
+            warnings: spec.recordingWarnings ?? [], transcriptPath: nil, protocolPath: nil, echo: .notMeasured,
             viability: nil, stages: [:], peakFootprintBytes: ProcessMemory.snapshot()?.peak)
     }
 

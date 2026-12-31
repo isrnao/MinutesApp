@@ -2,7 +2,9 @@ import Foundation
 import MinutesCore
 
 extension JobRunner {
-    func diarize(_ tracks: [TrackAudio], micDelay: Double, stages: inout [String: Double], warnings: inout [String])
+    func diarize(
+        _ tracks: [TrackAudio], micDelay: Double, stages: inout [String: Double], warnings: inout [MeetingWarning]
+    )
         async throws(Failure) -> LabelingPlan
     {
         guard !tracks.isEmpty else { return .none }
@@ -37,7 +39,7 @@ extension JobRunner {
         } catch is CancellationError {
             throw .cancelled
         } catch {
-            warnings.append("Speaker diarization failed")
+            warnings.append(.diarizationFailed)
             return .none
         }
         // トラック結果の取り消しは、片方だけでもジョブ全体の取り消しにする。
@@ -57,21 +59,21 @@ extension JobRunner {
         case (let remote?, nil): return .remoteOnly(remote)
         case (nil, let local?): return .localOnly(local)
         case (nil, nil):
-            warnings.append("Speaker diarization failed")
+            warnings.append(.diarizationFailed)
             return .none
         }
     }
 
     /// 声の特徴が取れた話者を、名前を付けた人の声と照合する。声が無ければ名前付けは要らない。
     func namingRequest(
-        for plan: LabelingPlan, jobID: UUID, ownName: String?, warnings: inout [String]
+        for plan: LabelingPlan, jobID: UUID, ownName: String?, warnings: inout [MeetingWarning]
     ) async -> NamingRequest? {
         guard let combined = plan.combined, !combined.embeddings.isEmpty else { return nil }
         let stored: [KnownVoice]
         do {
             stored = try await deps.speakers.load()
         } catch {
-            warnings.append("Known voices could not be read")
+            warnings.append(.knownVoicesUnreadable)
             stored = []
         }
         let matches = VoiceMatcher.match(embeddings: combined.embeddings, against: stored)
@@ -97,7 +99,7 @@ extension JobRunner {
         _ decision: NamingDecision, jobID: UUID,
         combined: Diarization,
         echoLabels: Set<String>,
-        warnings: inout [String]
+        warnings: inout [MeetingWarning]
     ) async {
         // エコーの影響ありの会議では、マイク側の声は覚えない（相手の声が混ざっているため）。
         // 議事録から外した話者（まわりの席の声など）の声も覚えない。
@@ -107,9 +109,9 @@ extension JobRunner {
                 jobID: jobID, mapping: decision.names, embeddings: combined.embeddings,
                 speakingTimes: combined.speakingTimes,
                 excludedLabels: excluded, now: deps.now())
-            if !outcome.unusableVoice.isEmpty { warnings.append("Some voices could not be learned") }
+            if !outcome.unusableVoice.isEmpty { warnings.append(.voicesNotLearned) }
         } catch {
-            warnings.append("Known voices could not be saved")
+            warnings.append(.knownVoicesNotSaved)
         }
     }
 

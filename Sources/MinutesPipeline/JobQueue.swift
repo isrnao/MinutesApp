@@ -246,12 +246,7 @@ package actor JobQueue {
                     continuation.yield(.namingRequested(analyzed))
                 }
             case .failure(let failure):
-                let report = JobReport(
-                    jobID: spec.id, name: spec.basename(), state: "error", error: String(describing: failure),
-                    warnings: spec.recordingWarnings ?? [], transcriptPath: nil, protocolPath: nil, echo: .notMeasured,
-                    viability: nil,
-                    stages: [:],
-                    peakFootprintBytes: nil)
+                let report = runner.failedReport(spec, failure)
                 entries[index].report = report
                 // 取り消しは議事録へ進まない。それ以外の失敗は、今の段階に合わせて送る。
                 let event: JobEvent

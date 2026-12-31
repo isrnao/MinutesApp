@@ -69,7 +69,7 @@ import Testing
     @Test func notesOnlyWhenOneTrackIsMissing() {
         #expect(UsableTracks.bothSides.transcriptNote == nil)
         #expect(UsableTracks.otherSideOnly.transcriptNote?.contains("相手側の音声だけ") == true)
-        #expect(UsableTracks.microphoneOnly.warning?.hasPrefix("相手側") == true)
+        #expect(UsableTracks.microphoneOnly.warning == .otherSideUnusable)
     }
 }
 

@@ -25,9 +25,9 @@ import Testing
         func finish(at date: Date) -> FinishedRecording {
             finishing.wait()
             let files = RecordingFiles(directory: new.directory, name: new.name)
-            var warnings: [String] = []
-            if interruptedMeetingAudio { warnings.append(RecordingWarning.meetingAudioRebuildFailed) }
-            if interruptedMicrophone { warnings.append(RecordingWarning.microphoneRebuildFailed) }
+            var warnings: [MeetingWarning] = []
+            if interruptedMeetingAudio { warnings.append(.otherSideRebuildFailed) }
+            if interruptedMicrophone { warnings.append(.microphoneRebuildFailed) }
             return FinishedRecording(
                 id: new.id, files: files,
                 metadata: RecordingMetadata(

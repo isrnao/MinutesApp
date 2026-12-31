@@ -23,8 +23,8 @@ package struct JobSpec: Sendable, Codable, Equatable {
     package var recordings: RecordingFiles?
     /// 旧形式では nil。名前確認中に設定を変えても同じ場所に書き戻す。
     package var settings: JobSettings?
-    /// 録音時の定型の警告。以前の保存形式では nil。
-    package var recordingWarnings: [String]?
+    /// 録音時の警告。以前の保存形式では nil。
+    package var recordingWarnings: [MeetingWarning]?
 
     package init(
         id: UUID = UUID(), title: String, meetingStart: Date?, enqueuedAt: Date, audio: Audio,
@@ -41,23 +41,6 @@ package struct JobSpec: Sendable, Codable, Equatable {
     /// 出力のファイル名の `<名前>`。
     package func basename(timeZone: TimeZone = .autoupdatingCurrent) -> String {
         OutputNaming.basename(title: title, start: meetingStart ?? enqueuedAt, id: id, timeZone: timeZone)
-    }
-}
-
-/// 録音の途中で残す警告。メニューは件数だけでなく、この文を出す。
-package enum RecordingWarning {
-    package static let meetingAudioRebuildFailed = "Meeting app recording could not be restarted"
-    package static let microphoneRebuildFailed = "Microphone recording could not be restarted"
-
-    package static func menuMessages(in warnings: [String]) -> [String] {
-        var messages: [String] = []
-        if warnings.contains(meetingAudioRebuildFailed) {
-            messages.append("相手側の録音を途中で再開できませんでした")
-        }
-        if warnings.contains(microphoneRebuildFailed) {
-            messages.append("マイクの録音を途中で再開できませんでした")
-        }
-        return messages
     }
 }
 
@@ -229,7 +212,7 @@ package struct AnalyzedJob: Sendable, Codable, Equatable {
     package var segments: [TranscriptSegment]
     package var plan: LabelingPlan
     package var naming: NamingRequest?
-    package var warnings: [String]
+    package var warnings: [MeetingWarning]
     package var stageSeconds: [String: Double]
     package var transcriptPath: String
     package var workerPeakBytes: UInt64? = nil
@@ -254,7 +237,7 @@ extension AnalyzedJob {
             segments: try container.decode([TranscriptSegment].self, forKey: .segments),
             plan: try container.decode(LabelingPlan.self, forKey: .plan),
             naming: try container.decodeIfPresent(NamingRequest.self, forKey: .naming),
-            warnings: try container.decode([String].self, forKey: .warnings),
+            warnings: try container.decode([MeetingWarning].self, forKey: .warnings),
             stageSeconds: try container.decode([String: Double].self, forKey: .stageSeconds),
             transcriptPath: try container.decode(String.self, forKey: .transcriptPath),
             workerPeakBytes: try container.decodeIfPresent(UInt64.self, forKey: .workerPeakBytes),
@@ -281,12 +264,17 @@ extension AnalyzedJob {
 
 /// 終わったジョブの記録（会議名は入れない）。
 package struct JobReport: Sendable, Codable, Equatable {
+    package enum Status: String, Sendable, Codable {
+        case done, error
+    }
+
     package var jobID: UUID
     package var name: String
-    /// `done` か `error`。
-    package var state: String
+    package var state: Status
+    /// 失敗の内部の種類（調べるため）。利用者には `failureMessage` を出す。
     package var error: String?
-    package var warnings: [String]
+    package var failureMessage: String? = nil
+    package var warnings: [MeetingWarning]
     package var transcriptPath: String?
     package var protocolPath: String?
     package var echo: EchoReport

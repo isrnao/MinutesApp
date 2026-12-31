@@ -236,7 +236,7 @@ actor PromptBox {
         deps.glossary = glossary
         var echo = EchoReport.notMeasured
         echo.affected = true
-        var warnings: [String] = []
+        var warnings: [MeetingWarning] = []
         var stages: [String: Double] = [:]
         var peak: UInt64?
         let (_, tracks, _) = try await JobRunner(dependencies: deps).transcribe(
@@ -277,7 +277,7 @@ actor PromptBox {
             title: "架空", meetingStart: nil, enqueuedAt: start,
             audio: .single(try FakeAudio.input(in: root, name: "sample.wav")))
         let report = await JobRunner(dependencies: deps).run(spec, naming: FixedNamingResolver())
-        #expect(report.state == "done")
+        #expect(report.state == .done)
         #expect(report.transcriptPath != nil)
         #expect(report.protocolPath == nil)
         #expect(report.warnings.isEmpty)
@@ -313,7 +313,7 @@ actor PromptBox {
         let report = await runner.run(
             spec, naming: FixedNamingResolver(overrides: ["相手側の話者1": "田中"], confirmed: true))
 
-        #expect(report.state == "done")
+        #expect(report.state == .done)
         #expect(report.warnings.isEmpty)
         #expect(report.name.hasPrefix("20261210_0930_定例_"))
         let transcript = try String(contentsOfFile: try #require(report.transcriptPath), encoding: .utf8)
@@ -369,7 +369,7 @@ actor PromptBox {
         let spec = JobSpec(
             title: "架空", meetingStart: nil, enqueuedAt: start, audio: .dual(app: root, mic: root, micDelay: 0))
         let report = await JobRunner(dependencies: deps).run(spec, naming: FixedNamingResolver())
-        #expect(report.state == "done")
+        #expect(report.state == .done)
         let transcript = try String(contentsOfFile: try #require(report.transcriptPath), encoding: .utf8)
         #expect(transcript.components(separatedBy: "お疲れ様です").count == 2)
         #expect(transcript.contains("確認します。"))
@@ -388,7 +388,7 @@ actor PromptBox {
                 writer: writer))
         let spec = JobSpec(title: "01_poc_kickoff", meetingStart: nil, enqueuedAt: start, audio: .single(audio))
         let report = await runner.run(spec, naming: FixedNamingResolver())
-        #expect(report.state == "done")
+        #expect(report.state == .done)
         #expect(await writer.seen.prompt?.system == "Date=不明 Lang=Japanese")
         let transcript = try String(contentsOfFile: try #require(report.transcriptPath), encoding: .utf8)
         #expect(transcript == "[00:00] 話者1: 一二")
@@ -408,10 +408,10 @@ actor PromptBox {
         let report = await runner.run(
             JobSpec(title: "a", meetingStart: nil, enqueuedAt: start, audio: .single(audio)),
             naming: FixedNamingResolver())
-        #expect(report.state == "done")
+        #expect(report.state == .done)
         #expect(report.protocolPath == nil)
-        #expect(report.warnings.contains(JobRunner.minutesFailedWarning))
-        #expect(report.warnings.contains("Speaker diarization failed"))
+        #expect(report.warnings.contains(.minutesFailed))
+        #expect(report.warnings.contains(.diarizationFailed))
         let transcript = try String(contentsOfFile: try #require(report.transcriptPath), encoding: .utf8)
         #expect(transcript == "[00:00] 一")
     }
@@ -429,10 +429,10 @@ actor PromptBox {
         let report = await runner.run(
             JobSpec(title: "a", meetingStart: nil, enqueuedAt: start, audio: .single(audio)),
             naming: FixedNamingResolver())
-        #expect(report.state == "done")
+        #expect(report.state == .done)
         #expect(report.transcriptPath != nil)
         #expect(report.protocolPath == nil)
-        #expect(!report.warnings.contains(JobRunner.minutesFailedWarning))
+        #expect(!report.warnings.contains(.minutesFailed))
         #expect(await writer.seen.prompt == nil)
     }
 
@@ -451,8 +451,8 @@ actor PromptBox {
         let report = await runner.run(
             JobSpec(title: "y", meetingStart: nil, enqueuedAt: start, audio: .dual(app: app, mic: mic, micDelay: 0)),
             naming: FixedNamingResolver())
-        #expect(report.state == "done")
-        #expect(report.warnings.contains("Transcription of the mic track failed"))
+        #expect(report.state == .done)
+        #expect(report.warnings.contains(.microphoneNotTranscribed))
         let transcript = try String(contentsOfFile: try #require(report.transcriptPath), encoding: .utf8)
         #expect(
             transcript == "※ 文字起こしの注記: マイクの音声を文字起こしできませんでした。この側の発言は入っていません。\n\n[00:00] 話者2: 相手")
@@ -476,9 +476,9 @@ actor PromptBox {
         #expect(analyzed.segments.map(\.text) == ["相手", "自分です"])
         let restored = try JSONDecoder().decode(AnalyzedJob.self, from: JSONEncoder().encode(analyzed))
         let report = await runner.finish(restored, decision: nil)
-        #expect(report.state == "done")
-        #expect(report.warnings.contains("Part of the app track could not be transcribed"))
-        #expect(report.warnings.contains("Part of the mic track could not be transcribed"))
+        #expect(report.state == .done)
+        #expect(report.warnings.contains(.otherSidePartlyTranscribed))
+        #expect(report.warnings.contains(.microphonePartlyTranscribed))
         let transcript = try String(contentsOfFile: try #require(report.transcriptPath), encoding: .utf8)
         // マイク側の時刻は、行と同じく録音のずれ（2秒）を足す。
         #expect(
@@ -498,7 +498,8 @@ actor PromptBox {
         let report = await runner.run(
             JobSpec(title: "b", meetingStart: nil, enqueuedAt: start, audio: .single(audio)),
             naming: FixedNamingResolver())
-        #expect(report.state == "error")
+        #expect(report.state == .error)
+        #expect(report.failureMessage == "音声を文字起こしできませんでした。")
     }
 
     @Test func gateRunsHeavyWorkOneAtATime() async throws {
@@ -568,10 +569,10 @@ actor PromptBox {
         let report = await JobRunner(dependencies: deps).run(
             JobSpec(title: "cancel-throw", meetingStart: nil, enqueuedAt: start, audio: .single(audio)),
             naming: FixedNamingResolver())
-        #expect(report.state == "error")
+        #expect(report.state == .error)
         #expect(report.protocolPath == nil)
         #expect(await writer.seen.prompt == nil)
-        #expect(!report.warnings.contains("Speaker diarization failed"))
+        #expect(!report.warnings.contains(.diarizationFailed))
     }
 
     @Test func cancellationErrorDuringDiarizationDoesNotWriteMinutes() async throws {
@@ -636,10 +637,10 @@ actor PromptBox {
                 title: "cancel-track", meetingStart: nil, enqueuedAt: start,
                 audio: .dual(app: app, mic: mic, micDelay: 0)),
             naming: FixedNamingResolver())
-        #expect(report.state == "error")
+        #expect(report.state == .error)
         #expect(report.protocolPath == nil)
         #expect(await writer.seen.prompt == nil)
-        #expect(!report.warnings.contains("Speaker diarization failed"))
+        #expect(!report.warnings.contains(.diarizationFailed))
     }
 
     @Test func ordinaryDiarizationFailureStillWritesMinutes() async throws {
@@ -661,9 +662,9 @@ actor PromptBox {
         let report = await JobRunner(dependencies: deps).run(
             JobSpec(title: "diarize-fail", meetingStart: nil, enqueuedAt: start, audio: .single(audio)),
             naming: FixedNamingResolver())
-        #expect(report.state == "done")
+        #expect(report.state == .done)
         #expect(report.protocolPath != nil)
-        #expect(report.warnings.contains("Speaker diarization failed"))
+        #expect(report.warnings.contains(.diarizationFailed))
         #expect(await writer.seen.prompt != nil)
         let transcript = try String(contentsOfFile: try #require(report.transcriptPath), encoding: .utf8)
         #expect(transcript == "[00:00] 一")
@@ -754,7 +755,7 @@ actor Counter {
         let transcript = try String(contentsOfFile: try #require(report.transcriptPath), encoding: .utf8)
         #expect(transcript == "[00:00] 宮崎: クロードの話")
         #expect(await writer.seen.prompt?.user == "[00:00] 宮崎: \(readable ? "Claude" : "クロード")の話")
-        #expect(report.warnings.contains("The glossary could not be read") == !readable)
+        #expect(report.warnings.contains(.glossaryUnreadable) == !readable)
         #expect((report.stages["glossarySearch"] != nil) == readable)
         // 外した話者の声は覚えない。
         let stored = try await SpeakerStore(url: root.appendingPathComponent("data/voices.json")).load()
@@ -803,7 +804,7 @@ actor Counter {
                 mic: try FakeAudio.input(in: root, name: "t_マイク.wav"), micDelay: 0))
         let job = try await JobRunner(dependencies: deps).analyze(spec).get()
         #expect(await transcriber.seen.hints == (scenario == "present" ? ["VQJ", "備品選考会"] : []))
-        #expect(!job.warnings.contains("The glossary could not be read"))
+        #expect(!job.warnings.contains(.glossaryUnreadable))
     }
 
     @Test(arguments: [true, false])
@@ -814,7 +815,7 @@ actor Counter {
         var spec = JobSpec(
             title: "t", meetingStart: nil, enqueuedAt: Date(),
             audio: .dual(app: files.app, mic: files.mic, micDelay: 0), recordings: files)
-        spec.recordingWarnings = ["warning"]
+        spec.recordingWarnings = [.microphoneSilent]
         let deps = dependencies(options: JobOptions(), glossary: nil)
         let runner = JobRunner(dependencies: deps)
         #expect(throws: (any Error).self) { try runner.loadAudio(spec.audio, includeMicrophone: true) }
@@ -825,7 +826,7 @@ actor Counter {
         let restored = try JSONDecoder().decode(JobSpec.self, from: JSONEncoder().encode(spec))
         let report = await runner.run(restored, naming: FixedNamingResolver())
         #expect(report.viability == (micMissing ? .otherSideOnly : .microphoneOnly))
-        #expect(report.warnings.contains("warning"))
+        #expect(report.warnings.contains(.microphoneSilent))
         let text = try String(contentsOfFile: try #require(report.transcriptPath), encoding: .utf8)
         #expect(text.contains("クロードの話") == micMissing)
         #expect(text.contains("まわりの声") != micMissing)

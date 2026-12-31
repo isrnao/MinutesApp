@@ -74,12 +74,12 @@ package enum EchoRemoval: String, Sendable {
     }
 
     /// 元のマイクの音声を使うときの警告。
-    package var warning: String? {
+    package var warning: MeetingWarning? {
         switch self {
         case .removed: nil
-        case .tooWeak: "エコー除去の効果がほとんど無かったため、マイクは元の音声を使いました。"
-        case .harmedQuiet: "エコー除去で相手の声以外の音が変わったため、マイクは元の音声を使いました。"
-        case .unconfirmed: "エコー除去の効果を確かめられなかったため、マイクは元の音声を使いました。"
+        case .tooWeak: .echoRemovalTooWeak
+        case .harmedQuiet: .echoRemovalHarmful
+        case .unconfirmed: .echoRemovalUnconfirmed
         }
     }
 }
