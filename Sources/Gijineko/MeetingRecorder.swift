@@ -239,11 +239,9 @@ final class MeetingRecorder {
             do {
                 try await Task.sleep(for: Tuning.meetingAudioCheckDelay)
                 while let self, let session = self.session {
-                    if session.hasMeetingAudio {
-                        self.problems.remove(.meetingAudioMissing)
-                        return
-                    }
-                    self.problems.insert(.meetingAudioMissing)
+                    let heard = session.hasMeetingAudio
+                    self.setProblem(.meetingAudioMissing, !heard)
+                    if heard { return }
                     try await Task.sleep(for: Tuning.meetingPollInterval, tolerance: .seconds(1))
                 }
             } catch { return }
@@ -251,22 +249,26 @@ final class MeetingRecorder {
         // 一度音が届いても、会議の途中の作り直し失敗は別に見る。
         let capture = Task { [weak self] in
             do {
-                while let self, let session = self.session {
-                    if session.meetingAudioCaptureLost {
-                        self.problems.insert(.meetingAudioRebuildFailed)
-                    } else {
-                        self.problems.remove(.meetingAudioRebuildFailed)
-                    }
-                    if session.microphoneCaptureLost {
-                        self.problems.insert(.microphoneRebuildFailed)
-                    } else {
-                        self.problems.remove(.microphoneRebuildFailed)
-                    }
+                while let self, self.session != nil {
+                    self.checkCaptures()
                     try await Task.sleep(for: Tuning.meetingPollInterval, tolerance: .seconds(1))
                 }
             } catch { return }
         }
         recordingChecks = [deadline, sound, capture]
+    }
+
+    /// 作り直しを打ち切ったままかを、メニューの案内に合わせる。
+    func checkCaptures() {
+        guard let session else { return }
+        setProblem(.meetingAudioRebuildFailed, session.meetingAudioCaptureLost)
+        setProblem(.microphoneRebuildFailed, session.microphoneCaptureLost)
+    }
+
+    /// 変わるときだけ書く。同じ中身でも書くと変更の知らせが出て、開いているメニューが作り直される。
+    private func setProblem(_ problem: AppProblem, _ isActive: Bool) {
+        guard problems.contains(problem) != isActive else { return }
+        if isActive { problems.insert(problem) } else { problems.remove(problem) }
     }
 
     /// ファイルの仕上げと受け渡しも済んだ。止めていた再生は、自動では再開しない。

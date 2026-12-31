@@ -241,4 +241,36 @@ import os
         #expect(!rig.model.problems.contains(.microphoneRebuildFailed))
         #expect(made.interruptedMeetingAudio)
     }
+
+    /// 3 秒ごとの見守りは、値が変わらなければ知らせを出さない（開いているメニューを作り直さないため）。
+    @Test func unchangedCaptureChecksAreSilent() async throws {
+        var recording: FakeRecording?
+        let recorder = MeetingRecorder(
+            directory: FileManager.default.temporaryDirectory, notifier: RecordingNotifier()
+        ) { new in
+            let made = FakeRecording(new)
+            recording = made
+            return .success(made)
+        }
+        recorder.startRecording(.init(audio: .outputs([1]), appID: "架空", appName: "架空", meeting: nil))
+        let made = try #require(recording)
+        func notifiesOnCheck() -> Bool {
+            notifies {
+                _ = recorder.problems
+            } during: {
+                recorder.checkCaptures()
+            }
+        }
+        #expect(!notifiesOnCheck())
+        made.meetingAudioCaptureLost = true
+        #expect(notifiesOnCheck())
+        #expect(recorder.problems == [.meetingAudioRebuildFailed])
+        #expect(!notifiesOnCheck())
+        made.meetingAudioCaptureLost = false
+        #expect(notifiesOnCheck())
+        #expect(recorder.problems.isEmpty)
+        #expect(!notifiesOnCheck())
+        made.finishing.signal()
+        await recorder.stopRecording()
+    }
 }
