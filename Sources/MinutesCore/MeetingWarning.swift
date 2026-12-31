@@ -42,8 +42,8 @@ package enum MeetingWarning: String, Sendable, CaseIterable {
     package var message: String {
         switch self {
         case .microphoneUnavailable: "マイクを使えなかったため、相手側だけを録音しました。"
-        case .otherSideAudioLost: "相手側の録音に、書き込めずに欠けた所があります。"
-        case .microphoneAudioLost: "マイクの録音に、書き込めずに欠けた所があります。"
+        case .otherSideAudioLost: "相手側の録音に、記録できなかった所があります。"
+        case .microphoneAudioLost: "マイクの録音に、記録できなかった所があります。"
         case .otherSideSilent: "相手側の録音に、60秒以上続く無音があります。"
         case .microphoneSilent: "マイクの録音に、60秒以上続く無音があります。"
         case .otherSideRebuildFailed: "相手側の録音を途中で再開できませんでした。"

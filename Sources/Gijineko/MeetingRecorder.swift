@@ -220,6 +220,8 @@ final class MeetingRecorder {
         {
         case .success(let started): session = started
         case .failure(let error):
+            // 案内は 1 つにまとめるので、どこで失敗したかはログに残す。
+            logger.error("recording_start_failed reason=\(String(describing: error), privacy: .public)")
             finishedRecording(id)
             startFailed()
             problems.insert(error == .permissionDenied ? .meetingAudioMissing : .recordingNotStarted)

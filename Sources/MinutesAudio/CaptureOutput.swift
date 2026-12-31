@@ -14,7 +14,8 @@ final class CaptureOutput: @unchecked Sendable {
     private var pendingSilence = 0
     /// 変換に失敗した末尾。次の成功か drain で、穴埋めと同じ規則で無音にする。
     private var pendingDropEnd: Double?
-    private var overflowed = false
+    /// あふれたか変換に失敗して、無音に替えた所がある。
+    private var lostAudio = false
     private var silentFrames = 0
     private var maxSilentFrames = 0
     /// 無音でない音を一度でも受け取ったか。
@@ -45,7 +46,7 @@ final class CaptureOutput: @unchecked Sendable {
         // ストレージの停止時も受け取りは待たせず、失った分を無音にして時刻を保つ。
         guard slots.wait(timeout: .now()) == .success else {
             pendingSilence += samples.count
-            overflowed = true
+            lostAudio = true
             return
         }
         let pad = pendingSilence
@@ -65,6 +66,7 @@ final class CaptureOutput: @unchecked Sendable {
     func receiveDropped(frames: Int, at time: Double) {
         guard frames > 0 else { return }
         gapFiller.noteStartIfNeeded(time)
+        lostAudio = true
         pendingDropEnd = time + Double(frames) / Double(ModelAudio.sampleRate)
     }
 
@@ -77,7 +79,7 @@ final class CaptureOutput: @unchecked Sendable {
         return queue.sync {
             do { try writer.appendSilence(frames: pendingSilence) } catch { writeFailed = true }
             pendingSilence = 0
-            return !writeFailed && !overflowed
+            return !writeFailed && !lostAudio
         }
     }
 }

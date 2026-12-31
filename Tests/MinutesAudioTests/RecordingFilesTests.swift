@@ -78,10 +78,10 @@ import os
         let output = CaptureOutput(writer: writer)
         let tone = [Float](repeating: 0.4, count: 1_600)
         output.receive(tone, at: 10)
-        // 20ms の欠損は、既存の 50ms 規則どおり埋めない。
+        // 20ms の欠損は、既存の 50ms 規則どおり埋めない。欠けたことは、長さによらず記録に残す。
         output.receiveDropped(frames: 320, at: 10.1)
         output.receive(tone, at: 10.12)
-        #expect(output.drain())
+        #expect(!output.drain())
         try writer.close()
         #expect(try AudioFileReader.readModelAudio(url).count == 3_200)
     }
@@ -96,7 +96,7 @@ import os
         output.receiveDropped(frames: 480, at: 0.1)
         output.receiveDropped(frames: 480, at: 0.13)
         output.receive(tone, at: 0.16)
-        #expect(output.drain())
+        #expect(!output.drain())
         try writer.close()
         let samples = try AudioFileReader.readModelAudio(url)
         // 60ms = 960 標本。穴埋めと二重に足さない。
@@ -113,7 +113,7 @@ import os
         output.receiveDropped(frames: 1_600, at: 5)
         #expect(output.firstBufferTime == 5)
         output.receive([Float](repeating: 0.5, count: 1_600), at: 5.1)
-        #expect(output.drain())
+        #expect(!output.drain())
         try writer.close()
         let samples = try AudioFileReader.readModelAudio(url)
         #expect(samples.count == 3_200)
@@ -128,7 +128,7 @@ import os
         let output = CaptureOutput(writer: writer)
         output.receive([Float](repeating: 0.5, count: 1_600), at: 0)
         output.receiveDropped(frames: 1_600, at: 0.1)
-        #expect(output.drain())
+        #expect(!output.drain())
         try writer.close()
         let samples = try AudioFileReader.readModelAudio(url)
         #expect(samples.count == 3_200)
