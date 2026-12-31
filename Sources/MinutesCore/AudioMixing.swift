@@ -2,9 +2,9 @@ import Foundation
 
 /// 2 本の録音から 1 本のミックス（`_ミックス.wav`）を作る。
 /// ミックスは音声 1 本として取り込むときに使う。2 本の経路の文字起こしには使わない。
-public enum AudioMixing {
+package enum AudioMixing {
     /// - Parameter micDelay: マイク − 相手側（秒）。±30 秒で切り詰める。
-    public static func mix(app: [Float], mic: [Float], sampleRate: Int, micDelay: Double) -> [Float] {
+    package static func mix(app: [Float], mic: [Float], sampleRate: Int, micDelay: Double) -> [Float] {
         let layout = Layout(appFrames: app.count, micFrames: mic.count, sampleRate: sampleRate, micDelay: micDelay)
         var micSamples = mic
         if !app.isEmpty, !mic.isEmpty, sampleRate >= 50 {
@@ -97,27 +97,27 @@ public enum AudioMixing {
 
 /// 録音の作り直しやスリープでできた空白を、0 で埋める量を決める。
 /// 最初のバッファーの時刻からの期待の長さと、書いた長さの差を埋める。600 秒を超える空白は壊れた時刻とみなして埋めない。
-public struct TimelineGapFiller: Sendable {
-    public static let maxFillSeconds = 600.0
+package struct TimelineGapFiller: Sendable {
+    package static let maxFillSeconds = 600.0
     /// 期待より短いずれ（バッファーの揺れ）は埋めない（50ms）。
-    public static let toleranceSeconds = 0.05
+    package static let toleranceSeconds = 0.05
 
     private let sampleRate: Int
     private var anchorSeconds: Double?
     private var accountedFrames = 0
 
-    public init(sampleRate: Int) {
+    package init(sampleRate: Int) {
         self.sampleRate = sampleRate
     }
 
     /// 変換に失敗した最初のバッファーなど、まだ書いていない時刻を起点にする。
-    public mutating func noteStartIfNeeded(_ time: Double) {
+    package mutating func noteStartIfNeeded(_ time: Double) {
         if anchorSeconds == nil { anchorSeconds = time }
     }
 
     /// バッファーを書く前に呼ぶ。`time` はそのバッファーの頭の時刻（スリープ中も進む時計の秒）。
     /// 返した数だけ 0 を先に書く。
-    public mutating func framesToPad(beforeBufferAt time: Double, frames: Int) -> Int {
+    package mutating func framesToPad(beforeBufferAt time: Double, frames: Int) -> Int {
         guard let anchor = anchorSeconds else {
             anchorSeconds = time
             accountedFrames += frames
@@ -133,5 +133,5 @@ public struct TimelineGapFiller: Sendable {
     }
 
     /// 最初のバッファーの時刻（2 本のずれの計算に使う）。
-    public var startTime: Double? { anchorSeconds }
+    package var startTime: Double? { anchorSeconds }
 }

@@ -13,21 +13,21 @@ import os
 ///   コンパイルに 72〜109 秒かかり、キャッシュも残らないため使わない（話者の一致は同じ。2026-12-14）。
 /// - `Nemotron3Diarizer`・`Nemotron3Models`・`DiarizerTimeline` は Sendable ではなく、スレッドに対して安全でもないので、
 ///   この actor の外に出さない。
-public actor SpeakerDiarizer: Diarizing {
+package actor SpeakerDiarizer: Diarizing {
     private let locations: ModelLocations
     private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "diarization")
 
-    public init(locations: ModelLocations) {
+    package init(locations: ModelLocations) {
         self.locations = locations
     }
 
-    public func diarize(_ tracks: [TrackAudio]) async throws(DiarizationError)
+    package func diarize(_ tracks: [TrackAudio]) async throws(DiarizationError)
         -> [Track: Result<Diarization, DiarizationError>]
     {
         try await diarizeMeasured(tracks).results
     }
 
-    public func diarizeMeasured(_ tracks: [TrackAudio]) async throws(DiarizationError) -> DiarizationBatch {
+    package func diarizeMeasured(_ tracks: [TrackAudio]) async throws(DiarizationError) -> DiarizationBatch {
         var timings = DiarizationBatch.Timings()
         let missing = locations.missingNemotronFiles()
         guard missing.isEmpty else { throw .modelMissing(missing) }

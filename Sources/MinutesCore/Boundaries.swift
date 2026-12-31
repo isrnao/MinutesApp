@@ -1,7 +1,7 @@
 import Foundation
 
 /// 録音のどちらの音声か。値はジョブの記録に残るので変えない。
-public enum Track: String, Sendable, Hashable, Codable, CaseIterable {
+package enum Track: String, Sendable, Hashable, Codable, CaseIterable {
     /// 相手側（会議アプリの音。プロセスタップ）。
     case remote = "app"
     /// マイク側（自分の声）。
@@ -11,21 +11,21 @@ public enum Track: String, Sendable, Hashable, Codable, CaseIterable {
 }
 
 /// モデルに渡す音声。16kHz・モノラル・Float（`ModelAudio`）。
-public struct TrackAudio: Sendable {
-    public let track: Track
-    public let samples: [Float]
+package struct TrackAudio: Sendable {
+    package let track: Track
+    package let samples: [Float]
 
-    public init(track: Track, samples: [Float]) {
+    package init(track: Track, samples: [Float]) {
         self.track = track
         self.samples = samples
     }
 
-    public var duration: Double { Double(samples.count) / Double(ModelAudio.sampleRate) }
+    package var duration: Double { Double(samples.count) / Double(ModelAudio.sampleRate) }
 }
 
 // MARK: - 文字起こし
 
-public enum TranscriptionError: Error, Sendable, Equatable, Codable {
+package enum TranscriptionError: Error, Sendable, Equatable, Codable {
     /// モデルのファイルが無い。モデルの取り込み手順は README を参照。
     case modelMissing([String])
     case modelLoadFailed(String)
@@ -35,29 +35,29 @@ public enum TranscriptionError: Error, Sendable, Equatable, Codable {
 }
 
 /// 文字起こし。1 件のジョブの中で、モデルを 1 回だけ読み込み、渡された音声を順に処理して、最後に外す。
-public protocol Transcribing: Sendable {
+package protocol Transcribing: Sendable {
     /// モデルを読み込めなければ失敗。読み込めたら、音声ごとの結果を返す（1 本の失敗はほかを止めない）。
     /// - Parameter hints: 語彙のヒント（用語集の正式な書き方）。使えない実装では無視してよい。
     func transcribe(_ tracks: [TrackAudio], hints: [String]) async throws(TranscriptionError) -> TranscriptionBatch
 }
 
-public struct TranscriptionBatch: Sendable {
-    public var results: [Track: Result<[TranscriptSegment], TranscriptionError>]
+package struct TranscriptionBatch: Sendable {
+    package var results: [Track: Result<[TranscriptSegment], TranscriptionError>]
     /// 成功した音声のうち、認識できずに飛ばした範囲（その音声の頭からの秒）。
-    public var gaps: [Track: [Range<Double>]]
+    package var gaps: [Track: [Range<Double>]]
     /// 内訳を測れない実装では nil。
-    public var timings: Timings?
+    package var timings: Timings?
 
-    public struct Timings: Sendable, Codable {
+    package struct Timings: Sendable, Codable {
         package var workerPeakBytes: UInt64?
         package var microphoneWait: Duration?
-        public var load: Duration = .zero
-        public var inference: Duration = .zero
-        public var postprocessing: Duration = .zero
-        public init() {}
+        package var load: Duration = .zero
+        package var inference: Duration = .zero
+        package var postprocessing: Duration = .zero
+        package init() {}
     }
 
-    public init(
+    package init(
         results: [Track: Result<[TranscriptSegment], TranscriptionError>], gaps: [Track: [Range<Double>]] = [:],
         timings: Timings? = nil
     ) {
@@ -69,7 +69,7 @@ public struct TranscriptionBatch: Sendable {
 
 // MARK: - 話者分離と声の特徴
 
-public enum DiarizationError: Error, Sendable, Equatable {
+package enum DiarizationError: Error, Sendable, Equatable {
     case modelMissing([String])
     case modelLoadFailed(String)
     case trackFailed(String)
@@ -78,22 +78,22 @@ public enum DiarizationError: Error, Sendable, Equatable {
 
 /// 話者分離と声の特徴。音声ごとに、ラベルに前置きの無い結果を返す。
 /// 声の特徴のモデルが無いか失敗したときは、声の無い結果を返す（名前の自動の当てはめだけが止まる）。
-public protocol Diarizing: Sendable {
+package protocol Diarizing: Sendable {
     func diarize(_ tracks: [TrackAudio]) async throws(DiarizationError)
         -> [Track: Result<Diarization, DiarizationError>]
     func diarizeMeasured(_ tracks: [TrackAudio]) async throws(DiarizationError) -> DiarizationBatch
 }
 
-public struct DiarizationBatch: Sendable {
-    public let results: [Track: Result<Diarization, DiarizationError>]
-    public let timings: Timings?
-    public struct Timings: Sendable {
-        public var load: Duration = .zero
-        public var inference: Duration = .zero
-        public var embeddings: Duration = .zero
+package struct DiarizationBatch: Sendable {
+    package let results: [Track: Result<Diarization, DiarizationError>]
+    package let timings: Timings?
+    package struct Timings: Sendable {
+        package var load: Duration = .zero
+        package var inference: Duration = .zero
+        package var embeddings: Duration = .zero
         /// `embeddings` の内訳。測れない実装では nil。
         package var voice: Voice?
-        public init() {}
+        package init() {}
     }
 
     /// 声の特徴の抽出の内訳。`load + prepare + inference` が、おおよそ `embeddings` になる。
@@ -108,21 +108,21 @@ public struct DiarizationBatch: Sendable {
         package var windows = [Int](repeating: 0, count: 4)
         package init() {}
     }
-    public init(results: [Track: Result<Diarization, DiarizationError>], timings: Timings? = nil) {
+    package init(results: [Track: Result<Diarization, DiarizationError>], timings: Timings? = nil) {
         self.results = results
         self.timings = timings
     }
 }
 
 extension Diarizing {
-    public func diarizeMeasured(_ tracks: [TrackAudio]) async throws(DiarizationError) -> DiarizationBatch {
+    package func diarizeMeasured(_ tracks: [TrackAudio]) async throws(DiarizationError) -> DiarizationBatch {
         DiarizationBatch(results: try await diarize(tracks))
     }
 }
 
 // MARK: - 議事録を書く LLM
 
-public enum WriterError: Error, Sendable, Equatable {
+package enum WriterError: Error, Sendable, Equatable {
     /// 送り先が 127.0.0.1 ではない。
     case endpointNotLocal
     case connectionFailed(String)
@@ -138,8 +138,8 @@ public enum WriterError: Error, Sendable, Equatable {
     case cancelled
 }
 
-public struct WrittenMinutes: Sendable {
-    public package(set) var text: String
+package struct WrittenMinutes: Sendable {
+    package var text: String
     package var serverStart: Duration?
     package var firstContent: Duration?
     package var remaining: Duration?
@@ -149,10 +149,10 @@ public struct WrittenMinutes: Sendable {
     package var glossarySearch: Duration?
     package var glossaryOverlap: Duration?
 
-    public init(text: String) { self.text = text }
+    package init(text: String) { self.text = text }
 }
 
-public protocol MinutesWriting: Sendable {
+package protocol MinutesWriting: Sendable {
     func write(_ prompt: Prompt) async throws(WriterError) -> String
     func writeMeasured(_ prompt: Prompt) async throws(WriterError) -> WrittenMinutes
     /// 短い判定を先に聞き、その答え（失敗したら nil）から作った依頼文で議事録を書く。
@@ -166,11 +166,11 @@ package protocol PreparingMinutesWriter: MinutesWriting {
 }
 
 extension MinutesWriting {
-    public func writeMeasured(_ prompt: Prompt) async throws(WriterError) -> WrittenMinutes {
+    package func writeMeasured(_ prompt: Prompt) async throws(WriterError) -> WrittenMinutes {
         WrittenMinutes(text: try await write(prompt))
     }
 
-    public func writeMeasured(review: Prompt, then: @Sendable (String?) -> Prompt) async throws(WriterError)
+    package func writeMeasured(review: Prompt, then: @Sendable (String?) -> Prompt) async throws(WriterError)
         -> WrittenMinutes
     {
         let reply = try? await write(review)

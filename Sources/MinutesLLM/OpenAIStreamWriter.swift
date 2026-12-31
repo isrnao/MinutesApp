@@ -9,7 +9,7 @@ import os
 ///   用語の判定だけは、毎回同じ答えになるように温度 0 を送る。
 /// - 何も届かない状態が `idleTimeout` 続くか、合計 `totalTimeout` たったら打ち切る。
 /// - `finish_reason == "length"`（出力の上限で切れた）は失敗にする。結果は前後の空白を除く。
-public struct OpenAIStreamWriter: MinutesWriting {
+package struct OpenAIStreamWriter: MinutesWriting {
     private let endpoint: LocalEndpoint
     private let model: String
     private let token: String?
@@ -50,11 +50,11 @@ public struct OpenAIStreamWriter: MinutesWriting {
         return URLSession(configuration: configuration, delegate: RefuseRedirects(), delegateQueue: nil)
     }
 
-    public func write(_ prompt: Prompt) async throws(WriterError) -> String {
+    package func write(_ prompt: Prompt) async throws(WriterError) -> String {
         try await writeMeasured(prompt).text
     }
 
-    public func writeMeasured(_ prompt: Prompt) async throws(WriterError) -> WrittenMinutes {
+    package func writeMeasured(_ prompt: Prompt) async throws(WriterError) -> WrittenMinutes {
         let request: URLRequest
         do {
             request = try makeRequest(prompt)

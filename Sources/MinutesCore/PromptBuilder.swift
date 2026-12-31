@@ -1,20 +1,20 @@
 import Foundation
 
 /// 議事録用と用語の判定用で共通の入力。
-public struct Prompt: Sendable, Equatable {
-    public var system: String
-    public var user: String
+package struct Prompt: Sendable, Equatable {
+    package var system: String
+    package var user: String
     /// 日付の確定をアプリで行う場合は、従来の早見表をモデルに重ねて渡さない。
     package var usesDateReferences = false
 
-    public init(system: String, user: String) {
+    package init(system: String, user: String) {
         self.system = system
         self.user = user
     }
 }
 
 /// テンプレートの中の、会議ごとに書き換える所。
-public enum TemplateField: String, Sendable, CaseIterable {
+package enum TemplateField: String, Sendable, CaseIterable {
     case language = "{言語}"
     case meetingDate = "{会議日}"
     case startTime = "{開始時刻}"
@@ -29,17 +29,17 @@ public enum TemplateField: String, Sendable, CaseIterable {
     }
 }
 
-public enum PromptBuilder {
+package enum PromptBuilder {
     /// 会議日が無いとき（取り込み）に、テンプレートの日付と時刻に入れる値。
-    public static let missingValue = "不明"
+    package static let missingValue = "不明"
 
-    public struct MeetingTime: Sendable, Equatable {
-        public var date: String
-        public var time: String
+    package struct MeetingTime: Sendable, Equatable {
+        package var date: String
+        package var time: String
     }
 
     /// 会議の日付（`yyyy-MM-dd`）と時刻（`HH:mm`）。en_US_POSIX・グレゴリオ暦で、指定の時間帯で書く。
-    public static func meetingTime(for start: Date, timeZone: TimeZone = .autoupdatingCurrent) -> MeetingTime {
+    package static func meetingTime(for start: Date, timeZone: TimeZone = .autoupdatingCurrent) -> MeetingTime {
         MeetingTime(
             date: DateFormatting.string(from: start, format: "yyyy-MM-dd", timeZone: timeZone),
             time: DateFormatting.string(from: start, format: "HH:mm", timeZone: timeZone)
@@ -51,7 +51,7 @@ public enum PromptBuilder {
     ///   - template: テンプレート（`templates/ja_v4.md`）の中身。空なら使えないので、呼ぶ側で止める。
     ///   - language: `TemplateField.language` に入れる言葉（`Japanese`）。
     ///   - meetingStart: 会議の開始。nil（取り込み）なら時刻の前置きを付けず、日付と時刻を「不明」にする。
-    public static func build(
+    package static func build(
         template: String,
         language: String,
         meetingStart: Date?,

@@ -1,16 +1,16 @@
 import Foundation
 
 /// 文字起こしの 1 行。時刻は音声の頭からの秒（`Tuning` の説明を参照）。
-public struct TranscriptSegment: Sendable, Equatable, Codable {
-    public var start: Double
-    public var end: Double
-    public var text: String
+package struct TranscriptSegment: Sendable, Equatable, Codable {
+    package var start: Double
+    package var end: Double
+    package var text: String
     /// 話者のラベルか名前。空なら話者なしで書く。
-    public var speaker: String
+    package var speaker: String
     /// 音源は表示名と独立させる。旧形式の保存済み行では nil。
     package var track: Track?
 
-    public init(start: Double, end: Double, text: String, speaker: String = "") {
+    package init(start: Double, end: Double, text: String, speaker: String = "") {
         self.start = start
         self.end = end
         self.text = text

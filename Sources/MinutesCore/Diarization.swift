@@ -1,21 +1,21 @@
 import Foundation
 
 /// 話者分離の結果（1 本の音声、または 2 本をまとめたもの）。時刻は音声の頭からの秒。
-public struct Diarization: Sendable, Equatable, Codable {
-    public struct Turn: Sendable, Equatable, Codable {
-        public var start: Double
-        public var end: Double
+package struct Diarization: Sendable, Equatable, Codable {
+    package struct Turn: Sendable, Equatable, Codable {
+        package var start: Double
+        package var end: Double
         /// 「話者1」など。2 本をまとめたあとは「相手側の話者1」「マイク側の話者1」。
-        public var speaker: String
+        package var speaker: String
 
-        public init(start: Double, end: Double, speaker: String) {
+        package init(start: Double, end: Double, speaker: String) {
             self.start = start
             self.end = end
             self.speaker = speaker
         }
 
         /// 前の版で保存した呼び名も読めるようにする。
-        public init(from decoder: any Decoder) throws {
+        package init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             self.init(
                 start: try container.decode(Double.self, forKey: .start),
@@ -27,13 +27,13 @@ public struct Diarization: Sendable, Equatable, Codable {
     }
 
     /// 開始の順に並んだ区間。
-    public var turns: [Turn]
+    package var turns: [Turn]
     /// 話者ごとの話した時間（秒）。重なった所も含む。
-    public var speakingTimes: [String: Double]
+    package var speakingTimes: [String: Double]
     /// 話者ごとの声の特徴（L2 正規化済み）。計算できなかった話者は入らない。
-    public var embeddings: [String: [Float]]
+    package var embeddings: [String: [Float]]
 
-    public init(turns: [Turn], speakingTimes: [String: Double] = [:], embeddings: [String: [Float]] = [:]) {
+    package init(turns: [Turn], speakingTimes: [String: Double] = [:], embeddings: [String: [Float]] = [:]) {
         self.turns = turns
         self.speakingTimes = speakingTimes
         self.embeddings = embeddings
@@ -42,7 +42,7 @@ public struct Diarization: Sendable, Equatable, Codable {
     private enum CodingKeys: String, CodingKey { case turns, speakingTimes, embeddings }
 
     /// 前の版で保存した呼び名も読めるようにする。
-    public init(from decoder: any Decoder) throws {
+    package init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
             turns: try container.decode([Turn].self, forKey: .turns),
@@ -61,24 +61,24 @@ public struct Diarization: Sendable, Equatable, Codable {
 
 /// 2 本の録音で、話者がどちらの音声のものかを表すラベル。
 /// 番号は付け替えず、「相手側の」「マイク側の」を前に付ける。
-public struct SpeakerKey: Sendable, Equatable, Hashable {
-    public enum Side: Sendable, Equatable, Hashable {
+package struct SpeakerKey: Sendable, Equatable, Hashable {
+    package enum Side: Sendable, Equatable, Hashable {
         case remote
         case local
         /// 1 本の音声（前に何も付けない）。
         case single
     }
 
-    public var side: Side
-    public var id: String
+    package var side: Side
+    package var id: String
 
-    public init(side: Side, id: String) {
+    package init(side: Side, id: String) {
         self.side = side
         self.id = id
     }
 
     /// 「相手側の話者1」などを読む。前に何も付いていなければ `.single`。
-    public init(encoded: String) {
+    package init(encoded: String) {
         if encoded.hasPrefix(SpeakerLabel.otherSidePrefix) {
             self.init(side: .remote, id: String(encoded.dropFirst(SpeakerLabel.otherSidePrefix.count)))
         } else if encoded.hasPrefix(SpeakerLabel.ownSidePrefix) {
@@ -88,7 +88,7 @@ public struct SpeakerKey: Sendable, Equatable, Hashable {
         }
     }
 
-    public var encoded: String {
+    package var encoded: String {
         switch side {
         case .remote: SpeakerLabel.otherSidePrefix + id
         case .local: SpeakerLabel.ownSidePrefix + id

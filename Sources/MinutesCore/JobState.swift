@@ -1,7 +1,7 @@
 import Foundation
 
 /// ジョブの段階。処理の記録（`processing_times.jsonl` の `stage`）にも同じ名前で書く。
-public enum JobStage: String, Sendable, Codable, CaseIterable {
+package enum JobStage: String, Sendable, Codable, CaseIterable {
     case transcribing
     case diarizing
     case generatingMinutes
@@ -11,7 +11,7 @@ public enum JobStage: String, Sendable, Codable, CaseIterable {
         self.init(rawValue: name == "generatingProtocol" ? Self.generatingMinutes.rawValue : name)
     }
 
-    public init(from decoder: any Decoder) throws {
+    package init(from decoder: any Decoder) throws {
         let container = try decoder.singleValueContainer()
         guard let stage = Self(saved: try container.decode(String.self)) else {
             throw DecodingError.dataCorruptedError(in: container, debugDescription: "知らない段階")
@@ -21,7 +21,7 @@ public enum JobStage: String, Sendable, Codable, CaseIterable {
 }
 
 /// ジョブの状態。ありえない状態を作れないよう、状態ごとに要るものだけを持たせる。
-public enum JobState: Sendable, Equatable, Codable {
+package enum JobState: Sendable, Equatable, Codable {
     case waiting
     case transcribing
     case diarizing
@@ -33,7 +33,7 @@ public enum JobState: Sendable, Equatable, Codable {
     case failed(stage: JobStage, reason: String)
 
     /// 終わった状態か。
-    public var isTerminal: Bool {
+    package var isTerminal: Bool {
         switch self {
         case .done, .failed: true
         case .waiting, .transcribing, .diarizing, .awaitingNames, .writingMinutes: false
@@ -41,7 +41,7 @@ public enum JobState: Sendable, Equatable, Codable {
     }
 
     /// 分析中は最初からやり直す。分析結果が失われた名前待ち・仕上げも同じ。
-    public var resumePoint: JobState { resumePoint(hasAnalysis: true) }
+    package var resumePoint: JobState { resumePoint(hasAnalysis: true) }
 
     package func resumePoint(hasAnalysis: Bool) -> JobState {
         switch self {
@@ -53,7 +53,7 @@ public enum JobState: Sendable, Equatable, Codable {
 }
 
 /// 状態を進める出来事。
-public enum JobEvent: Sendable, Equatable {
+package enum JobEvent: Sendable, Equatable {
     case start
     case transcribed
     /// 話者分離が終わった。`needsNaming` は、名前付けを人に聞くか（声の特徴が取れたとき）。
@@ -66,13 +66,13 @@ public enum JobEvent: Sendable, Equatable {
     case cancelled
 }
 
-public enum JobTransitionError: Error, Equatable {
+package enum JobTransitionError: Error, Equatable {
     case invalid(from: JobState, event: JobEvent)
 }
 
 extension JobState {
     /// 状態と出来事から次の状態を決める。ありえない組み合わせはエラー。
-    public func applying(_ event: JobEvent) throws(JobTransitionError) -> JobState {
+    package func applying(_ event: JobEvent) throws(JobTransitionError) -> JobState {
         switch (self, event) {
         case (.waiting, .start):
             return .transcribing

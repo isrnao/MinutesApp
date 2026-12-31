@@ -4,11 +4,11 @@ import Foundation
 ///
 /// 議事録の依頼文には用語集を入れない（入れても Gemma 4 E4B は直さず、置く場所によっては用語集を書き写した）。
 /// 文字起こしの方を直してから、今までと同じ依頼文で議事録を作る。
-public struct GlossaryReview: Sendable {
-    public struct Correction: Sendable, Equatable {
-        public let surface: String
-        public let term: String
-        public var count: Int
+package struct GlossaryReview: Sendable {
+    package struct Correction: Sendable, Equatable {
+        package let surface: String
+        package let term: String
+        package var count: Int
     }
 
     private let text: String
@@ -16,7 +16,7 @@ public struct GlossaryReview: Sendable {
     private let ordered: [GlossaryCandidate]
 
     /// 候補が無ければ nil（LLM に聞かない）。
-    public init?(entries: [GlossaryEntry], transcript: String) {
+    package init?(entries: [GlossaryEntry], transcript: String) {
         let candidates = GlossaryMatcher.candidates(entries, in: transcript)
         guard !candidates.isEmpty else { return nil }
         text = transcript
@@ -29,7 +29,7 @@ public struct GlossaryReview: Sendable {
         ordered = ranked.sorted { ($0.turn, $0.index) < ($1.turn, $1.index) }.map(\.candidate)
     }
 
-    public var prompt: Prompt {
+    package var prompt: Prompt {
         let system = """
             あなたは会議の文字起こしの校正者です。音声認識は、言葉を音の近い別の言葉に書き間違えることがあります。
             番号ごとに、同じ発言の書き起こしを2通り示します。話の流れから、実際の発言として自然なほうを選んでください。どちらとも言えないときは A を選んでください。
@@ -52,7 +52,7 @@ public struct GlossaryReview: Sendable {
     }
 
     /// 答えを当てはめる。読めない答えや、答えの無い番号は直さない。
-    public func apply(_ reply: String) -> (text: String, corrections: [Correction]) {
+    package func apply(_ reply: String) -> (text: String, corrections: [Correction]) {
         var answers: [Int: Bool] = [:]
         for line in reply.split(whereSeparator: \.isNewline) {
             guard let match = line.firstMatch(of: /^\s*(\d+)\s*[:：.]\s*([AB])\b/), let number = Int(match.1),

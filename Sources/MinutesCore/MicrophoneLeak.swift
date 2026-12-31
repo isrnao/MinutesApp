@@ -5,9 +5,9 @@ import Accelerate
 /// 両方の音量を 10ms ごとに並べ、10 秒の区切りごとに、マイク側を前後 0.2 秒までずらして最も似る所を探す。
 /// 似た区切りが十分にあれば「回り込みあり」。基準の値は、実際の録音 86 組で決められたもの
 /// （回り込みのある会議は 34%・60%・77%、無い 20 本は 0%）。
-public struct MicrophoneLeak: Sendable, Equatable {
+package struct MicrophoneLeak: Sendable, Equatable {
     /// 調べる長さ（先頭の 10 分）。
-    public static let analysisSeconds = 600.0
+    package static let analysisSeconds = 600.0
 
     private static let framesPerSecond = 100
     private static let windowFrames = 10 * framesPerSecond
@@ -19,16 +19,16 @@ public struct MicrophoneLeak: Sendable, Equatable {
     /// 比べられた区切りごとの、最も高い相関。
     let similarities: [Double]
 
-    public var windowsScored: Int { similarities.count }
-    public var windowsAffected: Int { similarities.count { $0 > Self.similarityThreshold } }
-    public var affectedShare: Double { Double(windowsAffected) / Double(max(windowsScored, 1)) }
-    public var isAffected: Bool { windowsScored >= 3 && windowsAffected >= 2 && affectedShare > 0.15 }
+    package var windowsScored: Int { similarities.count }
+    package var windowsAffected: Int { similarities.count { $0 > Self.similarityThreshold } }
+    package var affectedShare: Double { Double(windowsAffected) / Double(max(windowsScored, 1)) }
+    package var isAffected: Bool { windowsScored >= 3 && windowsAffected >= 2 && affectedShare > 0.15 }
 
     /// どちらかがほぼ無音か、10 秒に満たないなら nil。
     /// - Parameters:
     ///   - micDelay: マイク − 相手側（秒）。正ならマイクが遅れて始まった。
     ///   - maxSamples: 先頭からこの数だけを調べる（配列は写さない）。
-    public init?(remote: [Float], mic: [Float], sampleRate: Int, micDelay: Double = 0, maxSamples: Int = .max) {
+    package init?(remote: [Float], mic: [Float], sampleRate: Int, micDelay: Double = 0, maxSamples: Int = .max) {
         let frameLength = sampleRate / Self.framesPerSecond
         guard frameLength > 0 else { return nil }
         let frames = min(remote.count, mic.count, maxSamples) / frameLength
