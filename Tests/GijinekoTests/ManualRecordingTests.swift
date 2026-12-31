@@ -1,7 +1,7 @@
-import MinutesAudio
 import Testing
 
 @testable import Gijineko
+@testable import MinutesAudio
 
 @Suite struct ManualRecordingTests {
     typealias Source = SystemSnapshotProvider.AudioSource
@@ -28,6 +28,39 @@ import Testing
         #expect(candidates.count == 1)
         let browser = try #require(candidates.first)
         #expect(browser.target.pids == [21, 23])
+    }
+
+    @Test func outputTargetsKeepEveryProcessWhenNoAudioServiceIsPresent() {
+        let kept = ProcessSelection.audioRelevant([21, 23, 24]) { pid in
+            switch pid {
+            case 21: ["--type=renderer"]
+            case 23: ["--type=gpu-process"]
+            default: ["Chromium"]
+            }
+        }
+        #expect(kept == [21, 23, 24])
+    }
+
+    @Test func unreadableArgumentsAreNotTreatedAsChromiumChildren() {
+        let kept = ProcessSelection.audioRelevant([1, 2, 3]) { pid in
+            if pid == 1 { return ["--utility-sub-type=audio.mojom.AudioService"] }
+            if pid == 2 { return nil }
+            return ["--type=renderer"]
+        }
+        #expect(kept == [1, 2])
+    }
+
+    @Test func legitimateOutputsRemainAfterChromiumFiltering() {
+        let kept = ProcessSelection.audioRelevant([10, 11, 12, 13]) { pid in
+            switch pid {
+            case 10: ["Chromium"]
+            case 11: ["--type=utility", "--utility-sub-type=audio.mojom.AudioService"]
+            case 12: ["--type=utility", "--utility-sub-type=audio.mojom.AudioService"]
+            default: ["--type=renderer"]
+            }
+        }
+        #expect(kept == [10, 11, 12])
+        #expect(ProcessSelection.Target.outputs([21, 23]).pids == [21, 23])
     }
 
     @Test func separatePlayersWithTheSameNameAreSelectableIndividually() {
