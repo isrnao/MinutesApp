@@ -338,6 +338,34 @@ final class ManualClock: Clock, @unchecked Sendable {
         await restarted.stop()
     }
 
+    /// 保存先を変えても、順番待ちに入れたときの保存先は変わらない。退避先だけが、今の保存先になる。
+    @Test func changingTheFallbackKeepsEachMeetingsOwnFolder() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let original = root.appendingPathComponent("original")
+        let changed = root.appendingPathComponent("changed")
+        let queue = JobQueue(fileURL: root.appendingPathComponent("data/jobs.json"), runner: runner())
+        var chosen = try spec("chosen")
+        chosen.settings = JobSettings(
+            output: SavedLocation(url: original, bookmark: nil), micLabel: "自分", options: .init(),
+            customTemplate: nil)
+        // 会議ごとの保存先を持たない会議は、保存先が使えなくなった会議と同じく退避先に書く。
+        let fallback = try spec("fallback")
+        #expect(await queue.enqueue(chosen))
+        #expect(await queue.enqueue(fallback))
+        try await waitUntil { await queue.pendingNaming.count == 2 }
+
+        await queue.setFallbackOutput(changed)
+        for job in [chosen, fallback] {
+            await queue.resolveNames(job.id, decision: .init(names: [:], confirmedByUser: false))
+        }
+        try await waitUntil { await queue.snapshot.allSatisfy { $0.state == .done } }
+        let items = await queue.snapshot
+        let minutes = { (id: UUID) in items.first { $0.spec.id == id }?.report?.protocolPath ?? "" }
+        #expect(minutes(chosen.id).hasPrefix(original.path + "/"))
+        #expect(minutes(fallback.id).hasPrefix(changed.path + "/"))
+        await queue.stop()
+    }
+
     @Test func cancelledDiarizationFailsTheJobWithoutMinutes() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         struct ThrowingCancel: Diarizing {
