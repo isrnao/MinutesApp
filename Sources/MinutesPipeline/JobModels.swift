@@ -44,6 +44,23 @@ package struct JobSpec: Sendable, Codable, Equatable {
     }
 }
 
+/// 録音の途中で残す警告。メニューは件数だけでなく、この文を出す。
+package enum RecordingWarning {
+    package static let meetingAudioRebuildFailed = "Meeting app recording could not be restarted"
+    package static let microphoneRebuildFailed = "Microphone recording could not be restarted"
+
+    package static func menuMessages(in warnings: [String]) -> [String] {
+        var messages: [String] = []
+        if warnings.contains(meetingAudioRebuildFailed) {
+            messages.append("相手側の録音を途中で再開できませんでした")
+        }
+        if warnings.contains(microphoneRebuildFailed) {
+            messages.append("マイクの録音を途中で再開できませんでした")
+        }
+        return messages
+    }
+}
+
 /// エコーの判定の結果（処理の記録に残す。中身の文章は入らない）。
 package struct EchoReport: Sendable, Codable, Equatable {
     package var measured: Bool

@@ -26,11 +26,16 @@ package final class MicCapture: @unchecked Sendable {
     private var converter: AVAudioConverter?
     private var tapFormat: AVAudioFormat?
     private var running = false
+    private let rebuildState = OSAllocatedUnfairLock(initialState: RebuildState())
     private var observers: [any NSObjectProtocol] = []
     private var inputListener: AudioObjectPropertyListenerBlock?
 
     package var firstBufferTime: Double? { ioQueue.sync { output.firstBufferTime } }
     package var longestSilenceSeconds: Double { ioQueue.sync { output.longestSilenceSeconds } }
+    /// 作り直しを打ち切ったままか。
+    package var rebuildGaveUp: Bool { rebuildState.withLock { $0.gaveUp } }
+    /// 録音のあいだに、作り直しを一度でも打ち切ったか。
+    package var rebuildInterrupted: Bool { rebuildState.withLock { $0.interrupted } }
 
     package init(writer: StreamingWAVWriter) {
         output = CaptureOutput(writer: writer)
@@ -75,7 +80,14 @@ package final class MicCapture: @unchecked Sendable {
     private func retryBuild() {
         retry.start(
             on: controlQueue, build: { [self] in try build() },
-            failed: { [self] in logger.error("mic_rebuild_gave_up") })
+            succeeded: { [self] in rebuildState.withLock { $0.gaveUp = false } },
+            failed: { [self] in
+                logger.error("mic_rebuild_gave_up")
+                rebuildState.withLock {
+                    $0.gaveUp = true
+                    $0.interrupted = true
+                }
+            })
     }
 
     // MARK: - 組み立て（controlQueue の上）
@@ -222,6 +234,12 @@ package final class MicCapture: @unchecked Sendable {
             AudioObjectID(kAudioObjectSystemObject), &address, controlQueue, listener)
         inputListener = nil
     }
+}
+
+/// 作り直しの打ち切り。`controlQueue` が書き、ほかのスレッドは読むだけ。
+private struct RebuildState: Sendable {
+    var gaveUp = false
+    var interrupted = false
 }
 
 /// キューへ渡すバッファーの包み。`@unchecked Sendable`: 写したバッファーで、渡したあとは受け取った側（queue）しか触らない。

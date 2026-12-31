@@ -34,6 +34,15 @@ import Testing
         #expect(meeting.needsAttention)
     }
 
+    @Test func rebuildFailuresStayVisibleAfterTheMeeting() {
+        let meeting = finished(
+            report(
+                transcript: transcript, minutes: minutes,
+                warnings: [RecordingWarning.meetingAudioRebuildFailed, RecordingWarning.microphoneRebuildFailed]))
+        #expect(meeting.message == "議事録を保存しました（相手側の録音を途中で再開できませんでした。マイクの録音を途中で再開できませんでした）")
+        #expect(meeting.needsAttention)
+    }
+
     @Test func onlyCompletedMinutesAreAnnounced() {
         let done = finished(report(transcript: transcript, minutes: minutes))
         #expect(done.completionNotice == "")

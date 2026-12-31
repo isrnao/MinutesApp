@@ -89,14 +89,21 @@ final class CaptureRetry: @unchecked Sendable {
 
     func start(
         on queue: DispatchQueue, delays: ArraySlice<Double> = [0.3, 0.6, 1.2, 2, 2],
-        build: @escaping @Sendable () throws -> Void, failed: @escaping @Sendable () -> Void
+        build: @escaping @Sendable () throws -> Void,
+        succeeded: @escaping @Sendable () -> Void = {},
+        failed: @escaping @Sendable () -> Void
     ) {
         dispatchPrecondition(condition: .onQueue(queue))
         cancel()
         let current = generation
         @Sendable func attempt(_ remaining: ArraySlice<Double>) {
             guard generation == current else { return }
-            do { try build() } catch {
+            do {
+                try build()
+                guard generation == current else { return }
+                succeeded()
+            } catch {
+                guard generation == current else { return }
                 guard let delay = remaining.first else {
                     failed()
                     return

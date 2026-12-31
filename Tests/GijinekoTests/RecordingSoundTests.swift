@@ -11,21 +11,28 @@ import Testing
 @MainActor
 @Suite(.serialized) struct RecordingSoundTests {
     /// 仕上げを待たせられる録音。
-    private final class FakeRecording: RecordingControl {
+    final class FakeRecording: RecordingControl, @unchecked Sendable {
         let new: (id: UUID, directory: URL, name: String, start: Date)
         let finishing = DispatchSemaphore(value: 0)
+        var hasMeetingAudio = true
+        var meetingAudioCaptureLost = false
+        var microphoneCaptureLost = false
+        var interruptedMeetingAudio = false
+        var interruptedMicrophone = false
         init(_ new: AppModel.NewRecording) { self.new = (new.id, new.directory, new.name, new.startedAt) }
-        var hasMeetingAudio: Bool { true }
         func restartCaptures() {}
         func discard() { finishing.wait() }
         func finish(at date: Date) -> FinishedRecording {
             finishing.wait()
             let files = RecordingFiles(directory: new.directory, name: new.name)
+            var warnings: [String] = []
+            if interruptedMeetingAudio { warnings.append(RecordingWarning.meetingAudioRebuildFailed) }
+            if interruptedMicrophone { warnings.append(RecordingWarning.microphoneRebuildFailed) }
             return FinishedRecording(
                 id: new.id, files: files,
                 metadata: RecordingMetadata(
                     title: "会議", appName: "架空", startedAt: new.start, stoppedAt: date, micDelaySeconds: 0,
-                    files: files), warnings: [])
+                    files: files), warnings: warnings)
         }
     }
 
@@ -129,5 +136,62 @@ import Testing
         try FileManager.default.createDirectory(at: rig.folder, withIntermediateDirectories: true)
         try Data("{".utf8).write(to: rig.folder.appendingPathComponent("jobs.json"))
         #expect(await rig.model.library.model.currentProtection() == .unknown)
+    }
+
+    /// 相手の音が一度も届かないまま終わったら、許可の案内を残す。届いた録音なら消す。
+    @Test(arguments: [false, true]) func missingAudioNoticeStaysAfterASilentRecording(heard: Bool) async throws {
+        var recording: FakeRecording?
+        var denied = false
+        let rig = try Rig { new in
+            if !denied {
+                denied = true
+                return .failure(.permissionDenied)
+            }
+            let made = FakeRecording(new)
+            made.hasMeetingAudio = heard
+            recording = made
+            return .success(made)
+        }
+        defer { rig.clean() }
+        rig.start()
+        #expect(rig.model.problems.contains(.meetingAudioMissing))
+        rig.start()
+        try #require(recording).finishing.signal()
+        await rig.model.stopRecording()
+        #expect(rig.model.problems.contains(.meetingAudioMissing) == !heard)
+    }
+
+    @Test func rebuildGiveUpIsShownUntilRecoveryAndStop() async throws {
+        var recording: FakeRecording?
+        let rig = try Rig { new in
+            let made = FakeRecording(new)
+            recording = made
+            return .success(made)
+        }
+        defer { rig.clean() }
+        rig.start()
+        let made = try #require(recording)
+        made.meetingAudioCaptureLost = true
+        made.interruptedMeetingAudio = true
+        try await waitUntil { rig.model.problems.contains(.meetingAudioRebuildFailed) }
+        #expect(!rig.model.problems.contains(.microphoneRebuildFailed))
+        made.microphoneCaptureLost = true
+        made.interruptedMicrophone = true
+        try await waitUntil { rig.model.problems.contains(.microphoneRebuildFailed) }
+        made.meetingAudioCaptureLost = false
+        made.microphoneCaptureLost = false
+        try await waitUntil {
+            !rig.model.problems.contains(.meetingAudioRebuildFailed)
+                && !rig.model.problems.contains(.microphoneRebuildFailed)
+        }
+        made.meetingAudioCaptureLost = true
+        try await waitUntil { rig.model.problems.contains(.meetingAudioRebuildFailed) }
+        let stopping = Task { await rig.model.stopRecording() }
+        try await waitUntil { !rig.model.phase.isRecording }
+        made.finishing.signal()
+        await stopping.value
+        #expect(!rig.model.problems.contains(.meetingAudioRebuildFailed))
+        #expect(!rig.model.problems.contains(.microphoneRebuildFailed))
+        #expect(made.interruptedMeetingAudio)
     }
 }

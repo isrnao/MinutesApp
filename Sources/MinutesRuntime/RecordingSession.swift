@@ -136,6 +136,12 @@ package final class RecordingSession: Sendable {
     /// 相手の音が一度でも届いたか。
     package var hasMeetingAudio: Bool { tap.hasSound }
 
+    /// 相手側の作り直しを打ち切ったままか。
+    package var meetingAudioCaptureLost: Bool { tap.rebuildGaveUp }
+
+    /// マイクの作り直しを打ち切ったままか。マイクを開けなかった録音では false。
+    package var microphoneCaptureLost: Bool { mic?.rebuildGaveUp ?? false }
+
     /// 止めて、録った音を残さない（自動で始まった録音を、利用者がすぐに断ったとき）。
     package func discard() {
         mic?.stop()
@@ -163,6 +169,8 @@ package final class RecordingSession: Sendable {
         // 片方だけ長く無音なら、処理の記録に残す。
         if tap.longestSilenceSeconds >= 60 { warnings.append("The meeting app audio was silent for over 60 seconds") }
         if let mic, mic.longestSilenceSeconds >= 60 { warnings.append("The microphone was silent for over 60 seconds") }
+        if tap.rebuildInterrupted { warnings.append(RecordingWarning.meetingAudioRebuildFailed) }
+        if mic?.rebuildInterrupted == true { warnings.append(RecordingWarning.microphoneRebuildFailed) }
 
         // ずれ = マイク − 相手側。両方の最初のバッファーが取れたときだけ測る。
         var micDelay = 0.0

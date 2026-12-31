@@ -173,6 +173,33 @@ import os
         #expect(calls.withLock { $0 } == [1, 2, 3])
     }
 
+    @Test func rebuildRetryReportsGiveUpAndRecovery() {
+        let control = DispatchQueue(label: "test.retry.status")
+        let retry = CaptureRetry()
+        let events = OSAllocatedUnfairLock(initialState: [String]())
+        control.sync {
+            retry.start(
+                on: control, delays: [],
+                build: { throw CaptureError.noInputDevice },
+                succeeded: { events.withLock { $0.append("ok") } },
+                failed: { events.withLock { $0.append("gave-up") } })
+            retry.start(
+                on: control, delays: [],
+                build: {},
+                succeeded: { events.withLock { $0.append("recovered") } },
+                failed: { events.withLock { $0.append("late") } })
+            retry.start(
+                on: control, delays: [],
+                build: {
+                    retry.cancel()
+                    throw CaptureError.noInputDevice
+                },
+                succeeded: { Issue.record("停止後に成功した") },
+                failed: { Issue.record("停止後に打ち切った") })
+        }
+        #expect(events.withLock { $0 } == ["gave-up", "recovered"])
+    }
+
     @Test func repairFixesHeaderAfterCrash() throws {
         let url = temporaryURL()
         defer { try? FileManager.default.removeItem(at: url) }

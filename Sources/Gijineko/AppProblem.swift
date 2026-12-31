@@ -13,6 +13,8 @@ enum AppProblem: CaseIterable {
     case recordingNotQueued
     case recordingNotStarted
     case meetingAudioMissing
+    case meetingAudioRebuildFailed
+    case microphoneRebuildFailed
     case systemTooOld
 
     var message: String {
@@ -28,6 +30,8 @@ enum AppProblem: CaseIterable {
         case .recordingNotQueued: "録音は作業フォルダにあります。空き容量を確認して再起動してください"
         case .recordingNotStarted: "録音を開始できませんでした"
         case .meetingAudioMissing: "相手の音がまだ届いていません。録音の許可を確認してください"
+        case .meetingAudioRebuildFailed: "相手側の録音を再開できません"
+        case .microphoneRebuildFailed: "マイクの録音を再開できません"
         case .systemTooOld: "録音には macOS 14.2 以降が必要です"
         }
     }
@@ -40,7 +44,7 @@ enum AppProblem: CaseIterable {
         case .meetingAudioMissing: ("アクセス許可を設定…", .general)
         case .builtInTemplateUnreadable, .customTemplateUnreadable: ("テンプレートを設定…", .minutes)
         case .queueUnavailable, .queueNotSaved, .recordingHeld, .recordingNotQueued, .recordingNotStarted,
-            .systemTooOld:
+            .meetingAudioRebuildFailed, .microphoneRebuildFailed, .systemTooOld:
             nil
         }
     }

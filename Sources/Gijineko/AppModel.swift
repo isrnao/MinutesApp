@@ -514,7 +514,7 @@ final class AppModel {
             "recording_started app=\(target.appID, privacy: .public) automatic=\(automatic, privacy: .public)")
     }
 
-    /// 取り消しの期限と、相手の音が届いているかを見る。録音が終わったら `clearRecording()` が止める。
+    /// 取り消しの期限、相手の音、作り直しの打ち切りを見る。録音が終わったら `clearRecording()` が止める。
     private func watchRecording(_ id: UUID) {
         let deadline = Task { [weak self] in
             do { try await Task.sleep(for: Tuning.recordingDeclineWindow) } catch { return }
@@ -534,7 +534,25 @@ final class AppModel {
                 }
             } catch { return }
         }
-        recordingChecks = [deadline, sound]
+        // 一度音が届いても、会議の途中の作り直し失敗は別に見る。
+        let capture = Task { [weak self] in
+            do {
+                while let self, let session = self.session {
+                    if session.meetingAudioCaptureLost {
+                        self.activeProblems.insert(.meetingAudioRebuildFailed)
+                    } else {
+                        self.activeProblems.remove(.meetingAudioRebuildFailed)
+                    }
+                    if session.microphoneCaptureLost {
+                        self.activeProblems.insert(.microphoneRebuildFailed)
+                    } else {
+                        self.activeProblems.remove(.microphoneRebuildFailed)
+                    }
+                    try await Task.sleep(for: Tuning.meetingPollInterval, tolerance: .seconds(1))
+                }
+            } catch { return }
+        }
+        recordingChecks = [deadline, sound, capture]
     }
 
     /// ファイルの仕上げと受け渡しも済んだ。止めていた再生は、自動では再開しない。
@@ -554,6 +572,8 @@ final class AppModel {
         session = nil
         activeMeeting = nil
         signalLostAt = nil
+        // 相手の音が届かなかった案内は、録音が終わっても許可を直すまで要るので残す。
+        activeProblems.subtract([.meetingAudioRebuildFailed, .microphoneRebuildFailed])
         phase = watcher == nil ? .idle : .watching
     }
 
@@ -713,6 +733,10 @@ extension AppModel {
 nonisolated protocol RecordingControl: Sendable {
     /// 相手の音が一度でも届いたか。
     var hasMeetingAudio: Bool { get }
+    /// 相手側の作り直しを打ち切ったままか。
+    var meetingAudioCaptureLost: Bool { get }
+    /// マイクの作り直しを打ち切ったままか。
+    var microphoneCaptureLost: Bool { get }
     func restartCaptures()
     func finish(at date: Date) -> FinishedRecording
     /// 止めて、録った音を残さない。
@@ -737,5 +761,7 @@ nonisolated struct RecordingSessionControl: RecordingControl {
     func restartCaptures() { session.restartCaptures() }
     func finish(at date: Date) -> FinishedRecording { session.stop(at: date) }
     var hasMeetingAudio: Bool { session.hasMeetingAudio }
+    var meetingAudioCaptureLost: Bool { session.meetingAudioCaptureLost }
+    var microphoneCaptureLost: Bool { session.microphoneCaptureLost }
     func discard() { session.discard() }
 }
