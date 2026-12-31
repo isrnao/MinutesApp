@@ -60,10 +60,9 @@ package enum JobEvent: Sendable, Equatable {
     case diarized(needsNaming: Bool, at: Date)
     case namesResolved
     case minutesWritten
-    /// 段階が失敗した。文字起こしの失敗はジョブの失敗。それ以外は警告を付けて先へ進む。
-    case stageFailed(JobStage, reason: String)
-    /// 分析の途中で取り消された。議事録へは進まない。
-    case cancelled
+    /// 分析（文字起こしと話者分離）が結果を返せなかった。取り消しも含む。
+    /// 話者分離や議事録の作成だけの失敗は、警告を付けて先へ進むので、ここには来ない。
+    case analysisFailed(reason: String)
 }
 
 package enum JobTransitionError: Error, Equatable {
@@ -78,24 +77,15 @@ extension JobState {
             return .transcribing
         case (.transcribing, .transcribed):
             return .diarizing
-        case (.transcribing, .stageFailed(.transcribing, let reason)):
+        case (.transcribing, .analysisFailed(let reason)):
             return .failed(stage: .transcribing, reason: reason)
-        case (.transcribing, .cancelled):
-            return .failed(stage: .transcribing, reason: "cancelled")
         case (.diarizing, .diarized(let needsNaming, let date)):
             return needsNaming ? .awaitingNames(since: date) : .writingMinutes
-        case (.diarizing, .stageFailed(.diarizing, _)):
-            // 話者分離が失敗しても、名前の無い文字起こしで議事録へ進む。
-            return .writingMinutes
-        case (.diarizing, .cancelled):
-            // 取り消しは失敗と分け、議事録へは進まない。
-            return .failed(stage: .diarizing, reason: "cancelled")
+        case (.diarizing, .analysisFailed(let reason)):
+            return .failed(stage: .diarizing, reason: reason)
         case (.awaitingNames, .namesResolved):
             return .writingMinutes
         case (.writingMinutes, .minutesWritten):
-            return .done
-        case (.writingMinutes, .stageFailed(.generatingMinutes, _)):
-            // 議事録の作成が失敗しても、文字起こしは残して完了にする（警告つき）。
             return .done
         default:
             throw .invalid(from: self, event: event)

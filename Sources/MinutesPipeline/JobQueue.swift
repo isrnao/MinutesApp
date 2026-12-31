@@ -248,18 +248,7 @@ package actor JobQueue {
             case .failure(let failure):
                 let report = runner.failedReport(spec, failure)
                 entries[index].report = report
-                // 取り消しは議事録へ進まない。それ以外の失敗は、今の段階に合わせて送る。
-                let event: JobEvent
-                if failure == .cancelled {
-                    event = .cancelled
-                } else if entries[index].state == .diarizing {
-                    event = .stageFailed(.diarizing, reason: String(describing: failure))
-                } else {
-                    event = .stageFailed(.transcribing, reason: String(describing: failure))
-                }
-                guard transition(index, event) else {
-                    return
-                }
+                guard transition(index, .analysisFailed(reason: String(describing: failure))) else { return }
                 continuation.yield(.finished(report))
             }
         case .finish(let analyzed, let decision):
