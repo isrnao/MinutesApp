@@ -156,6 +156,7 @@ struct HaasTranscriber: MicrophonePreparingTranscriber {
         let requestTimeout: Duration
         var timings = TranscriptionBatch.Timings()
         var results: [Track: Result<[TranscriptSegment], TranscriptionError>] = [:]
+        var gaps: [Track: [Range<Double>]] = [:]
 
         init(
             assets: HaasAssets, limit: Int, hints: [String], process: Process, checksAssets: Bool,
@@ -195,18 +196,43 @@ struct HaasTranscriber: MicrophonePreparingTranscriber {
             timings.workerPeakBytes = ProcessMemory.snapshot(pid: process.processIdentifier)?.peak
             // 終了の失敗はワーカー全体の故障。途中までのトラック結果は返さない。
             try worker.finish()
-            return (TranscriptionBatch(results: results, timings: timings), prepared)
+            return (TranscriptionBatch(results: results, gaps: gaps, timings: timings), prepared)
         }
 
         private func recognize(_ track: TrackAudio, worker: HaasWorker) throws {
             let begin = ContinuousClock.now
+            var skipped: [Range<Double>] = []
+            var recognized = false
+            var reason: String?
             do {
                 let words = try HaasTranscriber.words(in: track.samples, limit: limit) { block, offset in
-                    try worker.recognize(
-                        block, id: "\(track.track.rawValue)-\(offset)", offset: offset, hints: hints)
+                    do {
+                        let words = try worker.recognize(
+                            block, id: "\(track.track.rawValue)-\(offset)", offset: offset, hints: hints)
+                        recognized = true
+                        return words
+                    } catch HaasWorker.Failure.track(let code) {
+                        // この区間だけ飛ばす。ワーカーが止まっていれば、次の区間には使わない。
+                        guard worker.isRunning else { throw HaasWorker.Failure.worker("HaasEOF") }
+                        reason = code
+                        let rate = Double(HaasTranscriber.rate)
+                        let range = Double(offset) / rate..<Double(offset + block.count) / rate
+                        if let last = skipped.last, last.upperBound == range.lowerBound {
+                            skipped[skipped.count - 1] = last.lowerBound..<range.upperBound
+                        } else {
+                            skipped.append(range)
+                        }
+                        return []
+                    }
                 }
                 let post = ContinuousClock.now
                 timings.inference += post - begin
+                // 送った区間がすべて失敗したときだけ、この音声の失敗にする。
+                if let reason, !recognized {
+                    results[track.track] = .failure(.trackFailed(reason))
+                    return
+                }
+                if !skipped.isEmpty { gaps[track.track] = skipped }
                 let lines = SegmentBuilder.segments(
                     text: words.map(\.word).joined(), words: words, audioDuration: track.duration)
                 results[track.track] = .success(lines)
@@ -215,12 +241,8 @@ struct HaasTranscriber: MicrophonePreparingTranscriber {
                 switch HaasWorker.classify(error) {
                 case .cancelled:
                     throw TranscriptionError.cancelled
-                case .track(let reason):
-                    // このトラックだけ失敗。ワーカーが止まっていれば、次のトラックには使わない。
-                    timings.inference += ContinuousClock.now - begin
-                    guard worker.isRunning else { throw TranscriptionError.modelLoadFailed("HaasEOF") }
-                    results[track.track] = .failure(.trackFailed(reason))
-                case .worker(let reason):
+                case .track(let reason), .worker(let reason):
+                    // 区間だけの失敗は上で飛ばしたので、ここに来るのはワーカー全体の故障。
                     throw TranscriptionError.modelLoadFailed(reason)
                 }
             }

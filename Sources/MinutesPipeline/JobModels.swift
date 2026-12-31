@@ -233,12 +233,14 @@ package struct AnalyzedJob: Sendable, Codable, Equatable {
     package var stageSeconds: [String: Double]
     package var transcriptPath: String
     package var workerPeakBytes: UInt64? = nil
+    /// 文字起こしの先頭に置く注記。無いか、以前の保存形式なら nil。
+    package var transcriptNote: String? = nil
 }
 
 extension AnalyzedJob {
     private enum CodingKeys: String, CodingKey {
         case spec, name, viability, echo, segments, plan, naming, warnings, stageSeconds, transcriptPath,
-            workerPeakBytes
+            workerPeakBytes, transcriptNote
     }
 
     /// 片側だけ話者分離できた保存済みの依頼は、前置きなしの番号をその側の正式ラベルにする。
@@ -255,7 +257,8 @@ extension AnalyzedJob {
             warnings: try container.decode([String].self, forKey: .warnings),
             stageSeconds: try container.decode([String: Double].self, forKey: .stageSeconds),
             transcriptPath: try container.decode(String.self, forKey: .transcriptPath),
-            workerPeakBytes: try container.decodeIfPresent(UInt64.self, forKey: .workerPeakBytes))
+            workerPeakBytes: try container.decodeIfPresent(UInt64.self, forKey: .workerPeakBytes),
+            transcriptNote: try container.decodeIfPresent(String.self, forKey: .transcriptNote))
         if let naming { self.naming = plan.aligned(naming) }
     }
 
@@ -272,6 +275,7 @@ extension AnalyzedJob {
         try container.encode(stageSeconds, forKey: .stageSeconds)
         try container.encode(transcriptPath, forKey: .transcriptPath)
         try container.encodeIfPresent(workerPeakBytes, forKey: .workerPeakBytes)
+        try container.encodeIfPresent(transcriptNote, forKey: .transcriptNote)
     }
 }
 

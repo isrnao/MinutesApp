@@ -46,13 +46,14 @@ extension JobRunner {
     func transcribe(
         _ tracks: [TrackAudio], delay: Double, echo: inout EchoReport,
         warnings: inout [String], stages: inout [String: Double], workerPeak: inout UInt64?
-    ) async throws(Failure) -> (TrackSegments, [TrackAudio]) {
+    ) async throws(Failure) -> (segments: TrackSegments, tracks: [TrackAudio], losses: [TranscriptionLoss]) {
         guard !tracks.isEmpty else { throw .transcription("no audio") }
         let removeEcho = echo.affected
         let hints = await transcriptionHints()
         var finalTracks = tracks
         var removal: RemovedLevels?
         let results: [Track: Result<[TranscriptSegment], TranscriptionError>]
+        let gaps: [Track: [Range<Double>]]
         do {
             let requested = ContinuousClock.now
             let (wait, recognition) = try await deps.gate.withPermit(.transcriptionModel) {
@@ -84,6 +85,7 @@ extension JobRunner {
             }
             stages["recognition"] = max(0, recognitionTime)
             results = batch.results
+            gaps = batch.gaps
             stages["asrWait"] = wait.inSeconds
             if let timings = batch.timings {
                 workerPeak = timings.workerPeakBytes
@@ -99,17 +101,25 @@ extension JobRunner {
             throw .transcription(String(describing: error))
         }
         var segments: [Track: [TranscriptSegment]] = [:]
+        var losses: [TranscriptionLoss] = []
         for track in tracks.map(\.track) {
             switch results[track] {
             case .success(let lines)?:
                 segments[track] = lines
+                if let ranges = gaps[track], !ranges.isEmpty {
+                    // マイク側は、行と同じく会議の時刻に合わせる。
+                    let shift = track == .local ? delay : 0
+                    losses.append(
+                        .part(track, ranges.map { max(0, $0.lowerBound + shift)..<max(0, $0.upperBound + shift) }))
+                }
             case .failure(.cancelled)?:
                 throw .cancelled
             case .failure?, nil:
                 // 片方が失敗したら、その音声だけを外して続ける。
-                warnings.append("Transcription of the \(track.rawValue) track failed")
+                losses.append(.whole(track))
             }
         }
+        warnings += losses.map(\.warning)
         guard !segments.isEmpty else { throw .transcription("all tracks failed") }
         if let remote = segments[.remote], let local = segments[.local] {
             let (kept, echoed) = EchoedLines(remote: remote, micDelay: delay, removal: removal).split(local)
@@ -120,7 +130,7 @@ extension JobRunner {
                 logger.info("echoed_lines count=\(echoed.count, privacy: .public)")
             }
         }
-        return (segments, finalTracks)
+        return (segments, finalTracks, losses)
     }
 
     func merge(_ transcribed: [Track: [TranscriptSegment]], micDelay: Double, micLabel: String)

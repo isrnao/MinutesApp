@@ -27,6 +27,11 @@ struct FakeAudio: AudioLoading {
 struct FakeTranscriber: Transcribing {
     var segments: [Track: [TranscriptSegment]]
     var failing: Set<Track> = []
+    var gaps: [Track: [Range<Double>]] = [:]
+
+    func transcribeMeasured(_ tracks: [TrackAudio]) async throws(TranscriptionError) -> TranscriptionBatch {
+        TranscriptionBatch(results: try await transcribe(tracks), gaps: gaps)
+    }
 
     func transcribe(_ tracks: [TrackAudio]) async throws(TranscriptionError)
         -> [Track: Result<[TranscriptSegment], TranscriptionError>]
@@ -234,7 +239,7 @@ actor PromptBox {
         var warnings: [String] = []
         var stages: [String: Double] = [:]
         var peak: UInt64?
-        let (_, tracks) = try await JobRunner(dependencies: deps).transcribe(
+        let (_, tracks, _) = try await JobRunner(dependencies: deps).transcribe(
             [.init(track: .remote, samples: [1]), .init(track: .local, samples: [0.75])],
             delay: 0.2, echo: &echo, warnings: &warnings, stages: &stages, workerPeak: &peak)
         #expect(echo.removed == corrected)
@@ -449,7 +454,37 @@ actor PromptBox {
         #expect(report.state == "done")
         #expect(report.warnings.contains("Transcription of the mic track failed"))
         let transcript = try String(contentsOfFile: try #require(report.transcriptPath), encoding: .utf8)
-        #expect(transcript == "[00:00] 話者2: 相手")
+        #expect(
+            transcript == "※ 文字起こしの注記: マイクの音声を文字起こしできませんでした。この側の発言は入っていません。\n\n[00:00] 話者2: 相手")
+    }
+
+    /// 一部だけ認識できなかった音声は、残りの発言を使い、欠けた時刻を注記に残す。保存した分析から仕上げても同じ。
+    @Test func skippedPartsAreNotedInTheTranscript() async throws {
+        let app = try FakeAudio.input(in: root, name: "z_相手側.wav")
+        let mic = try FakeAudio.input(in: root, name: "z_マイク.wav")
+        defer { try? FileManager.default.removeItem(at: root) }
+        var deps = dependencies(
+            transcriber: FakeTranscriber(
+                segments: [.remote: [line(0, 1, "相手")], .local: [line(100, 101, "自分です")]],
+                gaps: [.remote: [30..<60, 3600..<3630], .local: [10..<40]]),
+            diarizer: FakeDiarizer(results: [:]), writer: FakeWriter(result: .success("ok")))
+        deps.diarizer = FakeDiarizer(results: [.remote: Diarization(turns: []), .local: Diarization(turns: [])])
+        let runner = JobRunner(dependencies: deps)
+        let spec = JobSpec(
+            title: "z", meetingStart: nil, enqueuedAt: start, audio: .dual(app: app, mic: mic, micDelay: 2))
+        let analyzed = try await runner.analyze(spec).get()
+        #expect(analyzed.segments.map(\.text) == ["相手", "自分です"])
+        let restored = try JSONDecoder().decode(AnalyzedJob.self, from: JSONEncoder().encode(analyzed))
+        let report = await runner.finish(restored, decision: nil)
+        #expect(report.state == "done")
+        #expect(report.warnings.contains("Part of the app track could not be transcribed"))
+        #expect(report.warnings.contains("Part of the mic track could not be transcribed"))
+        let transcript = try String(contentsOfFile: try #require(report.transcriptPath), encoding: .utf8)
+        // マイク側の時刻は、行と同じく録音のずれ（2秒）を足す。
+        #expect(
+            transcript.hasPrefix(
+                "※ 文字起こしの注記: 相手側の音声のうち、00:30〜01:00、1:00:00〜1:00:30 を文字起こしできませんでした。\n"
+                    + "※ 文字起こしの注記: マイクの音声のうち、00:12〜00:42 を文字起こしできませんでした。\n\n[00:00] "))
     }
 
     @Test func transcriptionFailureFailsTheJob() async throws {

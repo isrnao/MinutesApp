@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 
+@testable import MinutesCore
 @testable import MinutesPipeline
 
 @Suite struct MeetingResultsTests {
@@ -41,6 +42,22 @@ import Testing
                 warnings: [RecordingWarning.meetingAudioRebuildFailed, RecordingWarning.microphoneRebuildFailed]))
         #expect(meeting.message == "議事録を保存しました（相手側の録音を途中で再開できませんでした。マイクの録音を途中で再開できませんでした）")
         #expect(meeting.needsAttention)
+    }
+
+    /// 文字起こしできなかった側は、件数だけにせず、どちらかを出す。
+    @Test func missingTranscriptionNamesTheSide() {
+        let whole = finished(
+            report(
+                transcript: transcript, minutes: minutes, warnings: [TranscriptionLoss.whole(.remote).warning, "a"]))
+        #expect(whole.message == "議事録を保存しました（相手側の音声を文字起こしできませんでした。警告2件）")
+        #expect(whole.needsAttention)
+        let part = finished(
+            report(
+                transcript: transcript, minutes: minutes, warnings: [TranscriptionLoss.part(.local, [0..<30]).warning]))
+        #expect(part.message == "議事録を保存しました（マイクの音声の一部を文字起こしできませんでした）")
+        // 残った側に発言が無くても、発言が無かっただけの会議とは言わない。
+        let empty = finished(report(transcript: transcript, warnings: [TranscriptionLoss.whole(.remote).warning]))
+        #expect(empty.message == "議事録に使える発言がありませんでした（相手側の音声を文字起こしできませんでした）")
     }
 
     @Test func onlyCompletedMinutesAreAnnounced() {

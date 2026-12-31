@@ -1,4 +1,5 @@
 import Foundation
+import MinutesCore
 
 /// 終わった会議の結果のうち、メニューに出すもの。会議名は持たない。
 package struct FinishedMeeting: Sendable, Equatable, Identifiable {
@@ -19,8 +20,8 @@ package struct FinishedMeeting: Sendable, Equatable, Identifiable {
     package var outcome: Outcome
     /// 結果の文で伝えていない警告の数。
     package var warningCount: Int
-    /// 件数だけでは足りない録音の欠損。
-    package var recordingLossMessages: [String]
+    /// 件数だけでは足りない、録音と文字起こしの欠損。
+    package var lossMessages: [String]
 
     /// - Parameters:
     ///   - recordings: 録音中の作業フォルダのファイル。失敗したジョブでは、ここに残っている。
@@ -40,7 +41,8 @@ package struct FinishedMeeting: Sendable, Equatable, Identifiable {
             outcome = .failed(recording: recordings?.all.first(where: exists))
         }
         warningCount = report.warnings.count(where: { $0 != JobRunner.minutesFailedWarning })
-        recordingLossMessages = RecordingWarning.menuMessages(in: report.warnings)
+        lossMessages =
+            RecordingWarning.menuMessages(in: report.warnings) + TranscriptionLoss.menuMessages(in: report.warnings)
     }
 
     /// 利用者が見るまで残すもの。警告の無い成功は、次の処理が始まれば消してよい。
@@ -53,15 +55,18 @@ package struct FinishedMeeting: Sendable, Equatable, Identifiable {
     package var message: String? {
         switch outcome {
         case .minutes:
-            if !recordingLossMessages.isEmpty {
-                let detail = recordingLossMessages.joined(separator: "。")
-                return warningCount > recordingLossMessages.count
+            if !lossMessages.isEmpty {
+                let detail = lossMessages.joined(separator: "。")
+                return warningCount > lossMessages.count
                     ? "議事録を保存しました（\(detail)。警告\(warningCount)件）"
                     : "議事録を保存しました（\(detail)）"
             }
             return warningCount > 0 ? "議事録を保存しました（警告\(warningCount)件）" : nil
         case .transcriptOnly(_, .generationFailed): return "議事録の作成に失敗しました"
-        case .transcriptOnly(_, .noUsableSpeech): return "議事録に使える発言がありませんでした"
+        case .transcriptOnly(_, .noUsableSpeech):
+            // 片側を文字起こしできなかった会議を、発言が無かっただけの会議と見分ける。
+            let losses = lossMessages.joined(separator: "。")
+            return losses.isEmpty ? "議事録に使える発言がありませんでした" : "議事録に使える発言がありませんでした（\(losses)）"
         case .failed(let recording):
             return recording == nil ? "会議の処理に失敗しました" : "会議の処理に失敗しました。録音は保存済みです"
         }

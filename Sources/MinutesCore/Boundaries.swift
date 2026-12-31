@@ -51,6 +51,8 @@ public protocol Transcribing: Sendable {
 
 public struct TranscriptionBatch: Sendable {
     public var results: [Track: Result<[TranscriptSegment], TranscriptionError>]
+    /// 成功した音声のうち、認識できずに飛ばした範囲（その音声の頭からの秒）。
+    public var gaps: [Track: [Range<Double>]]
     public var timings: Timings?
 
     public struct Timings: Sendable, Codable {
@@ -62,8 +64,12 @@ public struct TranscriptionBatch: Sendable {
         public init() {}
     }
 
-    public init(results: [Track: Result<[TranscriptSegment], TranscriptionError>], timings: Timings? = nil) {
+    public init(
+        results: [Track: Result<[TranscriptSegment], TranscriptionError>], gaps: [Track: [Range<Double>]] = [:],
+        timings: Timings? = nil
+    ) {
         self.results = results
+        self.gaps = gaps
         self.timings = timings
     }
 }

@@ -107,7 +107,7 @@ extension JobRunner {
     ) -> (text: String, canGenerate: Bool) {
         var segments = job.segments
         let micLabel = job.spec.settings?.micLabel ?? deps.micLabel
-        var note = job.viability.transcriptNote
+        var note = job.transcriptNote ?? job.viability.transcriptNote
         if let topology = job.plan.topology {
             // 旧版で両側の話者名が同じ場合、片側だけの録音なら保存済みの判定から音源を復元できる。
             if case .dual = job.spec.audio, micLabel == SpeakerLabel.formerOtherSide,

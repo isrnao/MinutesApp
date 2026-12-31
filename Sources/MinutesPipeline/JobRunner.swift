@@ -70,8 +70,9 @@ package struct JobRunner: Sendable {
         loaded.tracks = []
         var workerPeak: UInt64?
         let transcribed: [Track: [TranscriptSegment]]
+        let losses: [TranscriptionLoss]
         do {
-            (transcribed, tracks) = try await transcribe(
+            (transcribed, tracks, losses) = try await transcribe(
                 tracks, delay: loaded.micDelay, echo: &echo,
                 warnings: &warnings, stages: &stageSeconds,
                 workerPeak: &workerPeak)
@@ -90,7 +91,8 @@ package struct JobRunner: Sendable {
         await record(.transcribing, spec: spec, seconds: stageSeconds, audio: audioDuration, workerPeak: workerPeak)
 
         let segments = merge(transcribed, micDelay: loaded.micDelay, micLabel: spec.settings?.micLabel ?? deps.micLabel)
-        let note = loaded.viability.transcriptNote
+        let notes = [loaded.viability.transcriptNote].compactMap(\.self) + losses.map(\.transcriptNote)
+        let note = notes.isEmpty ? nil : notes.joined(separator: "\n")
         let transcriptURL: URL
         do {
             // 話者分離の途中で止まっても、名前の無い文字起こしが残るよう、ここで下書きを保存する。
@@ -122,7 +124,7 @@ package struct JobRunner: Sendable {
             AnalyzedJob(
                 spec: spec, name: name, viability: loaded.viability, echo: echo, segments: segments, plan: plan,
                 naming: naming, warnings: warnings, stageSeconds: stageSeconds, transcriptPath: transcriptURL.path,
-                workerPeakBytes: workerPeak))
+                workerPeakBytes: workerPeak, transcriptNote: note))
     }
 
     /// 保存先が使えなくなったときの退避先。動いているキューは作り直さず、今選ばれている場所へ替える。

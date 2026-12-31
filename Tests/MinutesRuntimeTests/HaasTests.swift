@@ -71,6 +71,61 @@ import Testing
         }
     }
 
+    /// 相手側の2区間目だけが失敗したとき、要求が断られただけなら残りの区間ともう一方を使い、
+    /// 機器・メモリ・内部の故障と知らない種類なら、会議全体を止めて次を送らない。
+    @Test(arguments: ["model_limit", "out_of_range", "device", "out_of_memory", "internal", "model_file", "unknown"])
+    func oneFailedWindow(kind: String) async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let helper = dir.appendingPathComponent("worker")
+        let log = dir.appendingPathComponent("requests")
+        let failure =
+            kind == "model_limit"
+            ? #""type":"end","stop":"model_limit","text":"い","tokens":[{"text":"い","start":0,"end":0.05}]"#
+            : #""type":"error","error":{"code":"\#(kind)","option":null,"message":"x"}"#
+        let script = """
+            #!/bin/sh
+            echo '{"type":"ready","protocol":4,"version":"0.20.1","model":{"name":"Haas-ja-v1.5","device":"MTL0","weight_type":"Q8_0"}}'
+            count=0
+            while IFS= read -r line; do
+              case "$line" in *'"type":"transcribe"'*) ;; *) continue ;; esac
+              id=$(printf '%s' "$line" | /usr/bin/sed -n 's/.*"id":"\\([^"]*\\)".*/\\1/p')
+              echo "$id" >> '\(log.path)'
+              count=$((count + 1))
+              if [ "$count" = 2 ]; then
+                echo '{"id":"'"$id"'",\(failure)}'
+              else
+                echo '{"id":"'"$id"'","type":"end","stop":"complete","text":"あ","tokens":[{"text":"あ","start":0,"end":0.05}]}'
+              fi
+            done
+            exit 0
+            """
+        try Data(script.utf8).write(to: helper)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: helper.path)
+        var transcriber = HaasTranscriber(assets: .init(executable: helper, model: helper), limit: 30)
+        transcriber.checksAssets = false
+        // 一定の音量なので、上限の10秒前（20秒ごと）で3区間に切れる。
+        let remote = TrackAudio(track: .remote, samples: [Float](repeating: 0.25, count: 16_000 * 65))
+        let mic = TrackAudio(track: .local, samples: [Float](repeating: 0.25, count: 1600))
+        func requests() throws -> [String] {
+            try String(contentsOf: log, encoding: .utf8).split(separator: "\n").map(String.init)
+        }
+
+        guard ["model_limit", "out_of_range"].contains(kind) else {
+            await #expect(throws: TranscriptionError.modelLoadFailed(kind)) {
+                try await transcriber.transcribeMeasured([remote, mic], hints: [])
+            }
+            #expect(try requests() == ["app-0", "app-320000"])
+            return
+        }
+        let batch = try await transcriber.transcribeMeasured([remote, mic], hints: [])
+        #expect(try batch.results[.remote]?.get().map(\.start) == [0, 40])
+        #expect(batch.gaps == [.remote: [20..<40]])
+        #expect(try batch.results[.local]?.get().map(\.text) == ["あ"])
+        #expect(try requests() == ["app-0", "app-320000", "app-640000", "mic-0"])
+    }
+
     /// 実際のパイプで起動・認識の応答後の待機と、応答が無い次の要求を区別する。
     @Test func timeoutOnlyRunsWhileWaitingForReply() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
