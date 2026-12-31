@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import Gijineko
@@ -71,5 +72,31 @@ import Testing
         #expect(Set(candidates.map(\.appID)).count == 2)
         #expect(Set(candidates.map(\.name)).count == 2)
         #expect(candidates.map(\.target) == [.outputs([30]), .outputs([31])])
+    }
+
+    /// メニューを続けて開いたとき、先に始めて遅れた一覧で、新しい一覧を上書きしない。
+    @MainActor @Test func lateCandidatesNeverReplaceNewerOnes() async throws {
+        func candidate(_ name: String) -> SystemSnapshotProvider.Candidate {
+            .init(appID: name, name: name, target: .outputs([1]))
+        }
+        let (old, new) = (candidate("前"), candidate("今"))
+        let recorder = MeetingRecorder(
+            directory: FileManager.default.temporaryDirectory, notifier: RecordingNotifier()
+        ) { _ in .failure(.noProcess) }
+        let gate = TestGate()
+        let late = LibraryModelTests.Counter()
+        recorder.readCandidates = {
+            await gate.wait()
+            late.add()
+            return [old]
+        }
+        recorder.refreshCandidates()
+        recorder.readCandidates = { [new] }
+        recorder.refreshCandidates()
+        try await waitUntil { recorder.candidates == [new] }
+        await gate.open()
+        try await waitUntil { late.value == 1 }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(recorder.candidates == [new])
     }
 }

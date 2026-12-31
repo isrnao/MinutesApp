@@ -34,8 +34,8 @@ final class MeetingRecorder {
     private(set) var phase: Phase = .idle
     /// 自動で始めた録音を、取り消して破棄できる間だけ true。
     private(set) var canDecline = false
-    /// 手動で録れるアプリ。
-    private(set) var candidates = SystemSnapshotProvider.recordingCandidates()
+    /// 手動で録れるアプリ。初めて読み終えるまでは空。
+    private(set) var candidates: [SystemSnapshotProvider.Candidate] = []
     /// 録音の問題。順番待ちと設定の問題は `AppModel` が持つ。
     private(set) var problems: Set<AppProblem> = []
 
@@ -49,6 +49,10 @@ final class MeetingRecorder {
     @ObservationIgnored var activityChanged: () -> Void = {}
     /// 録音を始められなかった。
     @ObservationIgnored var startFailed: () -> Void = {}
+    /// 手動で録れるアプリを読む。テストで差し替える。
+    @ObservationIgnored var readCandidates: @concurrent @Sendable () async -> [SystemSnapshotProvider.Candidate] = {
+        SystemSnapshotProvider.recordingCandidates()
+    }
 
     // MARK: 録音の状態
 
@@ -69,6 +73,7 @@ final class MeetingRecorder {
     @ObservationIgnored private var activeMeeting: DetectedMeeting?
     /// 会議の手がかりが消えた時刻。途切れの長さをログに残すために使う。
     @ObservationIgnored private var signalLostAt: ContinuousClock.Instant?
+    @ObservationIgnored private var candidatesRefresh: Task<Void, Never>?
     @ObservationIgnored private var recoveryRetry: Task<Void, Never>?
 
     private let directory: URL
@@ -85,10 +90,19 @@ final class MeetingRecorder {
 
     var isRecording: Bool { session != nil }
 
-    /// メニューを開くたびに呼ぶ。録音中は候補を出さない。
+    /// 起動したときと、メニューを開くたびに呼ぶ。録音中は候補を出さない。
+    /// 読むのに 10 ミリ秒ほど（起動して初めては約 0.1 秒）かかるので、メニューを待たせない。
+    /// 候補はメニューの一段下に出るので、そこを開くまでに新しい一覧へ替わる。
     func refreshCandidates() {
         guard session == nil else { return }
-        candidates = SystemSnapshotProvider.recordingCandidates()
+        // 投げたままにする Task: この型が持ち、読み直すときに取り消す。先に始めた古い一覧で上書きしない。
+        candidatesRefresh?.cancel()
+        candidatesRefresh = Task { [weak self, readCandidates] in
+            let found = await readCandidates()
+            guard let self, !Task.isCancelled else { return }
+            // 開いているメニューを、同じ中身で作り直さない。
+            if found != self.candidates { self.candidates = found }
+        }
     }
 
     /// 復帰したら両方を作り直す。スリープの間は 0 で埋まる（600 秒まで）。
@@ -173,6 +187,8 @@ final class MeetingRecorder {
     /// メニューから手動で録る（会議でも、架空の会議を再生しているアプリでもよい）。
     func startManualRecording(_ candidate: SystemSnapshotProvider.Candidate) {
         // メニューを開いている間に、ブラウザの音声プロセスが切り替わることがある。
+        // ここは同期のまま読む。待つ間に自動の録音や別の候補の録音が始まると、選んだ相手を録れない。
+        // このあと録音の部品を作るのもメインなので、ここだけ外に出しても得るものは小さい。
         guard let current = SystemSnapshotProvider.recordingCandidates().first(where: { $0.appID == candidate.appID })
         else {
             problems.insert(.recordingNotStarted)

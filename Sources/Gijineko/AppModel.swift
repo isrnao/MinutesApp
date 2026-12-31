@@ -148,6 +148,7 @@ final class AppModel {
             "menu_bar_started pipeline=\(ready, privacy: .public) permissionIssues=\(problems, privacy: .public)")
         observeWake()
         observeMenuAndActivation()
+        recorder.refreshCandidates()
         if settings.autoRecord { startWatching() }
     }
 
