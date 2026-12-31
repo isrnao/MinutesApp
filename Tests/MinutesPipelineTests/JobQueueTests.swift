@@ -430,11 +430,9 @@ struct GatedTranscriber: Transcribing {
     let gate: Gate
     var inner: FakeTranscriber
 
-    func transcribe(_ tracks: [TrackAudio]) async throws(TranscriptionError)
-        -> [Track: Result<[TranscriptSegment], TranscriptionError>]
-    {
+    func transcribe(_ tracks: [TrackAudio], hints: [String]) async throws(TranscriptionError) -> TranscriptionBatch {
         await gate.wait()
-        return try await inner.transcribe(tracks)
+        return try await inner.transcribe(tracks, hints: hints)
     }
 }
 

@@ -19,7 +19,7 @@ extension JobRunner {
             let remote = tracks.first(where: { $0.track == .remote }),
             let mic = tracks.first(where: { $0.track == .local })
         else {
-            let batch = try await engine.transcribeMeasured(tracks, hints: hints)
+            let batch = try await engine.transcribe(tracks, hints: hints)
             return Recognition(batch: batch, microphone: nil, overlap: false)
         }
 
@@ -31,7 +31,7 @@ extension JobRunner {
             return Recognition(batch: batch, microphone: microphone, overlap: true)
         }
         let microphone = try await prepare()
-        let batch = try await engine.transcribeMeasured([remote, microphone.audio], hints: hints)
+        let batch = try await engine.transcribe([remote, microphone.audio], hints: hints)
         return Recognition(batch: batch, microphone: microphone, overlap: false)
     }
 

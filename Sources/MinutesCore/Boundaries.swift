@@ -37,22 +37,15 @@ public enum TranscriptionError: Error, Sendable, Equatable, Codable {
 /// 文字起こし。1 件のジョブの中で、モデルを 1 回だけ読み込み、渡された音声を順に処理して、最後に外す。
 public protocol Transcribing: Sendable {
     /// モデルを読み込めなければ失敗。読み込めたら、音声ごとの結果を返す（1 本の失敗はほかを止めない）。
-    func transcribe(_ tracks: [TrackAudio]) async throws(TranscriptionError)
-        -> [Track: Result<[TranscriptSegment], TranscriptionError>]
-
-    /// 内訳を取得できない実装では、結果だけを返す。
-    func transcribeMeasured(_ tracks: [TrackAudio]) async throws(TranscriptionError)
-        -> TranscriptionBatch
-
-    /// 語彙のヒント（用語集の正式な書き方）を添える。ヒントを使えない実装では、無視して文字起こしする。
-    func transcribeMeasured(_ tracks: [TrackAudio], hints: [String]) async throws(TranscriptionError)
-        -> TranscriptionBatch
+    /// - Parameter hints: 語彙のヒント（用語集の正式な書き方）。使えない実装では無視してよい。
+    func transcribe(_ tracks: [TrackAudio], hints: [String]) async throws(TranscriptionError) -> TranscriptionBatch
 }
 
 public struct TranscriptionBatch: Sendable {
     public var results: [Track: Result<[TranscriptSegment], TranscriptionError>]
     /// 成功した音声のうち、認識できずに飛ばした範囲（その音声の頭からの秒）。
     public var gaps: [Track: [Range<Double>]]
+    /// 内訳を測れない実装では nil。
     public var timings: Timings?
 
     public struct Timings: Sendable, Codable {
@@ -71,20 +64,6 @@ public struct TranscriptionBatch: Sendable {
         self.results = results
         self.gaps = gaps
         self.timings = timings
-    }
-}
-
-extension Transcribing {
-    public func transcribeMeasured(_ tracks: [TrackAudio]) async throws(TranscriptionError)
-        -> TranscriptionBatch
-    {
-        TranscriptionBatch(results: try await transcribe(tracks))
-    }
-
-    public func transcribeMeasured(_ tracks: [TrackAudio], hints: [String]) async throws(TranscriptionError)
-        -> TranscriptionBatch
-    {
-        try await transcribeMeasured(tracks)
     }
 }
 

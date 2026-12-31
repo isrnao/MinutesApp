@@ -29,19 +29,13 @@ struct FakeTranscriber: Transcribing {
     var failing: Set<Track> = []
     var gaps: [Track: [Range<Double>]] = [:]
 
-    func transcribeMeasured(_ tracks: [TrackAudio]) async throws(TranscriptionError) -> TranscriptionBatch {
-        TranscriptionBatch(results: try await transcribe(tracks), gaps: gaps)
-    }
-
-    func transcribe(_ tracks: [TrackAudio]) async throws(TranscriptionError)
-        -> [Track: Result<[TranscriptSegment], TranscriptionError>]
-    {
+    func transcribe(_ tracks: [TrackAudio], hints: [String]) async throws(TranscriptionError) -> TranscriptionBatch {
         var out: [Track: Result<[TranscriptSegment], TranscriptionError>] = [:]
         for audio in tracks {
             out[audio.track] =
                 failing.contains(audio.track) ? .failure(.trackFailed("fake")) : .success(segments[audio.track] ?? [])
         }
-        return out
+        return TranscriptionBatch(results: out, gaps: gaps)
     }
 }
 
@@ -195,18 +189,13 @@ actor PromptBox {
         struct Engine: MicrophonePreparingTranscriber {
             let overlap: Bool
             let expected: [Float]
-            func transcribeMeasured(_ tracks: [TrackAudio], hints: [String]) async throws(TranscriptionError)
+            func transcribe(_ tracks: [TrackAudio], hints: [String]) async throws(TranscriptionError)
                 -> TranscriptionBatch
             {
-                #expect(hints == ["VQJ"])
-                return TranscriptionBatch(results: try await transcribe(tracks))
-            }
-            func transcribe(_ tracks: [TrackAudio]) async throws(TranscriptionError)
-                -> [Track: Result<[TranscriptSegment], TranscriptionError>]
-            {
                 #expect(!overlap)
+                #expect(hints == ["VQJ"])
                 #expect(tracks.last?.samples == expected)
-                return [.local: .success([]), .remote: .success([])]
+                return TranscriptionBatch(results: [.local: .success([]), .remote: .success([])])
             }
             func transcribe(remote: TrackAudio, hints: [String], prepare: @escaping MicrophonePreparation)
                 async throws(TranscriptionError) -> (TranscriptionBatch, PreparedMicrophone)
@@ -252,10 +241,7 @@ actor PromptBox {
     @Test func benchmarkSeparatesInferenceFromRetryAndSkipsGeneration() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         struct Measured: Transcribing {
-            func transcribe(_ tracks: [TrackAudio]) async throws(TranscriptionError)
-                -> [Track: Result<[TranscriptSegment], TranscriptionError>]
-            { throw .cancelled }
-            func transcribeMeasured(_ tracks: [TrackAudio]) async throws(TranscriptionError)
+            func transcribe(_ tracks: [TrackAudio], hints: [String]) async throws(TranscriptionError)
                 -> TranscriptionBatch
             {
                 var times = TranscriptionBatch.Timings()
@@ -768,19 +754,15 @@ actor Counter {
             func set(_ hints: [String]) { self.hints = hints }
         }
         let seen = Box()
-        func transcribe(_ tracks: [TrackAudio]) async throws(TranscriptionError)
-            -> [Track: Result<[TranscriptSegment], TranscriptionError>]
-        {
-            Dictionary(
-                uniqueKeysWithValues: tracks.map {
-                    ($0.track, .success([TranscriptSegment(start: 0, end: 1, text: "本文")]))
-                })
-        }
-        func transcribeMeasured(_ tracks: [TrackAudio], hints: [String]) async throws(TranscriptionError)
+        func transcribe(_ tracks: [TrackAudio], hints: [String]) async throws(TranscriptionError)
             -> TranscriptionBatch
         {
             await seen.set(hints)
-            return TranscriptionBatch(results: try await transcribe(tracks))
+            return TranscriptionBatch(
+                results: Dictionary(
+                    uniqueKeysWithValues: tracks.map {
+                        ($0.track, .success([TranscriptSegment(start: 0, end: 1, text: "本文")]))
+                    }))
         }
     }
 

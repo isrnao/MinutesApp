@@ -114,12 +114,12 @@ import Testing
 
         guard ["model_limit", "out_of_range"].contains(kind) else {
             await #expect(throws: TranscriptionError.modelLoadFailed(kind)) {
-                try await transcriber.transcribeMeasured([remote, mic], hints: [])
+                try await transcriber.transcribe([remote, mic], hints: [])
             }
             #expect(try requests() == ["app-0", "app-320000"])
             return
         }
-        let batch = try await transcriber.transcribeMeasured([remote, mic], hints: [])
+        let batch = try await transcriber.transcribe([remote, mic], hints: [])
         #expect(try batch.results[.remote]?.get().map(\.start) == [0, 40])
         #expect(batch.gaps == [.remote: [20..<40]])
         #expect(try batch.results[.local]?.get().map(\.text) == ["あ"])
@@ -212,7 +212,7 @@ import Testing
         let missing = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let transcriber = HaasTranscriber(assets: .init(executable: missing, model: missing), limit: 30)
         await #expect(throws: TranscriptionError.modelLoadFailed("HaasAssets")) {
-            try await transcriber.transcribe([TrackAudio(track: .single, samples: [0.1])])
+            try await transcriber.transcribe([TrackAudio(track: .single, samples: [0.1])], hints: [])
         }
     }
 
@@ -280,7 +280,7 @@ import Testing
                 }
                 return batch
             }
-            return try await transcriber.transcribeMeasured([remote, mic], hints: [])
+            return try await transcriber.transcribe([remote, mic], hints: [])
         }
 
         switch scenario {

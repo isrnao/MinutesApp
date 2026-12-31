@@ -45,21 +45,7 @@ struct HaasTranscriber: MicrophonePreparingTranscriber {
     var requestTimeout: Duration = Tuning.haasRequestTimeout
     static let rate = 16_000
 
-    func transcribe(_ tracks: [TrackAudio]) async throws(TranscriptionError)
-        -> [Track: Result<[TranscriptSegment], TranscriptionError>]
-    {
-        try await transcribeMeasured(tracks).results
-    }
-
-    func transcribeMeasured(_ tracks: [TrackAudio]) async throws(TranscriptionError)
-        -> TranscriptionBatch
-    {
-        try await transcribeMeasured(tracks, hints: [])
-    }
-
-    func transcribeMeasured(_ tracks: [TrackAudio], hints: [String]) async throws(TranscriptionError)
-        -> TranscriptionBatch
-    {
+    func transcribe(_ tracks: [TrackAudio], hints: [String]) async throws(TranscriptionError) -> TranscriptionBatch {
         try await run(tracks, hints: hints, prepare: nil).0
     }
 
