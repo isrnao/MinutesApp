@@ -1,13 +1,13 @@
 import Foundation
 
 /// 名前付けで確定した名前と声を、覚えている声に加える。
-public enum VoiceMemory {
-    public struct Outcome: Sendable, Equatable {
-        public var speakers: [KnownVoice]
+package enum VoiceMemory {
+    package struct Outcome: Sendable, Equatable {
+        package var speakers: [KnownVoice]
         /// 声を覚えた名前（並べたもの）。
-        public var learned: [String]
+        package var learned: [String]
         /// 声が壊れていて（NaN・Inf）覚えられなかった名前。ほかのラベルで覚えられた名前は含まない。
-        public var unusableVoice: [String]
+        package var unusableVoice: [String]
     }
 
     /// - Parameters:
@@ -15,7 +15,7 @@ public enum VoiceMemory {
     ///   - embeddings: ラベルごとの声。
     ///   - speakingTimes: ラベルごとの話した時間（秒）。
     ///   - excludedLabels: 覚えないラベル。回り込みのある会議のマイク側を入れる。
-    public static func update(
+    package static func update(
         _ stored: [KnownVoice],
         mapping: [String: String],
         embeddings: [String: [Float]],

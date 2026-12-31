@@ -29,7 +29,10 @@ import Testing
 
     @Test func oneSidedPlansUseThatSide() {
         let local = job(plan: .localOnly(Diarization(turns: [.init(start: 5, end: 8, speaker: "話者2")])))
+        #expect(local.sampleSource(for: "マイク側の話者2") == SpeakerSampleSource(url: mic, start: 3.5, end: 6.5))
         #expect(local.sampleSource(for: "話者2") == SpeakerSampleSource(url: mic, start: 3.5, end: 6.5))
+        let remote = job(plan: .remoteOnly(Diarization(turns: [.init(start: 0, end: 4, speaker: "話者1")])))
+        #expect(remote.sampleSource(for: "相手側の話者1") == SpeakerSampleSource(url: app, start: 0, end: 4))
         #expect(job(plan: .none).sampleSource(for: "話者1") == nil)
     }
 }

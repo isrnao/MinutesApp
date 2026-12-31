@@ -69,7 +69,7 @@ import Testing
     @Test func notesOnlyWhenOneTrackIsMissing() {
         #expect(UsableTracks.bothSides.transcriptNote == nil)
         #expect(UsableTracks.otherSideOnly.transcriptNote?.contains("相手側の音声だけ") == true)
-        #expect(UsableTracks.microphoneOnly.warning?.hasPrefix("相手側") == true)
+        #expect(UsableTracks.microphoneOnly.warning == .otherSideUnusable)
     }
 }
 
@@ -87,20 +87,18 @@ import Testing
         #expect(state == .done)
     }
 
-    @Test func failuresAfterTranscriptionContinue() throws {
-        #expect(try JobState.diarizing.applying(.stageFailed(.diarizing, reason: "x")) == .writingMinutes)
-        #expect(try JobState.writingMinutes.applying(.stageFailed(.generatingMinutes, reason: "x")) == .done)
-        #expect(
-            try JobState.transcribing.applying(.stageFailed(.transcribing, reason: "x"))
-                == .failed(stage: .transcribing, reason: "x"))
+    /// 分析が結果を返せなければ、どの段階でもジョブの失敗にする。結果の無いまま議事録へ進まない。
+    @Test func failedAnalysisEndsTheJobAtItsStage() throws {
+        let event = JobEvent.analysisFailed(reason: "x")
+        #expect(try JobState.transcribing.applying(event) == .failed(stage: .transcribing, reason: "x"))
+        #expect(try JobState.diarizing.applying(event) == .failed(stage: .diarizing, reason: "x"))
+        #expect(throws: JobTransitionError.self) { try JobState.waiting.applying(event) }
+        #expect(throws: JobTransitionError.self) { try JobState.writingMinutes.applying(event) }
     }
 
     @Test func rejectsImpossibleTransitions() {
         #expect(throws: JobTransitionError.self) { try JobState.waiting.applying(.minutesWritten) }
         #expect(throws: JobTransitionError.self) { try JobState.done.applying(.start) }
-        #expect(throws: JobTransitionError.self) {
-            try JobState.diarizing.applying(.stageFailed(.transcribing, reason: "x"))
-        }
     }
 
     @Test func resumeRestartsTranscriptionFromWaiting() {

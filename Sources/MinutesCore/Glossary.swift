@@ -1,22 +1,22 @@
 import Foundation
 
 /// 用語集の 1 件。誤認の形は登録しない（読みの近さで探し、文脈の判定は LLM に任せる）。
-public struct GlossaryEntry: Sendable, Equatable, Codable {
+package struct GlossaryEntry: Sendable, Equatable, Codable {
     /// 正式な書き方。
-    public var term: String
+    package var term: String
     /// 読み・意味・所属など。「ポップ。店頭に設置する販促物」のように、かなの読みを先頭に書くと読みとして使う
     /// （言い方が複数あれば「ピーオーシー、ポック。概念実証」のように「、」で並べる）。
     /// 英単語に化ける用語は、「ルーム、room。…」のように、その英字も読みの後に並べる。
-    public var note: String
+    package var note: String
 
-    public init(term: String, note: String = "") {
+    package init(term: String, note: String = "") {
         self.term = term
         self.note = note
     }
 
     private enum CodingKeys: String, CodingKey { case term, note }
 
-    public init(from decoder: any Decoder) throws {
+    package init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         term = try container.decode(String.self, forKey: .term)
         note = try container.decodeIfPresent(String.self, forKey: .note) ?? ""
@@ -76,10 +76,10 @@ public struct GlossaryEntry: Sendable, Equatable, Codable {
     package static func isReading(_ text: String) -> Bool { text.count >= 2 && text.allSatisfy(Phonetics.isKana) }
 
     /// 読みが分からず、聞き違いを探せない。略語は 1 字ずつの読みで探せる。
-    public var needsReading: Bool { !term.isEmpty && readings.isEmpty && spelledReading == nil && !isAcronym }
+    package var needsReading: Bool { !term.isEmpty && readings.isEmpty && spelledReading == nil && !isAcronym }
 
     /// 保存する形。前後の空白と空の行を除き、同じ用語は最初の 1 件にまとめる（補足は先にある方を使う）。
-    public static func cleaned(_ entries: [GlossaryEntry]) -> [GlossaryEntry] {
+    package static func cleaned(_ entries: [GlossaryEntry]) -> [GlossaryEntry] {
         var result: [GlossaryEntry] = []
         var indices: [String: Int] = [:]
         for entry in entries {
@@ -98,19 +98,19 @@ public struct GlossaryEntry: Sendable, Equatable, Codable {
 }
 
 /// 文字起こしの中で、用語集の言葉の聞き違いかもしれない所。
-public struct GlossaryCandidate: Sendable, Equatable {
-    public let entry: GlossaryEntry
+package struct GlossaryCandidate: Sendable, Equatable {
+    package let entry: GlossaryEntry
     /// 文字起こしに書かれている形。
-    public let surface: String
+    package let surface: String
     /// 文字起こし全体の中の位置。
-    public let range: Range<String.Index>
+    package let range: Range<String.Index>
     /// 読みの違いの大きさ（0 なら同じ読み）。
-    public let distance: Double
+    package let distance: Double
 }
 
-public enum GlossaryMatcher {
+package enum GlossaryMatcher {
     /// 読みが近い所を、文字起こしの順に返す。すでに正しい書き方の所は返さない。
-    public static func candidates(_ entries: [GlossaryEntry], in text: String) -> [GlossaryCandidate] {
+    package static func candidates(_ entries: [GlossaryEntry], in text: String) -> [GlossaryCandidate] {
         let targets = entries.flatMap { entry in
             var readings = entry.readings
             // 読みの書かれていない略語は、1 字ずつの読みで探す（RFP の「アールエフピー」）。
@@ -226,7 +226,7 @@ public enum GlossaryMatcher {
         _ text: String, _ line: Range<String.Index>, _ latin: LatinTargets, _ distances: inout DistanceCache,
         _ known: inout [String: [Phonetics.Sound]]
     ) -> [GlossaryCandidate] {
-        // 話者名と時刻は見ない。
+        // 話者名と時刻は見ない。`TranscriptLine` より緩く、全角のコロンの前も話者名とみなす（揃えると候補が変わる）。
         let body = text[line].firstMatch(of: /^\[[\d:]+\]\s*[^:：]{1,40}[:：]\s/)?.range.upperBound ?? line.lowerBound
         let words = Phonetics.words(in: text, range: body..<line.upperBound, known: &known)
         var all: [GlossaryCandidate] = []

@@ -1,25 +1,25 @@
 /// 会議の話者の声を、名前を付けた人の声と比べて名前を当てる。
-public enum VoiceMatcher {
+package enum VoiceMatcher {
     /// 1 人分の候補。距離は 1−cos。
-    public struct Candidate: Sendable, Equatable, Codable {
-        public var name: String
+    package struct Candidate: Sendable, Equatable, Codable {
+        package var name: String
         /// 覚えた声それぞれとの距離のうち、最も近いもの。
-        public var sample: Float
+        package var sample: Float
         /// 声の平均との距離。平均が無ければ nil。
-        public var centroid: Float?
+        package var centroid: Float?
 
         /// 並べるときの距離。2 つのうち近い方。
-        public var distance: Float { min(sample, centroid ?? sample) }
+        package var distance: Float { min(sample, centroid ?? sample) }
     }
 
-    public struct Match: Sendable, Equatable, Codable {
+    package struct Match: Sendable, Equatable, Codable {
         /// 当てた名前。当たらなければラベルそのもの。
-        public var assignedName: String
+        package var assignedName: String
         /// 近い順の候補（3 人まで）。名前付けの画面の候補に使う。
-        public var topCandidates: [Candidate]
-        public var isMatched: Bool
+        package var topCandidates: [Candidate]
+        package var isMatched: Bool
 
-        public init(assignedName: String, topCandidates: [Candidate], isMatched: Bool) {
+        package init(assignedName: String, topCandidates: [Candidate], isMatched: Bool) {
             self.assignedName = assignedName
             self.topCandidates = topCandidates
             self.isMatched = isMatched
@@ -28,7 +28,7 @@ public enum VoiceMatcher {
 
     /// ラベルの順に 1 人ずつ当てる。当てた名前は、同じ会議のほかの話者には使わない。
     /// 十分に近く、かつ次の候補より `margin` 以上近いときだけ当てる。
-    public static func match(
+    package static func match(
         embeddings: [String: [Float]],
         against stored: [KnownVoice],
         threshold: Float = Tuning.speakerMatchThreshold,
@@ -65,7 +65,7 @@ public enum VoiceMatcher {
     static let farthest: Float = 2
 
     /// 1−cos。次元が違うか、長さが 0 なら `farthest`。
-    public static func cosineDistance(_ a: [Float], _ b: [Float]) -> Float {
+    package static func cosineDistance(_ a: [Float], _ b: [Float]) -> Float {
         func dot(_ x: [Float], _ y: [Float]) -> Float { zip(x, y).reduce(0) { $0 + $1.0 * $1.1 } }
         let lengths = dot(a, a).squareRoot() * dot(b, b).squareRoot()
         guard a.count == b.count, lengths > 0 else { return farthest }

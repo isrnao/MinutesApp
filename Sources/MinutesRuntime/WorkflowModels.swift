@@ -3,6 +3,7 @@ import MinutesAudio
 import MinutesCore
 import MinutesLLM
 import MinutesML
+import MinutesPipeline
 
 /// 公開日は原モデルまたは採用した重みの公開日。出典は docs/アーキテクチャ.md に記載。
 package struct ModelRelease: Sendable, Equatable {
@@ -29,50 +30,24 @@ struct PackAsset: Sendable {
         path: "gemma-4-E4B-it-Q4_K_M.gguf")
 }
 
-/// 認識器の実装、結果に書く識別子、起動前の検査を一緒に切り替える。
-enum SpeechModel: Sendable {
-    case haas(HaasAssets)
+/// 認識器の実装、結果に書く識別子、起動前の検査。認識器を替えるときは、ここをまとめて替える。
+struct SpeechModel: Sendable {
+    let assets: HaasAssets
 
-    static var standard: Self { .haas(.bundled) }
+    static var standard: Self { Self(assets: .bundled) }
 
-    var model: ModelRelease {
-        switch self {
-        case .haas: .init(name: "Haas-ja-v1.5", variant: "Q8_0", publishedOn: "2026年12月18日")
-        }
-    }
+    let model = ModelRelease(name: "Haas-ja-v1.5", variant: "Q8_0", publishedOn: "2026年12月18日")
+    let diagnosticName = "Haas-ja-v1.5 Q8_0"
+    /// 保存済みの処理結果と同じ識別子を保つ。表示名の変更には連動させない。
+    let engine = "Haas-ja-v1.5-Q8_0"
 
     var name: String { "\(model.name) · \(model.variant)" }
+    var ready: Bool { assets.modelReady && assets.executableReady }
 
-    var diagnosticName: String {
-        switch self {
-        case .haas: "Haas-ja-v1.5 Q8_0"
-        }
-    }
+    func verify() throws { try assets.verify() }
 
-    /// 保存済みの処理結果と同じ識別子を保つ。表示名の変更には連動させない。
-    var engine: String {
-        switch self {
-        case .haas: "Haas-ja-v1.5-Q8_0"
-        }
-    }
-
-    var ready: Bool {
-        switch self {
-        case .haas(let assets): assets.modelReady && assets.executableReady
-        }
-    }
-
-    func verify() throws {
-        switch self {
-        case .haas(let assets): try assets.verify()
-        }
-    }
-
-    func makeTranscriber() -> any Transcribing {
-        switch self {
-        case .haas(let assets):
-            return HaasTranscriber(assets: assets, limit: Tuning.asrPauseLimit)
-        }
+    func makeTranscriber() -> any MicrophonePreparingTranscriber {
+        HaasTranscriber(assets: assets, limit: Tuning.asrPauseLimit)
     }
 }
 
@@ -86,6 +61,7 @@ package struct WorkflowStep: Sendable, Equatable {
 }
 
 /// 既存の実行単位を保つ。話者分離と照合は一つの処理、補正と生成は同じサーバーを使う。
+/// 認識器と書き手は、重ねて処理できる型で返す。替えたときに、黙って直列だけになるのを防ぐ。
 struct WorkflowModels: Sendable {
     let pack: ModelPack
     let speech: SpeechModel
@@ -109,7 +85,7 @@ struct WorkflowModels: Sendable {
         }
     }
 
-    func makeWriter() -> any MinutesWriting {
+    func makeWriter() -> any PreparingMinutesWriter {
         ManagedMinutesWriter(executable: ModelPack.helper, model: pack.generation)
     }
 

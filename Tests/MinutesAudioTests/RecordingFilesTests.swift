@@ -71,6 +71,84 @@ import os
         #expect(ProcessSelection.owningApp(of: -1) == nil)
     }
 
+    @Test func conversionFailurePadsTimelineWithoutDoubleFilling() throws {
+        let url = temporaryURL()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let writer = try StreamingWAVWriter(url: url)
+        let output = CaptureOutput(writer: writer)
+        let tone = [Float](repeating: 0.4, count: 1_600)
+        output.receive(tone, at: 10)
+        // 20ms の欠損は、既存の 50ms 規則どおり埋めない。欠けたことは、長さによらず記録に残す。
+        output.receiveDropped(frames: 320, at: 10.1)
+        output.receive(tone, at: 10.12)
+        #expect(!output.drain())
+        try writer.close()
+        #expect(try AudioFileReader.readModelAudio(url).count == 3_200)
+    }
+
+    @Test func consecutiveConversionFailuresPadOnce() throws {
+        let url = temporaryURL()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let writer = try StreamingWAVWriter(url: url)
+        let output = CaptureOutput(writer: writer)
+        let tone = [Float](repeating: 0.4, count: 1_600)
+        output.receive(tone, at: 0)
+        output.receiveDropped(frames: 480, at: 0.1)
+        output.receiveDropped(frames: 480, at: 0.13)
+        output.receive(tone, at: 0.16)
+        #expect(!output.drain())
+        try writer.close()
+        let samples = try AudioFileReader.readModelAudio(url)
+        // 60ms = 960 標本。穴埋めと二重に足さない。
+        #expect(samples.count == 1_600 + 960 + 1_600)
+        #expect(samples[1_600..<2_560].allSatisfy { $0 == 0 })
+        #expect(samples[2_560] > 0.3)
+    }
+
+    @Test func conversionFailureAtStartKeepsTheTimeline() throws {
+        let url = temporaryURL()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let writer = try StreamingWAVWriter(url: url)
+        let output = CaptureOutput(writer: writer)
+        output.receiveDropped(frames: 1_600, at: 5)
+        #expect(output.firstBufferTime == 5)
+        output.receive([Float](repeating: 0.5, count: 1_600), at: 5.1)
+        #expect(!output.drain())
+        try writer.close()
+        let samples = try AudioFileReader.readModelAudio(url)
+        #expect(samples.count == 3_200)
+        #expect(samples[0] == 0)
+        #expect(samples[1_600] > 0.4)
+    }
+
+    @Test func conversionFailureAtEndPadsOnDrain() throws {
+        let url = temporaryURL()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let writer = try StreamingWAVWriter(url: url)
+        let output = CaptureOutput(writer: writer)
+        output.receive([Float](repeating: 0.5, count: 1_600), at: 0)
+        output.receiveDropped(frames: 1_600, at: 0.1)
+        #expect(!output.drain())
+        try writer.close()
+        let samples = try AudioFileReader.readModelAudio(url)
+        #expect(samples.count == 3_200)
+        #expect(samples[1_600] == 0)
+        #expect(samples[3_199] == 0)
+    }
+
+    @Test func waitingForConverterOutputDoesNotAdvanceTheTimeline() throws {
+        let url = temporaryURL()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let writer = try StreamingWAVWriter(url: url)
+        let output = CaptureOutput(writer: writer)
+        output.receive([0.4, 0.4], at: 0)
+        // 正常な出力待ちは receive も receiveDropped もしない。
+        output.receive([0.4, 0.4], at: 2.0 / 16_000)
+        #expect(output.drain())
+        try writer.close()
+        #expect(try AudioFileReader.readModelAudio(url).count == 4)
+    }
+
     @Test func overlappingRebuildAndStopDiscardOldRetries() {
         let control = DispatchQueue(label: "test.control")
         let retry = CaptureRetry()
@@ -93,6 +171,29 @@ import os
         }
         control.sync {}
         #expect(calls.withLock { $0 } == [1, 2, 3])
+    }
+
+    @Test func rebuildRetryRemembersGiveUpAndRecovery() {
+        let control = DispatchQueue(label: "test.retry.status")
+        let retry = CaptureRetry()
+        let failures = OSAllocatedUnfairLock(initialState: 0)
+        control.sync {
+            retry.start(
+                on: control, delays: [],
+                build: {
+                    retry.cancel()
+                    throw CaptureError.noInputDevice
+                }, failed: { Issue.record("停止後に打ち切った") })
+            #expect(!retry.gaveUp && !retry.interrupted)
+            retry.start(
+                on: control, delays: [], build: { throw CaptureError.noInputDevice },
+                failed: { failures.withLock { $0 += 1 } })
+            #expect(retry.gaveUp && retry.interrupted)
+            // 作り直せたら案内は消すが、間の音が欠けたことは残す。
+            retry.start(on: control, delays: [], build: {}, failed: { Issue.record("成功したのに打ち切った") })
+            #expect(!retry.gaveUp && retry.interrupted)
+        }
+        #expect(failures.withLock { $0 } == 1)
     }
 
     @Test func repairFixesHeaderAfterCrash() throws {

@@ -2,15 +2,16 @@ import AppKit
 import MinutesCore
 import MinutesPipeline
 
+/// 議事録の文から、画面に出す文書を作る。長い会議でも画面を止めないよう、読み込みから書式付けまでメインの外で行う。
 /// 文字起こしは長く、発言中の記号にも意味があるので、Markdown として解析しない。
-struct MinutesPreview: Sendable {
+nonisolated struct MinutesPreview {
     /// 議事録の無い会議で、残っている文字起こしだけを開いたときは nil。
     private let body: AttributedString?
     private let transcript: String?
     /// 文字起こしの行頭の時刻（`transcript` の中の位置）。
     private let timestamps: [TranscriptTimestamp]
 
-    nonisolated init(_ text: String) {
+    init(_ text: String) {
         let separator = OutputFolder.transcriptSeparator(in: text)
         let markdown = String(text[..<(separator?.lowerBound ?? text.endIndex)])
         body = (try? AttributedString(markdown: markdown)) ?? AttributedString(markdown)
@@ -18,21 +19,21 @@ struct MinutesPreview: Sendable {
         timestamps = transcript.map(TranscriptTimestamp.all) ?? []
     }
 
-    nonisolated init(transcript: String) {
+    init(transcript: String) {
         body = nil
         self.transcript = transcript
         timestamps = TranscriptTimestamp.all(in: transcript)
     }
 
-    @concurrent static func read(_ url: URL, as kind: MeetingFileKind = .minutes) async -> Self? {
+    @concurrent static func read(_ url: URL, as kind: MeetingFileKind = .minutes) async -> PreviewDocument? {
         guard url.isFileURL, (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true,
             let text = try? String(contentsOf: url, encoding: .utf8)
         else { return nil }
-        return kind == .transcript ? Self(transcript: text) : Self(text)
+        return (kind == .transcript ? Self(transcript: text) : Self(text)).document()
     }
 
     /// 表示する文と、押すと録音のその時刻へ移る所の対応表。
-    func document(keepsPosition: Bool = false) -> PreviewDocument {
+    func document() -> PreviewDocument {
         let text = render()
         // 文字起こしは、必ず文の最後に置く。
         let offset = text.length - (transcript.map { ($0 as NSString).length } ?? 0)
@@ -41,7 +42,7 @@ struct MinutesPreview: Sendable {
             timestamps: timestamps.map {
                 TranscriptTimestamp(
                     range: NSRange(location: $0.range.location + offset, length: $0.range.length), seconds: $0.seconds)
-            }, keepsPosition: keepsPosition)
+            })
     }
 
     /// 表示に必要な書式だけを写す。リンク先や画像を開かない。
@@ -140,7 +141,7 @@ struct MinutesPreview: Sendable {
 }
 
 /// Markdown 解析で空欄は省略される。テキストビューで列が詰まらないように空の段落を補う。
-private final class PreviewTable {
+nonisolated private final class PreviewTable {
     let id: Int
     private let table = NSTextTable()
     private var row = 0
@@ -188,17 +189,23 @@ private final class PreviewTable {
 }
 
 /// 画面に出す 1 つの文書。同じものなら、本文を差し替えない。
-final class PreviewDocument {
-    let text: NSAttributedString
+nonisolated final class PreviewDocument: Sendable {
+    /// `NSAttributedString` は Sendable ではないが、作り終えてからは誰も書き換えず、使うのは画面だけ。
+    nonisolated(unsafe) let text: NSAttributedString
     /// 文の順。
     let timestamps: [TranscriptTimestamp]
     /// 同じ会議を読み直したもの。読んでいた位置を保つ。
     let keepsPosition: Bool
 
-    init(text: NSAttributedString, timestamps: [TranscriptTimestamp], keepsPosition: Bool) {
+    init(text: NSAttributedString, timestamps: [TranscriptTimestamp], keepsPosition: Bool = false) {
         self.text = text
         self.timestamps = timestamps
         self.keepsPosition = keepsPosition
+    }
+
+    /// 出すときの状態に合わせた文書。本文は作り直さない。
+    func keepingPosition(_ keeps: Bool) -> PreviewDocument {
+        keeps == keepsPosition ? self : PreviewDocument(text: text, timestamps: timestamps, keepsPosition: keeps)
     }
 
     /// その文字の所にある時刻。

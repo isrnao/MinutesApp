@@ -14,7 +14,6 @@ package struct StandaloneDiagnostics: Codable, Equatable, Sendable {
     /// 専用モデル一式だけの結果。文字起こしのモデルはアプリの一部なので、直し方が違う（追加ではなく入れ直し）。
     package let verification: Verification
     package private(set) var transcriptionModel = SpeechModel.standard.diagnosticName
-    package private(set) var transcriptionMode = "verbatim"
     package var passed: Bool {
         verification == .verified && helperExecutable && transcriberExecutable && templateReadable
     }

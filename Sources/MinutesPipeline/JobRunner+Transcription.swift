@@ -19,7 +19,7 @@ extension JobRunner {
             let remote = tracks.first(where: { $0.track == .remote }),
             let mic = tracks.first(where: { $0.track == .local })
         else {
-            let batch = try await engine.transcribeMeasured(tracks, hints: hints)
+            let batch = try await engine.transcribe(tracks, hints: hints)
             return Recognition(batch: batch, microphone: nil, overlap: false)
         }
 
@@ -31,7 +31,7 @@ extension JobRunner {
             return Recognition(batch: batch, microphone: microphone, overlap: true)
         }
         let microphone = try await prepare()
-        let batch = try await engine.transcribeMeasured([remote, microphone.audio], hints: hints)
+        let batch = try await engine.transcribe([remote, microphone.audio], hints: hints)
         return Recognition(batch: batch, microphone: microphone, overlap: false)
     }
 
@@ -45,14 +45,15 @@ extension JobRunner {
 
     func transcribe(
         _ tracks: [TrackAudio], delay: Double, echo: inout EchoReport,
-        warnings: inout [String], stages: inout [String: Double], workerPeak: inout UInt64?
-    ) async throws(Failure) -> (TrackSegments, [TrackAudio]) {
-        guard !tracks.isEmpty else { throw .transcription("no audio") }
+        warnings: inout [MeetingWarning], stages: inout [String: Double], workerPeak: inout UInt64?
+    ) async throws(Failure) -> (segments: TrackSegments, tracks: [TrackAudio], losses: [TranscriptionLoss]) {
+        guard !tracks.isEmpty else { throw .noUsableAudio }
         let removeEcho = echo.affected
         let hints = await transcriptionHints()
         var finalTracks = tracks
         var removal: RemovedLevels?
         let results: [Track: Result<[TranscriptSegment], TranscriptionError>]
+        let gaps: [Track: [Range<Double>]]
         do {
             let requested = ContinuousClock.now
             let (wait, recognition) = try await deps.gate.withPermit(.transcriptionModel) {
@@ -84,6 +85,7 @@ extension JobRunner {
             }
             stages["recognition"] = max(0, recognitionTime)
             results = batch.results
+            gaps = batch.gaps
             stages["asrWait"] = wait.inSeconds
             if let timings = batch.timings {
                 workerPeak = timings.workerPeakBytes
@@ -95,22 +97,32 @@ extension JobRunner {
             throw .cancelled
         } catch is CancellationError {
             throw .cancelled
+        } catch let error as TranscriptionError {
+            throw .transcription(error)
         } catch {
-            throw .transcription(String(describing: error))
+            throw .transcription(.modelLoadFailed(String(describing: error)))
         }
         var segments: [Track: [TranscriptSegment]] = [:]
+        var losses: [TranscriptionLoss] = []
         for track in tracks.map(\.track) {
             switch results[track] {
             case .success(let lines)?:
                 segments[track] = lines
+                if let ranges = gaps[track], !ranges.isEmpty {
+                    // マイク側は、行と同じく会議の時刻に合わせる。
+                    let shift = track == .local ? delay : 0
+                    losses.append(
+                        .part(track, ranges.map { max(0, $0.lowerBound + shift)..<max(0, $0.upperBound + shift) }))
+                }
             case .failure(.cancelled)?:
                 throw .cancelled
             case .failure?, nil:
                 // 片方が失敗したら、その音声だけを外して続ける。
-                warnings.append("Transcription of the \(track.rawValue) track failed")
+                losses.append(.whole(track))
             }
         }
-        guard !segments.isEmpty else { throw .transcription("all tracks failed") }
+        warnings += losses.map(\.warning)
+        guard !segments.isEmpty else { throw .nothingTranscribed }
         if let remote = segments[.remote], let local = segments[.local] {
             let (kept, echoed) = EchoedLines(remote: remote, micDelay: delay, removal: removal).split(local)
             if !echoed.isEmpty {
@@ -120,7 +132,7 @@ extension JobRunner {
                 logger.info("echoed_lines count=\(echoed.count, privacy: .public)")
             }
         }
-        return (segments, finalTracks)
+        return (segments, finalTracks, losses)
     }
 
     func merge(_ transcribed: [Track: [TranscriptSegment]], micDelay: Double, micLabel: String)

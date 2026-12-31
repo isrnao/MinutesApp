@@ -57,7 +57,7 @@ import Testing
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let speakers = directory.appendingPathComponent("speakers.json")
         let timing = directory.appendingPathComponent("stage_timing.jsonl")
-        try await SpeakerStore(url: speakers).save([KnownVoice(name: "佐藤")])
+        try await VoiceStore(url: speakers).save([KnownVoice(name: "佐藤")])
         try Data("{}\n".utf8).write(to: timing)
         // 読むだけなら、前の名前のまま使う（動いているほかの版のファイルを動かさない）。
         #expect(try await PipelineConfiguration.speakers(in: directory).load().map(\.name) == ["佐藤"])
@@ -71,7 +71,7 @@ import Testing
             Set(try FileManager.default.contentsOfDirectory(atPath: directory.path))
                 == ["voices.json", "processing_times.jsonl"])
         // 今のファイルがあれば、前の名前のファイルで上書きしない。
-        try await SpeakerStore(url: speakers).save([KnownVoice(name: "田中")])
+        try await VoiceStore(url: speakers).save([KnownVoice(name: "田中")])
         PipelineConfiguration.renameFormerDataFiles(in: directory)
         #expect(try await PipelineConfiguration.speakers(in: directory).load().map(\.name) == ["佐藤"])
         #expect(FileManager.default.fileExists(atPath: speakers.path))
@@ -107,6 +107,53 @@ import Testing
         for files in [live, locked, other] {
             #expect(!FileManager.default.fileExists(atPath: files.mix.path))
         }
+    }
+
+    @Test func setupFailuresAreDistinguishedAndDoNotLeaveAMarker() throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        guard #available(macOS 14.2, *) else { return }
+
+        let folderBlock = directory.appendingPathComponent("blocked")
+        try Data("x".utf8).write(to: folderBlock)
+        #expect(throws: CaptureError.folderUnavailable) {
+            try RecordingSession(
+                id: UUID(), directory: folderBlock, name: "folder", title: "会議", appName: "架空",
+                target: .outputs([1]), startedAt: Date())
+        }
+
+        let markerName = "marker"
+        let markerFiles = RecordingFiles(directory: directory, name: markerName)
+        try FileManager.default.createDirectory(at: markerFiles.marker, withIntermediateDirectories: true)
+        #expect(throws: CaptureError.markerUnwritable) {
+            try RecordingSession(
+                id: UUID(), directory: directory, name: markerName, title: "会議", appName: "架空",
+                target: .outputs([1]), startedAt: Date())
+        }
+        #expect(!FileManager.default.fileExists(atPath: markerFiles.app.path))
+
+        let lockName = "lock"
+        let lockFiles = RecordingFiles(directory: directory, name: lockName)
+        #expect(throws: CaptureError.lockUnavailable) {
+            try RecordingSession(
+                id: UUID(), directory: directory, name: lockName, title: "会議", appName: "架空",
+                target: .outputs([1]), startedAt: Date(), openLease: { _ in nil })
+        }
+        #expect(!FileManager.default.fileExists(atPath: lockFiles.marker.path))
+        #expect(!FileManager.default.fileExists(atPath: lockFiles.app.path))
+
+        let wavName = "wav"
+        let wavFiles = RecordingFiles(directory: directory, name: wavName)
+        try FileManager.default.createDirectory(at: wavFiles.app, withIntermediateDirectories: true)
+        #expect(throws: CaptureError.wavUnwritable) {
+            try RecordingSession(
+                id: UUID(), directory: directory, name: wavName, title: "会議", appName: "架空",
+                target: .outputs([1]), startedAt: Date())
+        }
+        #expect(!FileManager.default.fileExists(atPath: wavFiles.marker.path))
+        #expect(!FileManager.default.fileExists(atPath: wavFiles.mic.path))
+
+        #expect(RecordingRecovery.recover(in: directory).isEmpty)
     }
 
     @Test func micStartingFirstPadsTheAppTrack() throws {

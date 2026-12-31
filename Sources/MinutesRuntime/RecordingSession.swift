@@ -8,7 +8,7 @@ package struct FinishedRecording: Sendable, Equatable {
     package var id: UUID
     package var files: RecordingFiles
     package var metadata: RecordingMetadata
-    package var warnings: [String]
+    package var warnings: [MeetingWarning]
 
     /// キュー保存と目印解除の間で落ちても、同じ ID のジョブを再利用する。
     package func enqueue(in queue: JobQueue, settings: JobSettings? = nil) async -> Bool {
@@ -43,12 +43,13 @@ package final class RecordingSession: Sendable {
     private let appWriter: StreamingWAVWriter
     private let micWriter: StreamingWAVWriter
     private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "recording")
-    package let startWarnings: [String]
+    package let startWarnings: [MeetingWarning]
 
     /// 録音を始める。
     package init(
         id: UUID, directory: URL, name: String, title: String, appName: String, target: ProcessSelection.Target,
-        startedAt: Date
+        startedAt: Date,
+        openLease: (URL) throws -> FileLease? = { try FileLease(at: $0, create: false) }
     ) throws(CaptureError) {
         let files = RecordingFiles(directory: directory, name: name)
         self.id = id
@@ -56,25 +57,35 @@ package final class RecordingSession: Sendable {
         self.title = title
         self.appName = appName
         self.startedAt = startedAt
+        // この初期化で作ったファイル。名前に録音の ID が入るので、ほかの録音のファイルとは重ならない。
+        var created: [URL] = []
+        func abandon(_ reason: CaptureError) -> CaptureError {
+            for url in created { try? FileManager.default.removeItem(at: url) }
+            return reason
+        }
+        do { try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true) } catch {
+            throw .folderUnavailable
+        }
+        do { try SecureFile.write(Data(id.uuidString.utf8), to: files.marker) } catch { throw .markerUnwritable }
+        created.append(files.marker)
+        guard let lease = try? openLease(files.marker) else { throw abandon(.lockUnavailable) }
+        markerLease = lease
         do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try SecureFile.write(Data(id.uuidString.utf8), to: files.marker)
-            guard let lease = try FileLease(at: files.marker, create: false) else {
-                throw CaptureError.unsupportedFormat
-            }
-            markerLease = lease
+            // 見出しまで書けずに落ちても、作りかけの WAV を残さない。
+            created.append(files.app)
             appWriter = try StreamingWAVWriter(url: files.app)
+            created.append(files.mic)
             micWriter = try StreamingWAVWriter(url: files.mic)
         } catch {
-            throw .unsupportedFormat
+            throw abandon(.wavUnwritable)
         }
-        var warnings: [String] = []
+        var warnings: [MeetingWarning] = []
         let mic = MicCapture(writer: micWriter)
         do throws(CaptureError) {
             try mic.start()
             self.mic = mic
         } catch {
-            warnings.append("Microphone could not be opened — recording the meeting app only")
+            warnings.append(.microphoneUnavailable)
             self.mic = nil
         }
         tap = ProcessTapCapture(pids: target.pids, writer: appWriter)
@@ -101,6 +112,12 @@ package final class RecordingSession: Sendable {
     /// 相手の音が一度でも届いたか。
     package var hasMeetingAudio: Bool { tap.hasSound }
 
+    /// 相手側の作り直しを打ち切ったままか。
+    package var meetingAudioCaptureLost: Bool { tap.rebuildGaveUp }
+
+    /// マイクの作り直しを打ち切ったままか。マイクを開けなかった録音では false。
+    package var microphoneCaptureLost: Bool { mic?.rebuildGaveUp ?? false }
+
     /// 止めて、録った音を残さない（自動で始まった録音を、利用者がすぐに断ったとき）。
     package func discard() {
         mic?.stop()
@@ -116,18 +133,20 @@ package final class RecordingSession: Sendable {
         var warnings = startWarnings
         mic?.stop()
         tap.stop()
-        if mic?.finishWriting() == false { warnings.append("Microphone recording lost audio during writing") }
-        if !tap.finishWriting() { warnings.append("Meeting app recording lost audio during writing") }
+        if mic?.finishWriting() == false { warnings.append(.microphoneAudioLost) }
+        if !tap.finishWriting() { warnings.append(.otherSideAudioLost) }
         let appStart = tap.firstBufferTime
         let micStart = mic?.firstBufferTime
         for writer in [appWriter, micWriter] {
             do { try writer.close() } catch {
-                warnings.append("Recording file could not be finalized")
+                warnings.append(.recordingNotFinalized)
             }
         }
         // 片方だけ長く無音なら、処理の記録に残す。
-        if tap.longestSilenceSeconds >= 60 { warnings.append("The meeting app audio was silent for over 60 seconds") }
-        if let mic, mic.longestSilenceSeconds >= 60 { warnings.append("The microphone was silent for over 60 seconds") }
+        if tap.longestSilenceSeconds >= 60 { warnings.append(.otherSideSilent) }
+        if let mic, mic.longestSilenceSeconds >= 60 { warnings.append(.microphoneSilent) }
+        if tap.rebuildInterrupted { warnings.append(.otherSideRebuildFailed) }
+        if mic?.rebuildInterrupted == true { warnings.append(.microphoneRebuildFailed) }
 
         // ずれ = マイク − 相手側。両方の最初のバッファーが取れたときだけ測る。
         var micDelay = 0.0
@@ -142,7 +161,7 @@ package final class RecordingSession: Sendable {
             try metadata.write(to: files.meta)
             try RecordingRecovery.writeMix(files: files, micDelay: micDelay)
         } catch {
-            warnings.append("Mix or metadata could not be written")
+            warnings.append(.mixNotWritten)
             logger.error("recording_finish_failed")
         }
         return FinishedRecording(id: id, files: files, metadata: metadata, warnings: warnings)
@@ -217,7 +236,7 @@ package enum RecordingRecovery {
                 return nil
             }
             return FinishedRecording(
-                id: id, files: files, metadata: metadata, warnings: ["Recovered after an unexpected stop"])
+                id: id, files: files, metadata: metadata, warnings: [.recoveredRecording])
         }
         return Scan(recordings: recordings, deferred: deferred)
     }

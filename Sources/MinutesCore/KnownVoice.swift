@@ -1,13 +1,13 @@
 import Foundation
 
 /// 名前を付けた人の声（`voices.json` の 1 件）。
-public struct KnownVoice: Sendable, Equatable {
+package struct KnownVoice: Sendable, Equatable {
     /// 話した時間が十分だった声の平均と、その件数。
-    public struct Average: Sendable, Equatable {
-        public var vector: [Float]
-        public var count: Int
+    package struct Average: Sendable, Equatable {
+        package var vector: [Float]
+        package var count: Int
 
-        public init(_ vector: [Float], count: Int = 1) {
+        package init(_ vector: [Float], count: Int = 1) {
             self.vector = vector
             self.count = count
         }
@@ -38,18 +38,18 @@ public struct KnownVoice: Sendable, Equatable {
         embeddings.contains { $0.count == Self.currentDimension } || average?.vector.count == Self.currentDimension
     }
 
-    public var name: String
+    package var name: String
     /// 最近の声。`Tuning.maxRecentVoiceSamples` 件まで、古い順。
-    public var embeddings: [[Float]]
-    public var average: Average?
-    public var lastUsed: Date?
-    public var useCount: Int
+    package var embeddings: [[Float]]
+    package var average: Average?
+    package var lastUsed: Date?
+    package var useCount: Int
     /// 試験のために乱数の声で作った項目。照合には使わない。
-    public var isSynthetic: Bool
+    package var isSynthetic: Bool
     /// 声と同じ書き込みで確定する。仕上げ中に落ちて同じ会議を再開したときの二重反映を防ぐ。
     package var learningJobIDs: [UUID] = []
 
-    public init(
+    package init(
         name: String, embeddings: [[Float]] = [], average: Average? = nil, lastUsed: Date? = nil, useCount: Int = 0,
         isSynthetic: Bool = false
     ) {
@@ -94,7 +94,7 @@ extension KnownVoice: Codable {
         var isSynthetic: Bool?
     }
 
-    public init(from decoder: any Decoder) throws {
+    package init(from decoder: any Decoder) throws {
         let record = try Record(from: decoder)
         self.init(
             name: record.name,
@@ -105,7 +105,7 @@ extension KnownVoice: Codable {
     }
 
     /// 0・false・空は書かない。
-    public func encode(to encoder: any Encoder) throws {
+    package func encode(to encoder: any Encoder) throws {
         let count = average?.count ?? 0
         try Record(
             name: name, embeddings: embeddings, centroid: average?.vector,
@@ -117,9 +117,9 @@ extension KnownVoice: Codable {
 
 extension [KnownVoice] {
     /// `voices.json` の中身を読む。日付は 2001-01-01 からの秒数。
-    public static func decodeSpeakersFile(_ data: Data) throws -> [KnownVoice] {
+    package static func decodeSpeakersFile(_ data: Data) throws -> [KnownVoice] {
         try JSONDecoder().decode(Self.self, from: data)
     }
 
-    public func encodedSpeakersFile() throws -> Data { try JSONEncoder().encode(self) }
+    package func encodedSpeakersFile() throws -> Data { try JSONEncoder().encode(self) }
 }

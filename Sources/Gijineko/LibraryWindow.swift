@@ -34,14 +34,14 @@ final class LibraryWindowController: NSObject, NSWindowDelegate {
         loading?.cancel()
         // 投げたままにする Task: このウインドウが持ち、別の議事録を開くか閉じたら取り消す。
         loading = Task { [weak self] in
-            let preview = await MinutesPreview.read(url)
+            let loaded = await MinutesPreview.read(url)
             guard let self, !Task.isCancelled else { return }
             self.loading = nil
-            guard let preview else {
+            guard let loaded else {
                 NSWorkspace.shared.activateFileViewerSelecting([url])
                 return
             }
-            self.model.open(preview, at: url)
+            self.model.open(loaded, at: url)
             self.show(Self.documentSize)
         }
     }

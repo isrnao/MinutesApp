@@ -30,7 +30,7 @@ package actor JobQueue {
     package static let keptFinishedJobs = 200
 
     private let store: JobQueueStore
-    private let runner: JobRunner
+    private var runner: JobRunner
     private let clock: any Clock<Duration>
     private let now: @Sendable () -> Date
     private let namingTimeout: Duration
@@ -173,6 +173,11 @@ package actor JobQueue {
         }
     }
 
+    /// 動いている処理は止めず、保存先が使えなくなったときの退避先だけを替える。
+    package func setFallbackOutput(_ root: URL) {
+        runner.setFallbackOutput(root)
+    }
+
     package func stop() {
         suspended = true
         worker?.cancel()
@@ -241,16 +246,9 @@ package actor JobQueue {
                     continuation.yield(.namingRequested(analyzed))
                 }
             case .failure(let failure):
-                let report = JobReport(
-                    jobID: spec.id, name: spec.basename(), state: "error", error: String(describing: failure),
-                    warnings: spec.recordingWarnings ?? [], transcriptPath: nil, protocolPath: nil, echo: .notMeasured,
-                    viability: nil,
-                    stages: [:],
-                    peakFootprintBytes: nil)
+                let report = runner.failedReport(spec, failure)
                 entries[index].report = report
-                guard transition(index, .stageFailed(.transcribing, reason: String(describing: failure))) else {
-                    return
-                }
+                guard transition(index, .analysisFailed(reason: String(describing: failure))) else { return }
                 continuation.yield(.finished(report))
             }
         case .finish(let analyzed, let decision):
@@ -352,6 +350,9 @@ package actor JobQueue {
         if entry.state == .waiting {
             entry.analyzed = nil
             entry.decision = nil
+        } else if let analyzed = entry.analyzed {
+            entry.analyzed?.naming = analyzed.naming?.relabeled(analyzed.plan.currentLabel)
+            entry.decision = entry.decision?.relabeled(analyzed.plan.currentLabel)
         }
         return entry
     }

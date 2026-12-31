@@ -43,12 +43,13 @@ func runJob(_ arguments: [String], bench: Bool) async {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         if let data = try? encoder.encode(report) { print(String(decoding: data, as: UTF8.self)) }
     } else {
-        print("\(report.state): \(report.name)")
+        print("\(report.state.rawValue): \(report.name)")
+        if let reason = report.failureMessage { print("理由: \(reason)") }
         if let path = report.protocolPath { print("議事録: \(path)") }
         if let path = report.transcriptPath { print("文字起こし: \(path)") }
-        for warning in report.warnings { print("警告: \(warning)") }
+        for warning in report.warnings { print("警告: \(warning.message)") }
     }
-    if report.state != "done" { exit(1) }
+    if report.state != .done { exit(1) }
 }
 
 let arguments = Array(CommandLine.arguments.dropFirst())

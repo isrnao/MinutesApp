@@ -1,11 +1,11 @@
 /// 名前の決まっていない話者の呼び名。画面・文字起こし・議事録に、このまま出る。
-public enum SpeakerLabel {
+package enum SpeakerLabel {
     /// 話者を区別できないときの、マイク側の行の話者名（設定で変えられる）。
-    public static let ownSide = "自分"
+    package static let ownSide = "自分"
     /// 話者を区別できないときの、相手側の行の話者名。
-    public static let otherSide = "相手側"
+    package static let otherSide = "相手側"
     /// 話者の区間が 1 つも無いときの話者名。
-    public static let unidentified = "話者不明"
+    package static let unidentified = "話者不明"
 
     /// 話者分離の番号（0 から）の呼び名。「話者1」から始める。
     package static func numbered(_ index: Int) -> String { "話者\(index + 1)" }
@@ -29,7 +29,7 @@ public enum SpeakerLabel {
 
     /// 前の版が付けた番号の呼び名（`R_SPEAKER_0` など）を、今の呼び名に直す。それ以外はそのまま返す。
     /// 名前の確認を待つ間にアプリを更新した会議と、コマンド版の引数に使う。
-    public static func current(_ label: String) -> String {
+    package static func current(_ label: String) -> String {
         guard let match = label.wholeMatch(of: /(?:([RM])_)?SPEAKER_(\d{1,4})/), let index = Int(match.2) else {
             return label
         }

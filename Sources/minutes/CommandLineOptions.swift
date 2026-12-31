@@ -2,7 +2,62 @@ import Foundation
 import MinutesCore
 import MinutesPipeline
 
-/// `minutes run`・`minutes bench` の引数（依存を増やさないよう、自分で読む）。
+enum ArgumentError: Error, CustomStringConvertible {
+    case missing(String)
+    case invalid(String)
+    case unknown(String)
+
+    var description: String {
+        switch self {
+        case .missing(let name): "\(name) が要ります。"
+        case .invalid(let name): "\(name) の値が読めません。"
+        case .unknown(let name): "\(name) という指定はありません。"
+        }
+    }
+}
+
+/// `--名前 値` と `--名前` の並び（依存を増やさないよう、自分で読む）。
+/// 値の書き忘れで次の指定を値にしたり、二度書いた片方を黙って捨てたりしないよう、どちらも断る。
+struct CommandArguments {
+    private var values: [String: String] = [:]
+    private var flags: Set<String> = []
+
+    init(_ arguments: [String], keys: Set<String>, flags known: Set<String>) throws(ArgumentError) {
+        var remaining = arguments[...]
+        while let key = remaining.popFirst() {
+            if known.contains(key) {
+                flags.insert(key)
+                continue
+            }
+            guard keys.contains(key) else { throw .unknown(key) }
+            guard values[key] == nil, let value = remaining.popFirst(), !value.isEmpty, !value.hasPrefix("--") else {
+                throw .invalid(key)
+            }
+            values[key] = value
+        }
+    }
+
+    subscript(_ key: String) -> String? { values[key] }
+
+    func has(_ flag: String) -> Bool { flags.contains(flag) }
+
+    func url(_ key: String) -> URL? {
+        values[key].map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath) }
+    }
+
+    func required(_ key: String) throws(ArgumentError) -> URL {
+        guard let url = url(key) else { throw .missing(key) }
+        return url
+    }
+
+    func date(_ key: String) throws(ArgumentError) -> Date? {
+        guard let text = values[key] else { return nil }
+        guard let date = ISO8601DateFormatter().date(from: text) else { throw .invalid(key) }
+        return date
+    }
+}
+
+/// `minutes run`・`minutes bench` の引数。
 struct RunOptions {
     var audio: JobSpec.Audio
     var title: String
@@ -40,52 +95,23 @@ struct RunOptions {
         入力の音声は動かさない。出力は <出力フォルダ>/議事録/ に書く。
         """
 
-    enum ParseError: Error, CustomStringConvertible {
-        case missing(String)
-        case invalid(String)
-
-        var description: String {
-            switch self {
-            case .missing(let name): "\(name) が要ります。"
-            case .invalid(let name): "\(name) の値が読めません。"
-            }
-        }
-    }
-
     private static let valueKeys: Set<String> = [
         "--audio", "--app", "--mic", "--mic-delay", "--meta", "--out", "--title", "--date", "--names", "--data",
         "--template", "--exclude", "--models",
     ]
 
-    static func parse(_ arguments: [String]) throws(ParseError) -> RunOptions {
-        var values: [String: String] = [:]
-        var flags: Set<String> = []
-        var index = 0
-        while index < arguments.count {
-            let key = arguments[index]
-            switch key {
-            case "--learn", "--json", "--no-mic":
-                flags.insert(key)
-                index += 1
-            default:
-                guard valueKeys.contains(key), index + 1 < arguments.count else { throw .invalid(key) }
-                values[key] = arguments[index + 1]
-                index += 2
-            }
-        }
-        func url(_ key: String) -> URL? {
-            values[key].map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath) }
-        }
+    static func parse(_ arguments: [String]) throws(ArgumentError) -> RunOptions {
+        let values = try CommandArguments(arguments, keys: valueKeys, flags: ["--learn", "--json", "--no-mic"])
 
         let audio: JobSpec.Audio
         var title = values["--title"]
         var meetingStart: Date?
-        if let single = url("--audio") {
+        if let single = values.url("--audio") {
             audio = .single(single)
             title = title ?? single.deletingPathExtension().lastPathComponent
-        } else if let app = url("--app"), let mic = url("--mic") {
+        } else if let app = values.url("--app"), let mic = values.url("--mic") {
             var delay = 0.0
-            if let meta = url("--meta") {
+            if let meta = values.url("--meta") {
                 guard let recording = RecordingMetadata(contentsOf: meta) else { throw .invalid("--meta") }
                 delay = recording.micDelaySeconds
                 title = title ?? recording.title
@@ -103,11 +129,8 @@ struct RunOptions {
         } else {
             throw .missing("--audio か --app と --mic")
         }
-        if let text = values["--date"] {
-            guard let date = ISO8601DateFormatter().date(from: text) else { throw .invalid("--date") }
-            meetingStart = date
-        }
-        guard let output = url("--out") else { throw .missing("--out") }
+        meetingStart = try values.date("--date") ?? meetingStart
+        let output = try values.required("--out")
         var names: [String: String] = [:]
         if let text = values["--names"] {
             for pair in text.split(separator: ",") {
@@ -118,14 +141,13 @@ struct RunOptions {
         }
         var options = RunOptions(
             audio: audio, title: title ?? "会議", meetingStart: meetingStart, names: names,
-            learn: flags.contains("--learn"), outputRoot: output, dataDirectory: url("--data"),
-            templateURL: url("--template"), json: flags.contains("--json"))
+            learn: values.has("--learn"), outputRoot: output, dataDirectory: values.url("--data"),
+            templateURL: values.url("--template"), json: values.has("--json"))
         if let text = values["--exclude"] {
             options.excluded = Set(text.split(separator: ",").map { SpeakerLabel.current(String($0)) })
         }
-        options.modelRoot = url("--models")
-        options.includeMicrophone = !flags.contains("--no-mic")
+        options.modelRoot = values.url("--models")
+        options.includeMicrophone = !values.has("--no-mic")
         return options
     }
-
 }

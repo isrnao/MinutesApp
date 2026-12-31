@@ -1,5 +1,6 @@
 import Foundation
 import MinutesCore
+import os
 
 /// 受け取り側は ioQueue だけ。書き込みと WAV の同期は別の直列キューで順に行う。
 /// stop で受け取りを止めた後に drain してから、呼び出し元が WAV を閉じる。
@@ -11,7 +12,10 @@ final class CaptureOutput: @unchecked Sendable {
 
     private var gapFiller = TimelineGapFiller(sampleRate: ModelAudio.sampleRate)
     private var pendingSilence = 0
-    private var overflowed = false
+    /// 変換に失敗した末尾。次の成功か drain で、穴埋めと同じ規則で無音にする。
+    private var pendingDropEnd: Double?
+    /// あふれたか変換に失敗して、無音に替えた所がある。
+    private var lostAudio = false
     private var silentFrames = 0
     private var maxSilentFrames = 0
     /// 無音でない音を一度でも受け取ったか。
@@ -30,6 +34,7 @@ final class CaptureOutput: @unchecked Sendable {
 
     func receive(_ samples: [Float], at time: Double) {
         guard !samples.isEmpty else { return }
+        pendingDropEnd = nil
         if samples.allSatisfy({ $0 == 0 }) {
             silentFrames += samples.count
             maxSilentFrames = max(maxSilentFrames, silentFrames)
@@ -41,7 +46,7 @@ final class CaptureOutput: @unchecked Sendable {
         // ストレージの停止時も受け取りは待たせず、失った分を無音にして時刻を保つ。
         guard slots.wait(timeout: .now()) == .success else {
             pendingSilence += samples.count
-            overflowed = true
+            lostAudio = true
             return
         }
         let pad = pendingSilence
@@ -57,19 +62,43 @@ final class CaptureOutput: @unchecked Sendable {
         }
     }
 
-    /// 最後のバッファーがあふれた場合も末尾の無音を書き切る。
+    /// 変換に失敗したバッファー。正常な出力待ちとは分け、落ちた分は穴埋めに任せる。
+    func receiveDropped(frames: Int, at time: Double) {
+        guard frames > 0 else { return }
+        gapFiller.noteStartIfNeeded(time)
+        lostAudio = true
+        pendingDropEnd = time + Double(frames) / Double(ModelAudio.sampleRate)
+    }
+
+    /// 最後のバッファーがあふれた場合も末尾の無音を書き切る。変換失敗の末尾もここで埋める。
     func drain() -> Bool {
-        queue.sync {
+        if let end = pendingDropEnd {
+            pendingSilence += gapFiller.framesToPad(beforeBufferAt: end, frames: 0)
+            pendingDropEnd = nil
+        }
+        return queue.sync {
             do { try writer.appendSilence(frames: pendingSilence) } catch { writeFailed = true }
             pendingSilence = 0
-            return !writeFailed && !overflowed
+            return !writeFailed && !lostAudio
         }
     }
 }
 
 /// controlQueue 上だけで使う。別の再構築や停止が先に入ったら古い再試行を無効にする。
+/// 打ち切りの記録だけは、ほかのスレッドからも読める。
 final class CaptureRetry: @unchecked Sendable {
+    private struct Outcome {
+        var gaveUp = false
+        var interrupted = false
+    }
+
     private var generation = 0
+    private let outcome = OSAllocatedUnfairLock(initialState: Outcome())
+
+    /// 打ち切ったまま、作り直せていないか。
+    var gaveUp: Bool { outcome.withLock { $0.gaveUp } }
+    /// 一度でも打ち切ったか。そのあと作り直せても、間の音は欠けている。
+    var interrupted: Bool { outcome.withLock { $0.interrupted } }
 
     func cancel() { generation += 1 }
 
@@ -82,8 +111,14 @@ final class CaptureRetry: @unchecked Sendable {
         let current = generation
         @Sendable func attempt(_ remaining: ArraySlice<Double>) {
             guard generation == current else { return }
-            do { try build() } catch {
+            do {
+                try build()
+                guard generation == current else { return }
+                outcome.withLock { $0.gaveUp = false }
+            } catch {
+                guard generation == current else { return }
                 guard let delay = remaining.first else {
+                    outcome.withLock { $0 = Outcome(gaveUp: true, interrupted: true) }
                     failed()
                     return
                 }

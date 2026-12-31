@@ -8,8 +8,8 @@ package struct PipelineDependencies: Sendable {
     package var transcriptionEngine: String
     package var diarizer: any Diarizing
     package var writer: (any MinutesWriting)?
-    package var speakers: SpeakerStore
-    package var timing: StageTimingLog
+    package var speakers: VoiceStore
+    package var timing: ProcessingTimeLog
     package var output: OutputFolder
     package var gate: HeavyWorkGate
     /// 議事録のテンプレート（`templates/ja_v4.md` の中身）。
@@ -41,8 +41,8 @@ package struct PipelineDependencies: Sendable {
         transcriptionEngine: String = "unknown",
         diarizer: any Diarizing,
         writer: (any MinutesWriting)?,
-        speakers: SpeakerStore,
-        timing: StageTimingLog,
+        speakers: VoiceStore,
+        timing: ProcessingTimeLog,
         output: OutputFolder,
         gate: HeavyWorkGate,
         template: String,

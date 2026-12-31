@@ -10,7 +10,7 @@ import Observation
 final class ProcessingMonitor {
     /// メニューに出す文。文が変わったときだけ書き換え、開いているメニューを 2 秒ごとに作り直さない。
     private(set) var summary = ProcessingSummary(progress: nil, queued: 0, awaitingNames: 0, busy: false)
-    /// 動いているジョブの進み具合（アイコンの円）。話者の確認を待っているだけなら nil。
+    /// 動いているジョブの進み具合（アイコンの絵）。話者の確認を待っているだけなら nil。
     private(set) var progress: ProcessingProgress?
     /// 話者の確認を待っている会議の数。
     private(set) var awaitingNames = 0
@@ -28,7 +28,7 @@ final class ProcessingMonitor {
     func reloadEstimator(from directory: URL) async {
         let url = PipelineConfiguration.stageTimingURL(in: directory)
         let samples = await Task.detached(priority: .utility) {
-            StageTimingLog.samples(StageTimingLog.read(url))
+            ProcessingTimeLog.samples(ProcessingTimeLog.read(url))
         }.value
         estimator = ProcessingEstimator(history: samples)
     }

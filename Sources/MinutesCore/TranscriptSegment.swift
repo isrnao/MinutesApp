@@ -1,16 +1,16 @@
 import Foundation
 
 /// 文字起こしの 1 行。時刻は音声の頭からの秒（`Tuning` の説明を参照）。
-public struct TranscriptSegment: Sendable, Equatable, Codable {
-    public var start: Double
-    public var end: Double
-    public var text: String
+package struct TranscriptSegment: Sendable, Equatable, Codable {
+    package var start: Double
+    package var end: Double
+    package var text: String
     /// 話者のラベルか名前。空なら話者なしで書く。
-    public var speaker: String
+    package var speaker: String
     /// 音源は表示名と独立させる。旧形式の保存済み行では nil。
     package var track: Track?
 
-    public init(start: Double, end: Double, text: String, speaker: String = "") {
+    package init(start: Double, end: Double, text: String, speaker: String = "") {
         self.start = start
         self.end = end
         self.text = text
@@ -25,14 +25,17 @@ public struct TranscriptSegment: Sendable, Equatable, Codable {
     }
 
     /// `[MM:SS]`。1 時間以上は `[H:MM:SS]`。秒は切り捨て。
-    package var formattedTimestamp: String {
-        let total = Int(start)
+    package var formattedTimestamp: String { "[\(Self.clock(start))]" }
+
+    /// `MM:SS`。1 時間以上は `H:MM:SS`。秒は切り捨て。
+    package static func clock(_ time: Double) -> String {
+        let total = Int(time)
         let hours = total / 3600
         let minutes = (total % 3600) / 60
         let seconds = total % 60
         return hours > 0
-            ? String(format: "[%d:%02d:%02d]", hours, minutes, seconds)
-            : String(format: "[%02d:%02d]", minutes, seconds)
+            ? String(format: "%d:%02d:%02d", hours, minutes, seconds)
+            : String(format: "%02d:%02d", minutes, seconds)
     }
 
     /// `[MM:SS] 話者: 本文`。話者が空なら `[MM:SS] 本文`。

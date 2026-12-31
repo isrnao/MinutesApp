@@ -20,6 +20,8 @@ import os
     @MainActor final class Rig {
         let box: SampleFolder
         let scans = Counter()
+        /// 読み終えた本文の数。
+        let reads = Counter()
         let model: LibraryModel
         let engine = FakeEngine()
         let watches = FakeWatches()
@@ -33,7 +35,7 @@ import os
 
         init(
             failing: String? = nil, unplayable: [MeetingFileKind: AudioProblem] = [:],
-            scanGate: TestGate = TestGate(open: true)
+            scanGate: TestGate = TestGate(open: true), slow: (title: String, gate: TestGate)? = nil
         ) throws {
             box = try SampleFolder()
             let trashFolder = box.root.appendingPathComponent("trash")
@@ -44,6 +46,11 @@ import os
                 scans.add()
                 await scanGate.wait()
                 return try await LibraryIO.run { try MeetingLibrary(root: root).scan(isCancelled: $0) }
+            }
+            environment.read = { [reads] url, kind in
+                if let slow, url.lastPathComponent.contains(slow.title) { await slow.gate.wait() }
+                defer { reads.add() }
+                return await MinutesPreview.read(url, as: kind)
             }
             environment.execute = { root, plan in
                 MeetingTrash(library: MeetingLibrary(root: root)) { url in
@@ -271,6 +278,26 @@ import os
         try await waitUntil { rig.model.listing == .ready }
         try await Task.sleep(for: .milliseconds(50))
         #expect(rig.model.meetings.map(\.title) == ["今の保存先"])
+    }
+
+    /// 別の会議を選び直したら、先に始めて遅れた本文で上書きしない。
+    @Test func lateDocumentOfTheFormerSelectionIsDropped() async throws {
+        let gate = TestGate()
+        let rig = try Rig(slow: ("遅い", gate))
+        defer { rig.box.remove() }
+        let slow = try rig.box.add("遅い", minute: 1)
+        let fast = try rig.box.add("速い", minute: 5)
+        try await rig.openList()
+        try await rig.loaded()
+        rig.model.selection = try #require(rig.model.meetings.first { $0.name.text == slow }).id
+        #expect(rig.text == nil)
+        try await rig.select(fast)
+        #expect(rig.text?.hasPrefix("速い") == true)
+        await gate.open()
+        try await waitUntil { rig.reads.value == 3 }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(rig.text?.hasPrefix("速い") == true)
+        #expect(rig.model.meeting?.name.text == fast)
     }
 
     @Test func nearbyRefreshesAreCombined() async throws {

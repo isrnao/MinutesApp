@@ -87,10 +87,13 @@ package struct OutputFolder: Sendable {
         return url
     }
 
+    /// 議事録に付ける、文字起こしの全文の見出し。
+    static let transcriptHeading = "## 文字起こし全文"
+    /// 前の版の見出し。読むだけ。
+    static let formerTranscriptHeading = "## Full Transcript"
     /// 議事録の本文と、後ろに付ける文字起こしの全文との区切り。
-    package static let transcriptSeparator = "\n\n---\n\n## 文字起こし全文\n\n"
-    /// 前の版の区切り。
-    static let formerTranscriptSeparator = "\n\n---\n\n## Full Transcript\n\n"
+    package static let transcriptSeparator = "\n\n---\n\n\(transcriptHeading)\n\n"
+    static let formerTranscriptSeparator = "\n\n---\n\n\(formerTranscriptHeading)\n\n"
 
     /// 議事録のファイルの中の区切りの場所。前の版の議事録でも探す。
     package static func transcriptSeparator(in text: String) -> Range<String.Index>? {
@@ -180,7 +183,7 @@ package struct OutputFolder: Sendable {
 }
 
 /// 名前を付けた人の声（`voices.json`）。読み書きを 1 か所にまとめ、確定が重なっても壊さない。
-package actor SpeakerStore {
+package actor VoiceStore {
     private let url: URL
 
     package init(url: URL) {
@@ -299,7 +302,7 @@ package actor SpeakerStore {
 }
 
 /// 段階ごとの時間の記録（`processing_times.jsonl`）。本文や名前は入れない。
-package actor StageTimingLog {
+package actor ProcessingTimeLog {
     package struct Entry: Sendable, Codable, Equatable {
         package var ts: String
         package var jobID: String

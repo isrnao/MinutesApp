@@ -2,13 +2,13 @@ import FluidAudio
 import Foundation
 
 /// モデルの置き場所。専用モデルのルートから Runtime が組み立てる。
-public struct ModelLocations: Sendable, Equatable {
+package struct ModelLocations: Sendable, Equatable {
     /// Nemotron 3 のフォルダの一番上（`learnable_sil_emb.bin` と `monolithic/v2/…` がある所）。
-    public var nemotronDirectory: URL
+    package var nemotronDirectory: URL
     /// CAM++、WeSpeaker と補正係数を置くフォルダ。
-    public var voiceModel: URL
+    package var voiceModel: URL
 
-    public init(nemotronDirectory: URL, voiceModel: URL) {
+    package init(nemotronDirectory: URL, voiceModel: URL) {
         self.nemotronDirectory = nemotronDirectory
         self.voiceModel = voiceModel
     }
@@ -19,7 +19,7 @@ public struct ModelLocations: Sendable, Equatable {
         "learnable_sil_emb.bin",
     ]
 
-    public func missingNemotronFiles(fileManager: FileManager = .default) -> [String] {
+    package func missingNemotronFiles(fileManager: FileManager = .default) -> [String] {
         Self.nemotronFiles.filter {
             !fileManager.fileExists(atPath: nemotronDirectory.appendingPathComponent($0).path)
         }
@@ -30,10 +30,10 @@ public struct ModelLocations: Sendable, Equatable {
     static let weSpeaker = "wespeaker_v2.mlmodelc"
     static let calibration = "calibration.bin"
 
-    public var missingVoiceFiles: [String] {
+    package var missingVoiceFiles: [String] {
         [Self.preprocessor, Self.camp, Self.weSpeaker, Self.calibration].filter {
             !FileManager.default.isReadableFile(atPath: voiceModel.appendingPathComponent($0).path)
         }
     }
-    public var hasVoiceModel: Bool { missingVoiceFiles.isEmpty }
+    package var hasVoiceModel: Bool { missingVoiceFiles.isEmpty }
 }

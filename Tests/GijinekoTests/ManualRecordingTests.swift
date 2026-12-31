@@ -1,7 +1,8 @@
-import MinutesAudio
+import Foundation
 import Testing
 
 @testable import Gijineko
+@testable import MinutesAudio
 
 @Suite struct ManualRecordingTests {
     typealias Source = SystemSnapshotProvider.AudioSource
@@ -30,6 +31,39 @@ import Testing
         #expect(browser.target.pids == [21, 23])
     }
 
+    @Test func outputTargetsKeepEveryProcessWhenNoAudioServiceIsPresent() {
+        let kept = ProcessSelection.audioRelevant([21, 23, 24]) { pid in
+            switch pid {
+            case 21: ["--type=renderer"]
+            case 23: ["--type=gpu-process"]
+            default: ["Chromium"]
+            }
+        }
+        #expect(kept == [21, 23, 24])
+    }
+
+    @Test func unreadableArgumentsAreNotTreatedAsChromiumChildren() {
+        let kept = ProcessSelection.audioRelevant([1, 2, 3]) { pid in
+            if pid == 1 { return ["--utility-sub-type=audio.mojom.AudioService"] }
+            if pid == 2 { return nil }
+            return ["--type=renderer"]
+        }
+        #expect(kept == [1, 2])
+    }
+
+    @Test func legitimateOutputsRemainAfterChromiumFiltering() {
+        let kept = ProcessSelection.audioRelevant([10, 11, 12, 13]) { pid in
+            switch pid {
+            case 10: ["Chromium"]
+            case 11: ["--type=utility", "--utility-sub-type=audio.mojom.AudioService"]
+            case 12: ["--type=utility", "--utility-sub-type=audio.mojom.AudioService"]
+            default: ["--type=renderer"]
+            }
+        }
+        #expect(kept == [10, 11, 12])
+        #expect(ProcessSelection.Target.outputs([21, 23]).pids == [21, 23])
+    }
+
     @Test func separatePlayersWithTheSameNameAreSelectableIndividually() {
         let candidates = SystemSnapshotProvider.candidates(from: [
             Source(pid: 30, appID: nil, name: "Player", availableBeforePlayback: false, input: false, output: true),
@@ -38,5 +72,31 @@ import Testing
         #expect(Set(candidates.map(\.appID)).count == 2)
         #expect(Set(candidates.map(\.name)).count == 2)
         #expect(candidates.map(\.target) == [.outputs([30]), .outputs([31])])
+    }
+
+    /// メニューを続けて開いたとき、先に始めて遅れた一覧で、新しい一覧を上書きしない。
+    @MainActor @Test func lateCandidatesNeverReplaceNewerOnes() async throws {
+        func candidate(_ name: String) -> SystemSnapshotProvider.Candidate {
+            .init(appID: name, name: name, target: .outputs([1]))
+        }
+        let (old, new) = (candidate("前"), candidate("今"))
+        let recorder = MeetingRecorder(
+            directory: FileManager.default.temporaryDirectory, notifier: RecordingNotifier()
+        ) { _ in .failure(.noProcess) }
+        let gate = TestGate()
+        let late = LibraryModelTests.Counter()
+        recorder.readCandidates = {
+            await gate.wait()
+            late.add()
+            return [old]
+        }
+        recorder.refreshCandidates()
+        recorder.readCandidates = { [new] }
+        recorder.refreshCandidates()
+        try await waitUntil { recorder.candidates == [new] }
+        await gate.open()
+        try await waitUntil { late.value == 1 }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(recorder.candidates == [new])
     }
 }

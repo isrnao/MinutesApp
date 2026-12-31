@@ -33,7 +33,7 @@ extension JobRunner {
         async
     {
         await deps.timing.append(
-            StageTimingLog.Entry(
+            ProcessingTimeLog.Entry(
                 ts: ISO8601DateFormatter().string(from: deps.now()), jobID: spec.id.uuidString, stage: stageName,
                 wallClockSeconds: seconds, audioSeconds: audio, engine: deps.transcriptionEngine,
                 diarizerMode: "nemotron", peakFootprintBytes: Self.peak(including: workerPeak),

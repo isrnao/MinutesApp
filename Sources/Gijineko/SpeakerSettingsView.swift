@@ -3,7 +3,7 @@ import MinutesPipeline
 import SwiftUI
 
 struct SpeakerSettingsView: View {
-    let store: SpeakerStore
+    let store: VoiceStore
     let settings: AppSettings
     @Environment(\.dismiss) private var dismiss
     @State private var speakers: [KnownVoice] = []
@@ -135,7 +135,7 @@ struct SpeakerSettingsView: View {
         }
     }
 
-    private func apply(_ edit: SpeakerStore.Edit) {
+    private func apply(_ edit: VoiceStore.Edit) {
         busy = true
         Task {
             defer { busy = false }
@@ -153,7 +153,7 @@ struct SpeakerSettingsView: View {
                 draft = ""
                 speakers = updated
                 message = nil
-            } catch let error as SpeakerStore.EditError {
+            } catch let error as VoiceStore.EditError {
                 message = error.errorDescription
             } catch {
                 message = "話者を保存できません。voices.json の読み書きを確認してください。"

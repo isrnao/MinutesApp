@@ -44,7 +44,7 @@ import Testing
 
     @Test func unknownRemainingTimeIsNotInvented() {
         let unknown = ProcessingProgress(
-            step: .generatingMinutes, percent: 40, remainingMinutes: nil, overdue: false)
+            step: .generatingMinutes, remainingMinutes: nil, overdue: false)
         #expect(summary(unknown).lines == ["議事録を作成中"])
     }
 
@@ -120,7 +120,7 @@ import Testing
         #expect(icon(progress: running(.transcribing, elapsed: 0), busy: true) == .processing)
         #expect(icon(progress: running(.diarizing, elapsed: 0), busy: true) == .diarizing)
         #expect(icon(progress: running(.generatingMinutes, elapsed: 86), busy: true) == .writing)
-        let unknown = ProcessingProgress(step: .generatingMinutes, percent: 40, remainingMinutes: nil, overdue: false)
+        let unknown = ProcessingProgress(step: .generatingMinutes, remainingMinutes: nil, overdue: false)
         #expect(icon(progress: unknown) == .writing)
         #expect(icon(watching: true, busy: true) == .processing)
         let waiting = ProcessingEstimator().progress(.awaitingNames, audioSeconds: 600)

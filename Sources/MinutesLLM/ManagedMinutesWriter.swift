@@ -28,16 +28,16 @@ package struct ManagedMinutesWriter: PreparingMinutesWriter {
         self.model = model
     }
 
-    public func write(_ prompt: Prompt) async throws(WriterError) -> String {
+    package func write(_ prompt: Prompt) async throws(WriterError) -> String {
         try await writeMeasured(prompt).text
     }
 
-    public func writeMeasured(_ prompt: Prompt) async throws(WriterError) -> WrittenMinutes {
+    package func writeMeasured(_ prompt: Prompt) async throws(WriterError) -> WrittenMinutes {
         try await run(review: nil) { _ in prompt }
     }
 
     /// 判定と議事録を、1 回起動したサーバーで続けて行う。
-    public func writeMeasured(review: Prompt, then: @Sendable (String?) -> Prompt) async throws(WriterError)
+    package func writeMeasured(review: Prompt, then: @Sendable (String?) -> Prompt) async throws(WriterError)
         -> WrittenMinutes
     {
         try await run(review: review, then: then)

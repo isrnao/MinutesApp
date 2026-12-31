@@ -17,7 +17,7 @@ package enum ProcessSelection {
         package var pids: [pid_t] {
             switch self {
             case .application(let root): ProcessSelection.tapTargets(rootPID: root)
-            case .outputs(let pids): pids
+            case .outputs(let pids): ProcessSelection.audioRelevant(pids, arguments: ProcessSelection.arguments(of:))
             }
         }
     }

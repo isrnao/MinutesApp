@@ -1,12 +1,12 @@
 import Foundation
 
 /// 認識した単語の時刻。時刻は音声の頭からの秒。
-public struct WordTiming: Sendable, Equatable {
-    public var word: String
-    public var start: Double
-    public var end: Double
+package struct WordTiming: Sendable, Equatable {
+    package var word: String
+    package var start: Double
+    package var end: Double
 
-    public init(word: String, start: Double, end: Double) {
+    package init(word: String, start: Double, end: Double) {
         self.word = word
         self.start = start
         self.end = end
@@ -19,14 +19,14 @@ public struct WordTiming: Sendable, Equatable {
 /// 単語と単語の間の文字（句読点・時刻の無い語）は前の単語に付けるので、行は全文の文字をすべて持つ。
 /// 句点の後、間が `Tuning.lineMaxGap` を超える所、行が `Tuning.lineMaxDuration` を超える所で切る。
 /// 間で切るのは、認識モデルが話者の切り替わりに句点を打たない所（「…助かりますじゃあ…」）で 2 人を分けるため。
-public enum SegmentBuilder {
+package enum SegmentBuilder {
     private struct Unit {
         var text: String
         var start: Double
         var end: Double
     }
 
-    public static func segments(
+    package static func segments(
         text: String,
         words: [WordTiming],
         audioDuration: Double,

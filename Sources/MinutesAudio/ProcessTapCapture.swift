@@ -12,6 +12,14 @@ package enum CaptureError: Error, Sendable, Equatable {
     case coreAudio(OSStatus)
     case noInputDevice
     case unsupportedFormat
+    /// 録音の作業フォルダを作れない。
+    case folderUnavailable
+    /// 録音中の目印を書けない。
+    case markerUnwritable
+    /// 目印のロックを取れない。
+    case lockUnavailable
+    /// 相手側かマイクの WAV を作れない。
+    case wavUnwritable
 }
 
 /// 会議アプリの音（相手側）を、Core Audio のプロセスタップで取り、16kHz・モノラルにして WAV に書く。
@@ -47,6 +55,10 @@ package final class ProcessTapCapture: @unchecked Sendable {
     package var firstBufferTime: Double? { ioQueue.sync { output.firstBufferTime } }
     package var longestSilenceSeconds: Double { ioQueue.sync { output.longestSilenceSeconds } }
     package var hasSound: Bool { ioQueue.sync { output.hasSound } }
+    /// 作り直しを打ち切ったままか。
+    package var rebuildGaveUp: Bool { retry.gaveUp }
+    /// 録音のあいだに、作り直しを一度でも打ち切ったか。
+    package var rebuildInterrupted: Bool { retry.interrupted }
 
     package init(pids: [pid_t], writer: StreamingWAVWriter) {
         self.pids = pids
@@ -192,7 +204,14 @@ package final class ProcessTapCapture: @unchecked Sendable {
         }
         // HFP 中の誤った値を避けるため、nominal ではなく実際の値を読む。
         let rate = Self.actualSampleRate(ioAggregateID) ?? 48_000
-        output.receive(resampler.convert(mono, measuredRate: rate), at: time)
+        switch resampler.convert(mono, measuredRate: rate) {
+        case .samples(let samples):
+            output.receive(samples, at: time)
+        case .waiting:
+            break
+        case .failed(let frames):
+            output.receiveDropped(frames: frames, at: time)
+        }
     }
 
     // MARK: - 出力機器の変化

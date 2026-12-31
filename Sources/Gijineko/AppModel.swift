@@ -1,7 +1,6 @@
 import AVFoundation
 import AppKit
 import Dispatch
-import MinutesAudio
 import MinutesCore
 import MinutesPipeline
 import MinutesRuntime
@@ -11,23 +10,17 @@ import os
 /// 画面の状態と、部品のつなぎ。部品を組み立てるのはここだけ。
 @Observable
 final class AppModel {
-    enum Phase: Equatable {
-        case idle
-        case watching
-        /// `app` は録っているアプリの表示名（会議名は画面に出さない）。
-        /// `confirmingEnd` は、会議の手がかりが消えて、終わったかを確かめている間だけ true。
-        case recording(app: String, confirmingEnd: Bool)
-    }
-
     let settings: AppSettings
     let modelSettings = ModelSettings()
-    private(set) var phase: Phase = .idle
     private(set) var pendingNaming: [AnalyzedJob] = []
     private(set) var underMemoryPressure = false
     @ObservationIgnored private var memoryEvents: (any DispatchSourceMemoryPressure)?
-    /// 直すまでメニューに残す問題。
+    /// 直すまでメニューに残す、設定と順番待ちの問題。録音の問題は `recorder` が持つ。
     private var activeProblems: Set<AppProblem> = []
-    var problems: [AppProblem] { AppProblem.allCases.filter(activeProblems.contains) }
+    var problems: [AppProblem] {
+        let active = activeProblems.union(recorder.problems)
+        return AppProblem.allCases.filter(active.contains)
+    }
     /// 終わった会議の結果。
     private(set) var results = MeetingResults()
     /// 議事録の処理の進み具合（メニューとアイコン）。
@@ -36,26 +29,10 @@ final class AppModel {
 
     private var queue: JobQueue?
     @ObservationIgnored private var started = false
-    private var watcher: Task<Void, Never>?
-    private var recoveryRetry: Task<Void, Never>?
     private var eventsTask: Task<Void, Never>?
-    private var session: (any RecordingControl)?
-    private var detector = MeetingDetector()
-    private var endPolicy = MeetingEndPolicy()
-    private var activeMeeting: DetectedMeeting?
-    private(set) var recordingCandidates = SystemSnapshotProvider.recordingCandidates()
-    private var recordingAppID: String?
-    private var recordingID: UUID?
-    /// 準備を始めてから、順番待ちに入れるか破棄し終えるまでの録音。この間は、ほかの音を出さない（録音に混ざるため）。
-    /// 前の録音の仕上げの間に次の録音が始まることがあるので、集合で持つ。
-    @ObservationIgnored private var unfinishedRecordings: Set<UUID> = []
-    /// 自動で始めた録音を、取り消して破棄できる間だけ true。
-    private(set) var canDecline = false
-    /// 録音を始めたあとの見守り（取り消しの期限と、相手の音が届いているか）。
-    @ObservationIgnored private var recordingChecks: [Task<Void, Never>] = []
+    /// 会議の見張りと録音。
+    private let recorder: MeetingRecorder
     let notifier = RecordingNotifier()
-    /// 会議の手がかりが消えた時刻。途切れの長さをログに残すために使う。
-    private var signalLostAt: ContinuousClock.Instant?
     private var activity: (any NSObjectProtocol)?
     private var wakeObserver: (any NSObjectProtocol)?
     private var menuObservers: [any NSObjectProtocol] = []
@@ -67,32 +44,44 @@ final class AppModel {
     @ObservationIgnored var openSettings: () -> Void = {}
 
     private let dataDirectory: URL
-    @ObservationIgnored private let makeSession: MakeSession
     /// 用語集（画面で編集し、議事録を作るたびに読む）。
     let glossary: GlossaryStore
     private let builtInTemplate: BuiltInTemplate
     /// 標準テンプレートの編集画面の状態。
     let templateEditor: TemplateEditor
     /// 名前を付けた人の声。名前付けの候補と設定画面での編集に使う。
-    let speakers: SpeakerStore
-    private var stagingDirectory: URL { dataDirectory.appendingPathComponent("recordings-staging", isDirectory: true) }
+    let speakers: VoiceStore
     private var jobsFile: URL { dataDirectory.appendingPathComponent("jobs.json") }
+
+    typealias NewRecording = MeetingRecorder.NewRecording
+    typealias MakeSession = MeetingRecorder.MakeSession
 
     /// 引数はテストで差し替える。
     init(
         settings: AppSettings = AppSettings(), dataDirectory: URL = AppIdentity.defaultDataDirectory(),
-        makeSession: @escaping MakeSession = AppModel.makeSession
+        makeSession: @escaping MakeSession = MeetingRecorder.makeSession
     ) {
         self.settings = settings
         self.dataDirectory = dataDirectory
         PipelineConfiguration.renameFormerDataFiles(in: dataDirectory)
-        self.makeSession = makeSession
+        recorder = MeetingRecorder(
+            directory: dataDirectory.appendingPathComponent("recordings-staging", isDirectory: true),
+            notifier: notifier, makeSession: makeSession)
         glossary = PipelineConfiguration.glossary(in: dataDirectory)
         speakers = PipelineConfiguration.speakers(in: dataDirectory)
         let template = PipelineConfiguration.builtInTemplate(in: dataDirectory)
         builtInTemplate = template
         templateEditor = TemplateEditor(store: template)
+        connectRecorder()
         connectLibrary()
+    }
+
+    /// 録音と、順番待ち・再生・スリープの防止・許可の表示のつなぎ。
+    private func connectRecorder() {
+        recorder.enqueue = { [weak self] in await self?.enqueue($0) }
+        recorder.soundsChanged = { [weak self] in self?.soundsChanged() }
+        recorder.activityChanged = { [weak self] in self?.updateActivity() }
+        recorder.startFailed = { [weak self] in self?.checkPermissions() }
     }
 
     /// 履歴の画面と、処理・録音・試聴・通知のつなぎ。
@@ -121,11 +110,11 @@ final class AppModel {
             let file = jobsFile
             jobs = await Task.detached(priority: .userInitiated) { JobQueue.savedProtection(at: file) }.value
         }
-        return jobs.adding(unfinishedRecordings)
+        return jobs.adding(recorder.unfinished)
     }
 
     private func soundsChanged() {
-        let recording = !unfinishedRecordings.isEmpty
+        let recording = !recorder.unfinished.isEmpty
         library.model.playback.setRecording(recording)
         naming.player.setRecording(recording)
     }
@@ -159,6 +148,7 @@ final class AppModel {
             "menu_bar_started pipeline=\(ready, privacy: .public) permissionIssues=\(problems, privacy: .public)")
         observeWake()
         observeMenuAndActivation()
+        recorder.refreshCandidates()
         if settings.autoRecord { startWatching() }
     }
 
@@ -188,10 +178,17 @@ final class AppModel {
 
     // MARK: - 順番待ち
 
-    /// 出力フォルダとテンプレートから、部品を組み立てる。設定が変わったら呼び直す。
+    /// 出力フォルダとテンプレートから、部品を組み立てる。キューは一度だけ作る。
+    /// 保存先を変えたあとは、一覧の場所と、使えなくなったときの退避先だけを今の保存先へ替える。
     func configurePipeline() {
         library.model.setRoot(settings.outputFolder)
-        guard queue == nil else { return }
+        if let queue {
+            if let output = settings.output, output.isUsable {
+                let root = output.url
+                Task { await queue.setFallbackOutput(root) }
+            }
+            return
+        }
         activeProblems.subtract([
             .outputFolderMissing, .outputFolderUnusable, .speechModelMissing, .builtInTemplateUnreadable,
         ])
@@ -224,7 +221,7 @@ final class AppModel {
             return await self?.underMemoryPressure ?? true
         }
         dependencies.isRecording = { [weak self] in
-            await MainActor.run { self?.session != nil }
+            await MainActor.run { self?.recorder.isRecording ?? false }
         }
         let queue = JobQueue(fileURL: jobsFile, runner: JobRunner(dependencies: dependencies))
         self.queue = queue
@@ -243,7 +240,7 @@ final class AppModel {
             }
             await self?.monitor.reloadEstimator(from: dataDirectory)
             await self?.monitor.refresh(from: queue)
-            await self?.recoverRecordings()
+            await self?.recorder.recoverRecordings()
             for await event in queue.events {
                 await self?.handle(event)
             }
@@ -330,24 +327,7 @@ final class AppModel {
         if let job = pendingNaming.first { naming.show(job, model: self) }
     }
 
-    /// 落ちた録音を拾い直して、順番待ちに入れる。
-    private func recoverRecordings() async {
-        let directory = stagingDirectory
-        let scan = await Task.detached(priority: .utility) { RecordingRecovery.scan(in: directory) }.value
-        for recording in scan.recordings { await enqueue(recording) }
-        let deferred = scan.deferred
-        guard !deferred.isEmpty else { return }
-        // キューのイベント受信を止めずに、録音直後の異常終了をもう一度だけ調べる。
-        recoveryRetry = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(31)) } catch { return }
-            guard let self else { return }
-            let retry = await Task.detached(priority: .utility) {
-                RecordingRecovery.scan(in: directory, retry: deferred)
-            }.value
-            for recording in retry.recordings { await self.enqueue(recording) }
-        }
-    }
-
+    /// 録音を、今の設定で順番待ちに入れる。
     private func enqueue(_ recording: FinishedRecording) async {
         guard let queue, let output = settings.output else {
             activeProblems.insert(.recordingHeld)
@@ -377,218 +357,18 @@ final class AppModel {
 
     // MARK: - 会議の見張りと録音
 
-    func startWatching() {
-        guard watcher == nil else { return }
-        detector = MeetingDetector()
-        phase = .watching
-        Task { await notifier.requestPermission() }
-        // 投げたままにする Task: 見張りはこのモデルが持ち、stopWatching() で取り消す。
-        watcher = Task { [weak self] in
-            while !Task.isCancelled {
-                // 終わりを確かめている間だけ、細かく見る。
-                let confirmingEnd = await self?.poll() ?? false
-                try? await Task.sleep(
-                    for: confirmingEnd ? Tuning.meetingEndPollInterval : Tuning.meetingPollInterval,
-                    tolerance: confirmingEnd ? .milliseconds(200) : .seconds(1))
-            }
-        }
-    }
+    var phase: MeetingRecorder.Phase { recorder.phase }
+    var canDecline: Bool { recorder.canDecline }
+    var recordingCandidates: [SystemSnapshotProvider.Candidate] { recorder.candidates }
 
-    func stopWatching() {
-        watcher?.cancel()
-        watcher = nil
-        if case .watching = phase { phase = .idle }
-    }
-
-    /// 1 回分を見る。会議の終わりを確かめている途中なら true。
-    private func poll() async -> Bool {
-        guard session == nil || activeMeeting != nil else { return false }
-        let snapshot = await SystemSnapshotProvider.snapshot()
-        guard !Task.isCancelled else { return false }
-        let now = ContinuousClock.now
-        if let meeting = activeMeeting {
-            switch endPolicy.check(meeting, in: snapshot, at: now) {
-            case .ongoing:
-                setConfirmingEnd(false, meeting: meeting, at: now)
-                return false
-            case .confirming:
-                setConfirmingEnd(true, meeting: meeting, at: now)
-                return true
-            case .ended(let reason):
-                detector.reset(handled: meeting.appID, at: now)
-                await stopRecording(reason: reason.rawValue)
-                return false
-            }
-        }
-        guard session == nil, let meeting = detector.check(snapshot, at: now) else { return false }
-        startRecording(
-            RecordingTarget(
-                audio: .application(meeting.pid), appID: meeting.appID,
-                appName: SystemSnapshotProvider.appName(of: meeting.pid),
-                meeting: meeting))
-        return false
-    }
-
-    /// 終わりを確かめている間の表示と、途切れの記録。会議名は残さない。
-    private func setConfirmingEnd(_ confirming: Bool, meeting: DetectedMeeting, at now: ContinuousClock.Instant) {
-        guard confirming != (signalLostAt != nil) else { return }
-        let app = meeting.appID
-        if let lost = signalLostAt {
-            let seconds = (now - lost) / .seconds(1)
-            logger.notice(
-                "meeting_signal_returned app=\(app, privacy: .public) seconds=\(seconds, format: .fixed(precision: 1), privacy: .public)"
-            )
-        } else {
-            logger.notice("meeting_signal_lost app=\(app, privacy: .public)")
-        }
-        signalLostAt = confirming ? now : nil
-        if case .recording(let name, _) = phase { phase = .recording(app: name, confirmingEnd: confirming) }
-    }
-
-    /// 録る相手。自動で見つけた会議なら `meeting` があり、会議が終わったら自動で止める。手動なら nil で、ユーザーが止める。
-    struct RecordingTarget {
-        var audio: ProcessSelection.Target
-        var appID: String
-        var appName: String
-        var meeting: DetectedMeeting?
-    }
-
-    /// 録音中の仮の会議名。会議の内容から生成モデルが付けた名前に、議事録を作るときに替える。
-    private static let provisionalTitle = "会議"
-
-    /// メニューから手動で録る（会議でも、架空の会議を再生しているアプリでもよい）。
+    func startWatching() { recorder.startWatching() }
+    func stopWatching() { recorder.stopWatching() }
     func startManualRecording(_ candidate: SystemSnapshotProvider.Candidate) {
-        // メニューを開いている間に、ブラウザの音声プロセスが切り替わることがある。
-        guard let current = SystemSnapshotProvider.recordingCandidates().first(where: { $0.appID == candidate.appID })
-        else {
-            activeProblems.insert(.recordingNotStarted)
-            return
-        }
-        // 議事録の完成を知らせるため。
-        Task { await notifier.requestPermission() }
-        startRecording(
-            RecordingTarget(audio: current.target, appID: current.appID, appName: current.name, meeting: nil))
+        recorder.startManualRecording(candidate)
     }
-
-    func startRecording(_ target: RecordingTarget) {
-        guard session == nil else { return }
-        guard #available(macOS 14.2, *) else {
-            activeProblems.insert(.systemTooOld)
-            return
-        }
-        let id = UUID()
-        let start = Date()
-        let title = Self.provisionalTitle
-        let name = OutputNaming.basename(title: title, start: start, id: id)
-        // 録音の部品を作る前に、再生と試聴を止める。作っている間に鳴り始めると、録音に入る。
-        unfinishedRecordings.insert(id)
-        soundsChanged()
-        switch makeSession(
-            NewRecording(
-                id: id, directory: stagingDirectory, name: name, title: title, appName: target.appName,
-                target: target.audio, startedAt: start))
-        {
-        case .success(let started): session = started
-        case .failure(let error):
-            finishedRecording(id)
-            checkPermissions()
-            activeProblems.insert(error == .permissionDenied ? .meetingAudioMissing : .recordingNotStarted)
-            // 同じ会議で、失敗する録音を数秒ごとに繰り返さない。
-            detector.suppressUntilEnd(target.appID)
-            return
-        }
-        activeProblems.remove(.recordingNotStarted)
-        activeMeeting = target.meeting
-        recordingAppID = target.appID
-        recordingID = id
-        endPolicy = MeetingEndPolicy()
-        signalLostAt = nil
-        phase = .recording(app: target.appName, confirmingEnd: false)
-        updateActivity()
-        let automatic = target.meeting != nil
-        if automatic { notifier.recordingStarted(id, appName: target.appName) }
-        canDecline = automatic
-        watchRecording(id)
-        // 開始と終了は、あとから時刻を追えるよう残るログ（notice）にする。
-        logger.notice(
-            "recording_started app=\(target.appID, privacy: .public) automatic=\(automatic, privacy: .public)")
-    }
-
-    /// 取り消しの期限と、相手の音が届いているかを見る。録音が終わったら `clearRecording()` が止める。
-    private func watchRecording(_ id: UUID) {
-        let deadline = Task { [weak self] in
-            do { try await Task.sleep(for: Tuning.recordingDeclineWindow) } catch { return }
-            self?.canDecline = false
-            self?.notifier.withdraw(id)
-        }
-        let sound = Task { [weak self] in
-            do {
-                try await Task.sleep(for: Tuning.meetingAudioCheckDelay)
-                while let self, let session = self.session {
-                    if session.hasMeetingAudio {
-                        self.activeProblems.remove(.meetingAudioMissing)
-                        return
-                    }
-                    self.activeProblems.insert(.meetingAudioMissing)
-                    try await Task.sleep(for: Tuning.meetingPollInterval, tolerance: .seconds(1))
-                }
-            } catch { return }
-        }
-        recordingChecks = [deadline, sound]
-    }
-
-    /// ファイルの仕上げと受け渡しも済んだ。止めていた再生は、自動では再開しない。
-    private func finishedRecording(_ id: UUID) {
-        unfinishedRecordings.remove(id)
-        soundsChanged()
-    }
-
-    /// 録音が終わったときの状態の片付け。
-    private func clearRecording() {
-        for check in recordingChecks { check.cancel() }
-        recordingChecks = []
-        if let recordingID { notifier.withdraw(recordingID) }
-        recordingID = nil
-        recordingAppID = nil
-        canDecline = false
-        session = nil
-        activeMeeting = nil
-        signalLostAt = nil
-        phase = watcher == nil ? .idle : .watching
-    }
-
-    /// 自動で始まった録音を断る。録った音は残さず、同じ会議は録り直さない。
-    /// - Parameter id: 通知が指す録音。終わった録音の通知なら何もしない。メニューから断るときは nil。
-    func declineRecording(_ id: UUID? = nil) async {
-        guard let session, id == nil || id == recordingID else { return }
-        // 期限を過ぎていたら、会議の録音を失わないよう、止めるだけにして残す。
-        guard canDecline else {
-            await stopRecording()
-            return
-        }
-        if let recordingAppID { detector.suppressUntilEnd(recordingAppID) }
-        let current = recordingID
-        clearRecording()
-        await Task.detached(priority: .userInitiated) { session.discard() }.value
-        if let current { finishedRecording(current) }
-        updateActivity()
-        logger.notice("recording_declined")
-    }
-
-    /// 録音を止めて、順番待ちに入れる。`reason` はログに残す種類（メニューから止めたときは manual）。
-    func stopRecording(reason: String = "manual") async {
-        guard let session else { return }
-        logger.notice("recording_stopping reason=\(reason, privacy: .public)")
-        if session.hasMeetingAudio { activeProblems.remove(.meetingAudioMissing) }
-        if reason == "manual", let recordingAppID { detector.suppressUntilEnd(recordingAppID) }
-        let current = recordingID
-        clearRecording()
-        let finished = await Task.detached(priority: .userInitiated) { session.finish(at: Date()) }.value
-        await enqueue(finished)
-        if let current { finishedRecording(current) }
-        updateActivity()
-        logger.notice("recording_stopped")
-    }
+    func startRecording(_ target: MeetingRecorder.RecordingTarget) { recorder.startRecording(target) }
+    func declineRecording(_ id: UUID? = nil) async { await recorder.declineRecording(id) }
+    func stopRecording() async { await recorder.stopRecording() }
 
     // MARK: - スリープ・許可・App Nap
 
@@ -596,12 +376,7 @@ final class AppModel {
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            // 復帰したら両方を作り直す。スリープの間は 0 で埋まる（600 秒まで）。
-            // 会議アプリがつなぎ直す間に止めないよう、終わりの判定もはじめからにする（音が戻るまでは 15 秒待つ）。
-            MainActor.assumeIsolated {
-                self?.session?.restartCaptures()
-                self?.endPolicy = MeetingEndPolicy()
-            }
+            MainActor.assumeIsolated { self?.recorder.systemDidWake() }
         }
     }
 
@@ -660,9 +435,7 @@ final class AppModel {
             return NotificationCenter.default.addObserver(forName: $0, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
                     guard let self else { return }
-                    if menu, self.session == nil {
-                        self.recordingCandidates = SystemSnapshotProvider.recordingCandidates()
-                    }
+                    if menu { self.recorder.refreshCandidates() }
                     self.checkPermissions()
                     Task { await self.notifier.refresh() }
                 }
@@ -672,7 +445,7 @@ final class AppModel {
 
     /// 録音中と処理中は、App Nap とスリープを防ぐ。
     private func updateActivity() {
-        let needed = session != nil || monitor.busy
+        let needed = recorder.isRecording || monitor.busy
         if needed, activity == nil {
             activity = ProcessInfo.processInfo.beginActivity(
                 options: [.userInitiated, .idleSystemSleepDisabled], reason: "録音または議事録の処理")
@@ -681,61 +454,4 @@ final class AppModel {
             activity = nil
         }
     }
-}
-
-extension AppModel {
-    /// これから始める録音。
-    nonisolated struct NewRecording {
-        var id: UUID
-        var directory: URL
-        var name: String
-        var title: String
-        var appName: String
-        var target: ProcessSelection.Target
-        var startedAt: Date
-    }
-
-    typealias MakeSession = @MainActor (NewRecording) -> Result<any RecordingControl, CaptureError>
-
-    static func makeSession(_ new: NewRecording) -> Result<any RecordingControl, CaptureError> {
-        // 古い macOS の案内は、呼ぶ前に startRecording が出す。
-        guard #available(macOS 14.2, *) else { return .failure(.unsupportedFormat) }
-        do throws(CaptureError) {
-            return .success(
-                try RecordingSessionControl(
-                    id: new.id, directory: new.directory, name: new.name, title: new.title, appName: new.appName,
-                    target: new.target, startedAt: new.startedAt))
-        } catch { return .failure(error) }
-    }
-}
-
-/// 録音の操作（テストで差し替えられるよう、境目にする）。
-nonisolated protocol RecordingControl: Sendable {
-    /// 相手の音が一度でも届いたか。
-    var hasMeetingAudio: Bool { get }
-    func restartCaptures()
-    func finish(at date: Date) -> FinishedRecording
-    /// 止めて、録った音を残さない。
-    func discard()
-}
-
-@available(macOS 14.2, *)
-nonisolated struct RecordingSessionControl: RecordingControl {
-    private let session: RecordingSession
-
-    init(
-        id: UUID, directory: URL, name: String, title: String, appName: String, target: ProcessSelection.Target,
-        startedAt: Date
-    )
-        throws(CaptureError)
-    {
-        session = try RecordingSession(
-            id: id, directory: directory, name: name, title: title, appName: appName, target: target,
-            startedAt: startedAt)
-    }
-
-    func restartCaptures() { session.restartCaptures() }
-    func finish(at date: Date) -> FinishedRecording { session.stop(at: date) }
-    var hasMeetingAudio: Bool { session.hasMeetingAudio }
-    func discard() { session.discard() }
 }

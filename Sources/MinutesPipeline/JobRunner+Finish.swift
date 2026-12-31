@@ -23,13 +23,13 @@ extension JobRunner {
         let (transcript, canGenerate) = finalTranscript(
             job, names: names, excluded: decision?.excluded ?? [], warnings: &warnings)
         var report = JobReport(
-            jobID: job.spec.id, name: job.name, state: "done", error: nil, warnings: warnings,
+            jobID: job.spec.id, name: job.name, state: .done, error: nil, warnings: warnings,
             transcriptPath: job.transcriptPath, protocolPath: nil, echo: job.echo, viability: job.viability,
             stages: stageSeconds, peakFootprintBytes: nil)
         do {
             report.transcriptPath = try output.saveTranscript(transcript, name: job.name).path
         } catch {
-            report.warnings.append("Transcript could not be rewritten with speaker names")
+            report.warnings.append(.transcriptNotRewritten)
         }
 
         // 録音を出力の録音フォルダへ移す（議事録を作る前）。
@@ -38,7 +38,7 @@ extension JobRunner {
                 do {
                     _ = try output.moveRecording(source, as: source.lastPathComponent)
                 } catch {
-                    report.warnings.append("A recording file could not be moved to the recordings folder")
+                    report.warnings.append(.recordingNotMoved)
                 }
             }
         }
@@ -54,7 +54,7 @@ extension JobRunner {
             do {
                 generator.glossary = try await deps.glossary?.load() ?? []
             } catch {
-                report.warnings.append("The glossary could not be read")
+                report.warnings.append(.glossaryUnreadable)
             }
             do {
                 let (minutes, corrections) = try await generator.generateReviewed(
@@ -70,7 +70,7 @@ extension JobRunner {
                     try output.saveMinutes(minutes.text, transcript: transcript, name: report.name).path
             } catch {
                 // 議事録が作れなくても、文字起こしは残して完了にする。
-                report.warnings.append(Self.minutesFailedWarning)
+                report.warnings.append(.minutesFailed)
                 logger.error("minutes_failed job=\(OutputNaming.shortID(job.spec.id), privacy: .public)")
             }
             signposter.endInterval("generatingMinutes", signpost)
@@ -101,11 +101,11 @@ extension JobRunner {
     }
 
     private func finalTranscript(
-        _ job: AnalyzedJob, names: [String: String], excluded: Set<String>, warnings: inout [String]
+        _ job: AnalyzedJob, names: [String: String], excluded: Set<String>, warnings: inout [MeetingWarning]
     ) -> (text: String, canGenerate: Bool) {
         var segments = job.segments
         let micLabel = job.spec.settings?.micLabel ?? deps.micLabel
-        var note = job.viability.transcriptNote
+        var note = job.transcriptNote ?? job.viability.transcriptNote
         if let topology = job.plan.topology {
             // 旧版で両側の話者名が同じ場合、片側だけの録音なら保存済みの判定から音源を復元できる。
             if case .dual = job.spec.audio, micLabel == SpeakerLabel.formerOtherSide,
@@ -117,7 +117,7 @@ extension JobRunner {
                     for i in segments.indices where segments[i].track == nil { segments[i].track = track }
                 case .bothSides, .unusable:
                     if !excluded.isEmpty {
-                        warnings.append("Legacy transcript lines with ambiguous audio sources were omitted")
+                        warnings.append(.ambiguousLinesOmitted)
                         note = "旧版の録音で音源を区別できないため、除外した話者を含む可能性のある行を省きました。元の録音から再処理してください。"
                     }
                 }

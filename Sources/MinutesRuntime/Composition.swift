@@ -69,7 +69,7 @@ package enum Composition {
             diarizer: workflow.makeDiarizer(),
             writer: generator?.writer,
             speakers: configuration.speakers,
-            timing: StageTimingLog(url: configuration.stageTimingURL),
+            timing: ProcessingTimeLog(url: configuration.stageTimingURL),
             output: OutputFolder(root: configuration.outputRoot),
             gate: generator?.gate ?? makeGate(),
             template: generator?.template ?? "",

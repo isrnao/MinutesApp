@@ -64,8 +64,8 @@ final class ManualClock: Clock, @unchecked Sendable {
                 transcriber: FakeTranscriber(segments: [.single: [line]]),
                 diarizer: FakeDiarizer(results: [.single: voiced]),
                 writer: FakeWriter(result: .success("# 議事録")),
-                speakers: SpeakerStore(url: root.appendingPathComponent("data/voices.json")),
-                timing: StageTimingLog(url: root.appendingPathComponent("data/processing_times.jsonl")),
+                speakers: VoiceStore(url: root.appendingPathComponent("data/voices.json")),
+                timing: ProcessingTimeLog(url: root.appendingPathComponent("data/processing_times.jsonl")),
                 output: OutputFolder(root: root.appendingPathComponent("out")),
                 gate: HeavyWorkGate(), template: "T"))
     }
@@ -104,7 +104,7 @@ final class ManualClock: Clock, @unchecked Sendable {
         #expect(transcript == "[00:00] 田中: はい")
         // 人が確かめた名前の声を覚える。
         #expect(
-            try await SpeakerStore(url: root.appendingPathComponent("data/voices.json")).load().map(\.name) == ["田中"])
+            try await VoiceStore(url: root.appendingPathComponent("data/voices.json")).load().map(\.name) == ["田中"])
         #expect(await queue.pendingNaming.map(\.spec.id) == [second.id])
         await queue.stop()
     }
@@ -123,8 +123,8 @@ final class ManualClock: Clock, @unchecked Sendable {
                 transcriber: GatedTranscriber(gate: transcription, inner: FakeTranscriber(segments: [.single: [line]])),
                 diarizer: FakeDiarizer(results: [.single: voiced]),
                 writer: GatedWriter(gate: writing),
-                speakers: SpeakerStore(url: root.appendingPathComponent("data/voices.json")),
-                timing: StageTimingLog(url: root.appendingPathComponent("data/processing_times.jsonl")),
+                speakers: VoiceStore(url: root.appendingPathComponent("data/voices.json")),
+                timing: ProcessingTimeLog(url: root.appendingPathComponent("data/processing_times.jsonl")),
                 output: OutputFolder(root: root.appendingPathComponent("out")),
                 gate: HeavyWorkGate(), template: "T"))
         let queue = JobQueue(
@@ -337,6 +337,104 @@ final class ManualClock: Clock, @unchecked Sendable {
         #expect(!FileManager.default.fileExists(atPath: original.path))
         await restarted.stop()
     }
+
+    /// 保存先を変えても、順番待ちに入れたときの保存先は変わらない。退避先だけが、今の保存先になる。
+    @Test func changingTheFallbackKeepsEachMeetingsOwnFolder() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let original = root.appendingPathComponent("original")
+        let changed = root.appendingPathComponent("changed")
+        let queue = JobQueue(fileURL: root.appendingPathComponent("data/jobs.json"), runner: runner())
+        var chosen = try spec("chosen")
+        chosen.settings = JobSettings(
+            output: SavedLocation(url: original, bookmark: nil), micLabel: "自分", options: .init(),
+            customTemplate: nil)
+        // 会議ごとの保存先を持たない会議は、保存先が使えなくなった会議と同じく退避先に書く。
+        let fallback = try spec("fallback")
+        #expect(await queue.enqueue(chosen))
+        #expect(await queue.enqueue(fallback))
+        try await waitUntil { await queue.pendingNaming.count == 2 }
+
+        await queue.setFallbackOutput(changed)
+        for job in [chosen, fallback] {
+            await queue.resolveNames(job.id, decision: .init(names: [:], confirmedByUser: false))
+        }
+        try await waitUntil { await queue.snapshot.allSatisfy { $0.state == .done } }
+        let items = await queue.snapshot
+        let minutes = { (id: UUID) in items.first { $0.spec.id == id }?.report?.protocolPath ?? "" }
+        #expect(minutes(chosen.id).hasPrefix(original.path + "/"))
+        #expect(minutes(fallback.id).hasPrefix(changed.path + "/"))
+        await queue.stop()
+    }
+
+    @Test func cancelledDiarizationFailsTheJobWithoutMinutes() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        struct ThrowingCancel: Diarizing {
+            func diarize(_ tracks: [TrackAudio]) async throws(DiarizationError) -> [Track: Result<
+                Diarization, DiarizationError
+            >] {
+                throw .cancelled
+            }
+        }
+        let writer = FakeWriter(result: .success("# 議事録"))
+        let runner = JobRunner(
+            dependencies: PipelineDependencies(
+                audio: FakeAudio(),
+                transcriber: FakeTranscriber(segments: [.single: [TranscriptSegment(start: 0, end: 1, text: "はい")]]),
+                diarizer: ThrowingCancel(),
+                writer: writer,
+                speakers: VoiceStore(url: root.appendingPathComponent("data/voices.json")),
+                timing: ProcessingTimeLog(url: root.appendingPathComponent("data/processing_times.jsonl")),
+                output: OutputFolder(root: root.appendingPathComponent("out")),
+                gate: HeavyWorkGate(), template: "T"))
+        let queue = JobQueue(fileURL: root.appendingPathComponent("data/jobs.json"), runner: runner)
+        let job = try spec("cancel-queue")
+        #expect(await queue.enqueue(job))
+        try await waitUntil { await queue.snapshot.first?.state.isTerminal == true }
+        let entry = try #require(await queue.snapshot.first)
+        #expect(entry.state == .failed(stage: .diarizing, reason: "cancelled"))
+        #expect(entry.report?.protocolPath == nil)
+        #expect(await writer.seen.prompt == nil)
+        await queue.stop()
+    }
+
+    @Test func stopDuringDiarizationKeepsStateAndRestartsFromTheBeginning() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("data/jobs.json")
+        let started = Gate()
+        let first = JobQueue(
+            fileURL: file, runner: gatedDiarizationRunner(started: started), clock: ManualClock())
+        let job = try spec("restart")
+        #expect(await first.enqueue(job))
+        try await waitUntil { await first.progress.running?.stage == .diarizing }
+        #expect(await first.snapshot.first?.state == .diarizing)
+        await first.stop()
+        // 停止後は結果を捨てるので、取り消しでも失敗にはしない。
+        #expect(await first.snapshot.first?.state == .diarizing)
+        #expect(await first.snapshot.first?.report == nil)
+
+        let restarted = JobQueue(fileURL: file, runner: runner(), clock: ManualClock())
+        #expect(await restarted.restore())
+        // 分析途中は最初からやり直すので、名前付け待ちまで進む。
+        try await waitUntil { await restarted.pendingNaming.count == 1 }
+        #expect(await restarted.pendingNaming.map(\.spec.id) == [job.id])
+        await restarted.resolveNames(job.id, decision: .init(names: ["話者1": "テスト"], confirmedByUser: false))
+        try await waitUntil { await restarted.snapshot.first?.state == .done }
+        #expect(await restarted.snapshot.first?.report?.protocolPath != nil)
+        await restarted.stop()
+    }
+
+    private func gatedDiarizationRunner(started: Gate) -> JobRunner {
+        JobRunner(
+            dependencies: PipelineDependencies(
+                audio: FakeAudio(),
+                transcriber: FakeTranscriber(segments: [.single: [TranscriptSegment(start: 0, end: 1, text: "はい")]]),
+                diarizer: GatedDiarizer(started: started),
+                writer: FakeWriter(result: .success("# 議事録")),
+                speakers: VoiceStore(url: root.appendingPathComponent("data/voices.json")),
+                timing: ProcessingTimeLog(url: root.appendingPathComponent("data/processing_times.jsonl")),
+                output: OutputFolder(root: root.appendingPathComponent("out")),
+                gate: HeavyWorkGate(), template: "T"))
+    }
 }
 
 /// 開けるまで待たせる（処理の途中の様子を見るため）。
@@ -360,11 +458,9 @@ struct GatedTranscriber: Transcribing {
     let gate: Gate
     var inner: FakeTranscriber
 
-    func transcribe(_ tracks: [TrackAudio]) async throws(TranscriptionError)
-        -> [Track: Result<[TranscriptSegment], TranscriptionError>]
-    {
+    func transcribe(_ tracks: [TrackAudio], hints: [String]) async throws(TranscriptionError) -> TranscriptionBatch {
         await gate.wait()
-        return try await inner.transcribe(tracks)
+        return try await inner.transcribe(tracks, hints: hints)
     }
 }
 
@@ -374,5 +470,22 @@ struct GatedWriter: MinutesWriting {
     func write(_ prompt: Prompt) async throws(WriterError) -> String {
         await gate.wait()
         return "# 議事録"
+    }
+}
+
+/// 話者分離の開始を知らせ、取り消されるまで待つ。
+struct GatedDiarizer: Diarizing {
+    let started: Gate
+
+    func diarize(_ tracks: [TrackAudio]) async throws(DiarizationError) -> [Track: Result<
+        Diarization, DiarizationError
+    >] {
+        await started.open()
+        do {
+            try await Task.sleep(for: .seconds(3600))
+        } catch {
+            throw .cancelled
+        }
+        throw .cancelled
     }
 }

@@ -31,6 +31,10 @@ package final class MicCapture: @unchecked Sendable {
 
     package var firstBufferTime: Double? { ioQueue.sync { output.firstBufferTime } }
     package var longestSilenceSeconds: Double { ioQueue.sync { output.longestSilenceSeconds } }
+    /// 作り直しを打ち切ったままか。
+    package var rebuildGaveUp: Bool { retry.gaveUp }
+    /// 録音のあいだに、作り直しを一度でも打ち切ったか。
+    package var rebuildInterrupted: Bool { retry.interrupted }
 
     package init(writer: StreamingWAVWriter) {
         output = CaptureOutput(writer: writer)
@@ -163,12 +167,27 @@ package final class MicCapture: @unchecked Sendable {
 
     private func receive(_ buffer: AVAudioPCMBuffer, at time: Double) {
         guard running, let converter else { return }
+        switch Self.convert(buffer, with: converter) {
+        case .samples(let samples):
+            output.receive(samples, at: time)
+        case .waiting:
+            break
+        case .failed(let frames):
+            output.receiveDropped(frames: frames, at: time)
+        }
+    }
+
+    /// 変換の失敗と、変換器が次の入力を待つ状態を分ける。
+    static func convert(_ buffer: AVAudioPCMBuffer, with converter: AVAudioConverter) -> ConvertedAudio {
+        let failed = ConvertedAudio.failed(
+            frames: ConvertedAudio.outputFrames(
+                inputFrames: Int(buffer.frameLength), inputRate: converter.inputFormat.sampleRate))
         let ratio = converter.outputFormat.sampleRate / converter.inputFormat.sampleRate
         guard
             let output = AVAudioPCMBuffer(
                 pcmFormat: converter.outputFormat,
                 frameCapacity: AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 16)
-        else { return }
+        else { return failed }
         var fed = false
         var error: NSError?
         converter.convert(to: output, error: &error) { _, status in
@@ -180,9 +199,9 @@ package final class MicCapture: @unchecked Sendable {
             status.pointee = .haveData
             return buffer
         }
-        guard error == nil, let channel = output.floatChannelData?[0], output.frameLength > 0 else { return }
-        let samples = UnsafeBufferPointer(start: channel, count: Int(output.frameLength))
-        self.output.receive(Array(samples), at: time)
+        guard error == nil, let channel = output.floatChannelData?[0] else { return failed }
+        guard output.frameLength > 0 else { return .waiting }
+        return .samples(Array(UnsafeBufferPointer(start: channel, count: Int(output.frameLength))))
     }
 
     // MARK: - 既定の入力機器

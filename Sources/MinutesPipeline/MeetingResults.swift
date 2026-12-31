@@ -1,4 +1,5 @@
 import Foundation
+import MinutesCore
 
 /// 終わった会議の結果のうち、メニューに出すもの。会議名は持たない。
 package struct FinishedMeeting: Sendable, Equatable, Identifiable {
@@ -19,6 +20,8 @@ package struct FinishedMeeting: Sendable, Equatable, Identifiable {
     package var outcome: Outcome
     /// 結果の文で伝えていない警告の数。
     package var warningCount: Int
+    /// 件数だけでは足りない、録音と文字起こしの欠損。
+    package var losses: [MeetingWarning]
 
     /// - Parameters:
     ///   - recordings: 録音中の作業フォルダのファイル。失敗したジョブでは、ここに残っている。
@@ -28,16 +31,17 @@ package struct FinishedMeeting: Sendable, Equatable, Identifiable {
         exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }
     ) {
         let transcript = report.transcriptPath.map { URL(fileURLWithPath: $0) }
-        let generationFailed = report.warnings.contains(JobRunner.minutesFailedWarning)
+        let generationFailed = report.warnings.contains(.minutesFailed)
         id = report.jobID
-        if report.state == "done", let minutes = report.protocolPath {
+        if report.state == .done, let minutes = report.protocolPath {
             outcome = .minutes(URL(fileURLWithPath: minutes))
-        } else if report.state == "done", let transcript, exists(transcript) {
+        } else if report.state == .done, let transcript, exists(transcript) {
             outcome = .transcriptOnly(transcript, reason: generationFailed ? .generationFailed : .noUsableSpeech)
         } else {
             outcome = .failed(recording: recordings?.all.first(where: exists))
         }
-        warningCount = report.warnings.count(where: { $0 != JobRunner.minutesFailedWarning })
+        warningCount = report.warnings.count(where: { $0 != .minutesFailed })
+        losses = report.warnings.filter(\.isLoss)
     }
 
     /// 利用者が見るまで残すもの。警告の無い成功は、次の処理が始まれば消してよい。
@@ -49,12 +53,21 @@ package struct FinishedMeeting: Sendable, Equatable, Identifiable {
     /// 選べない説明の行。警告の無い成功は、開くボタンだけで伝わるので nil。
     package var message: String? {
         switch outcome {
-        case .minutes: warningCount > 0 ? "議事録を保存しました（警告\(warningCount)件）" : nil
-        case .transcriptOnly(_, .generationFailed): "議事録の作成に失敗しました"
-        case .transcriptOnly(_, .noUsableSpeech): "議事録に使える発言がありませんでした"
-        case .failed(let recording): recording == nil ? "会議の処理に失敗しました" : "会議の処理に失敗しました。録音は保存済みです"
+        case .minutes:
+            // 欠損の文だけで伝わるなら、件数は添えない。
+            let count = warningCount > losses.count ? "警告\(warningCount)件" : ""
+            let detail = lossText + count
+            return detail.isEmpty ? nil : "議事録を保存しました（\(detail)）"
+        case .transcriptOnly(_, .generationFailed): return "議事録の作成に失敗しました"
+        case .transcriptOnly(_, .noUsableSpeech):
+            // 片側を文字起こしできなかった会議を、発言が無かっただけの会議と見分ける。
+            return losses.isEmpty ? "議事録に使える発言がありませんでした" : "議事録に使える発言がありませんでした（\(lossText)）"
+        case .failed(let recording):
+            return recording == nil ? "会議の処理に失敗しました" : "会議の処理に失敗しました。録音は保存済みです"
         }
     }
+
+    private var lossText: String { losses.map(\.message).joined() }
 
     /// 議事録の完成を知らせる通知の本文。警告が無ければ空（見出しだけで伝わる）。議事録ができていなければ nil（失敗はメニューに残る）。
     package var completionNotice: String? {

@@ -4,28 +4,28 @@ import Foundation
 /// 判定は純粋な処理にして、システムからの読み取り（IOKit・Core Audio）は外から渡す。
 
 /// その時点のシステムの様子（ふだんは 3 秒ごとに読む）。
-public struct SystemSnapshot: Sendable, Equatable {
+package struct SystemSnapshot: Sendable, Equatable {
     /// 電源の要求（`IOPMCopyAssertionsByProcess`）。
-    public struct Assertion: Sendable, Equatable {
-        public var appID: String
-        public var name: String
+    package struct Assertion: Sendable, Equatable {
+        package var appID: String
+        package var name: String
 
-        public init(appID: String, name: String) {
+        package init(appID: String, name: String) {
             self.appID = appID
             self.name = name
         }
     }
 
     /// 音を扱うプロセス（Core Audio の `kAudioHardwarePropertyProcessObjectList`）。
-    public struct AudioProcess: Sendable, Equatable {
+    package struct AudioProcess: Sendable, Equatable {
         /// 属するアプリ。ブラウザーなどは音を補助のプロセスで扱うので、いちばん外側のアプリにまとめる。
-        public var appID: String
-        public var pid: Int32
-        public var isRunningInput: Bool
+        package var appID: String
+        package var pid: Int32
+        package var isRunningInput: Bool
         /// 音の出力を動かしているか（流している音が無音でも true）。
-        public var isRunningOutput: Bool
+        package var isRunningOutput: Bool
 
-        public init(appID: String, pid: Int32, isRunningInput: Bool, isRunningOutput: Bool) {
+        package init(appID: String, pid: Int32, isRunningInput: Bool, isRunningOutput: Bool) {
             self.appID = appID
             self.pid = pid
             self.isRunningInput = isRunningInput
@@ -33,22 +33,22 @@ public struct SystemSnapshot: Sendable, Equatable {
         }
     }
 
-    public var assertions: [Assertion]
+    package var assertions: [Assertion]
     /// このアプリ自身は含めない。一覧を読めなければ nil。
-    public var audioProcesses: [AudioProcess]?
+    package var audioProcesses: [AudioProcess]?
 
-    public init(assertions: [Assertion] = [], audioProcesses: [AudioProcess]? = []) {
+    package init(assertions: [Assertion] = [], audioProcesses: [AudioProcess]? = []) {
         self.assertions = assertions
         self.audioProcesses = audioProcesses
     }
 }
 
-public struct DetectedMeeting: Sendable, Equatable {
-    public var appID: String
+package struct DetectedMeeting: Sendable, Equatable {
+    package var appID: String
     /// 音を扱っているプロセス（プロセスタップの起点）。
-    public var pid: Int32
+    package var pid: Int32
 
-    public init(appID: String, pid: Int32) {
+    package init(appID: String, pid: Int32) {
         self.appID = appID
         self.pid = pid
     }
@@ -86,11 +86,11 @@ struct CallSignals: Equatable {
     var continuesMeeting: Bool { input || declared || (connected && output) }
 }
 
-public struct MeetingDetector: Sendable {
+package struct MeetingDetector: Sendable {
     /// 何回続けて見えたら会議とみなすか（既定 2。3 秒ごとなので約 6 秒）。
-    public static let confirmationCount = 2
+    package static let confirmationCount = 2
     /// 会議を扱ったあと、同じアプリを見ない時間（5 秒）。
-    public static let cooldown: Duration = .seconds(5)
+    package static let cooldown: Duration = .seconds(5)
 
     private var consecutiveHits: [String: Int] = [:]
     private var cooldownUntil: [String: ContinuousClock.Instant] = [:]
@@ -98,7 +98,7 @@ public struct MeetingDetector: Sendable {
     // 手動停止した通話は、通常の終話条件を満たすまで自動で録り直さない。
     private var stopped: [String: MeetingEndPolicy] = [:]
 
-    public init() {}
+    package init() {}
 
     package mutating func suppressUntilEnd(_ appID: String) {
         consecutiveHits[appID] = nil
@@ -106,7 +106,7 @@ public struct MeetingDetector: Sendable {
     }
 
     /// 1 回分を見る。会議が確定したら返す。
-    public mutating func check(_ snapshot: SystemSnapshot, at now: ContinuousClock.Instant) -> DetectedMeeting? {
+    package mutating func check(_ snapshot: SystemSnapshot, at now: ContinuousClock.Instant) -> DetectedMeeting? {
         for appID in stopped.keys.sorted() {
             if case .ended = stopped[appID]?.check(appID, in: snapshot, at: now) { stopped[appID] = nil }
         }
@@ -126,7 +126,7 @@ public struct MeetingDetector: Sendable {
     }
 
     /// 会議を扱い終えたら呼ぶ（同じ会議をすぐに拾い直さないため）。
-    public mutating func reset(handled appID: String?, at now: ContinuousClock.Instant) {
+    package mutating func reset(handled appID: String?, at now: ContinuousClock.Instant) {
         consecutiveHits.removeAll()
         if let appID { cooldownUntil[appID] = now + Self.cooldown }
     }
@@ -144,8 +144,8 @@ public struct MeetingDetector: Sendable {
 /// - マイクだけ止まり、相手の音が流れているときは、ミュートでマイクを放すアプリかもしれないので、録り続けて長く待つ。
 ///   通話の合図を出していたアプリなら、その合図も消えたことで終わりと分かるので、15 秒に縮める
 ///   （会議のあと、同じブラウザーで動画を見ているときなど）。
-public struct MeetingEndPolicy: Sendable {
-    public enum Decision: Sendable, Equatable {
+package struct MeetingEndPolicy: Sendable {
+    package enum Decision: Sendable, Equatable {
         /// 会議が続いている。
         case ongoing
         /// 手がかりが消え、終わったかを確かめている。
@@ -154,7 +154,7 @@ public struct MeetingEndPolicy: Sendable {
     }
 
     /// 終わりと決めた理由（ログに残す）。
-    public enum EndReason: String, Sendable {
+    package enum EndReason: String, Sendable {
         case audioStopped
         case signalLost
         case microphoneReleased
@@ -165,10 +165,10 @@ public struct MeetingEndPolicy: Sendable {
     /// この会議で、通話の合図（通話中の知らせか、通話の接続）を一度でも見たか。
     private var hasSeenCallSign = false
 
-    public init() {}
+    package init() {}
 
     /// 1 回分を見る。
-    public mutating func check(
+    package mutating func check(
         _ meeting: DetectedMeeting, in snapshot: SystemSnapshot, at now: ContinuousClock.Instant
     ) -> Decision {
         check(meeting.appID, in: snapshot, at: now)

@@ -3,7 +3,7 @@
 ///
 /// 音声の上の時刻（行・話者の区間）は秒の `Double` で扱う。モデルの出力が秒の `Double` で、
 /// 計測したときと同じ計算（境目での大小の比べ方）を保つため。待ち時間と時計には `Duration` を使う。
-public enum Tuning {
+package enum Tuning {
     /// 30秒の音声と初回の Metal 準備を含めても応答がない場合は停止する。
     package static let haasRequestTimeout: Duration = .seconds(180)
     /// エコー除去のスレッド数。自動（4）より、相手側の認識と重ねた解析が4.6〜7.1%短く、CPU 時間が25〜28%少ない。
@@ -26,22 +26,22 @@ public enum Tuning {
     // MARK: 会議の検知
 
     /// 会議を見張る間隔。
-    public static let meetingPollInterval: Duration = .seconds(3)
+    package static let meetingPollInterval: Duration = .seconds(3)
     /// 会議の手がかりが消えてから、終わりと決めるまでの間隔。1 回の読み取りは約 9 ミリ秒（2026-12-17）。
-    public static let meetingEndPollInterval: Duration = .seconds(1)
+    package static let meetingEndPollInterval: Duration = .seconds(1)
     /// 会議の手がかりがこれだけ見えなければ、終わりとみなす。
-    public static let meetingEndGrace: Duration = .seconds(15)
+    package static let meetingEndGrace: Duration = .seconds(15)
     /// 会議アプリの音の入力と出力が両方止まっているときの、同じ待ち時間。15 秒だけのときは、相手の音が途切れてから
     /// 止まるまで 18〜20.5 秒かかった（実際の録音 3 件）。5 秒は仮の値で、一時的な途切れの長さはまだ測っていない。
     /// ログの `meeting_signal_returned` の秒数がこれに近ければ延ばす。
-    public static let meetingEndQuietGrace: Duration = .seconds(5)
+    package static let meetingEndQuietGrace: Duration = .seconds(5)
     /// マイクだけが止まり、相手の音が続いているときの待ち時間。ミュートでマイクを放すアプリで、聞いているだけの間に
     /// 録音が切れるのを防ぐ。短いと会議の続きを失い、長いと会議のあとの音まで録る。5 分は仮の値（2026-12-28）。
-    public static let meetingMutedGrace: Duration = .seconds(300)
+    package static let meetingMutedGrace: Duration = .seconds(300)
     /// 自動で始めた録音を、通知から取り消して破棄できる時間。過ぎてから押されたら、録音を失わないよう、止めて残す。
-    public static let recordingDeclineWindow: Duration = .seconds(60)
+    package static let recordingDeclineWindow: Duration = .seconds(60)
     /// 録音を始めてからこれだけ相手の音が無ければ、許可の確認を促す。拒否されていると、失敗せずに無音が届くことがある。
-    public static let meetingAudioCheckDelay: Duration = .seconds(60)
+    package static let meetingAudioCheckDelay: Duration = .seconds(60)
 
     /// 相手側の音の周波数が変わったとみなさない差の割合。実機の揺れは 0.002% 以下で、よくある周波数どうしは 8% 以上離れている。
     package static let tapRateTolerance = 0.01
@@ -71,7 +71,7 @@ public enum Tuning {
     /// （文字起こしと話者分離は架空会議 04 の 2 本の録音、議事録は
     /// Gemma での 1.3〜4.4 分の架空会議 5 本）。長い会議では測っていないので、
     /// この Mac でかかった時間で補正する。
-    public static func expectedStageSeconds(_ stage: JobStage) -> (base: Double, perAudioMinute: Double) {
+    package static func expectedStageSeconds(_ stage: JobStage) -> (base: Double, perAudioMinute: Double) {
         switch stage {
         case .transcribing: (3, 3.5)
         case .diarizing: (1, 1.3)
@@ -79,51 +79,49 @@ public enum Tuning {
         }
     }
     /// 補正に使う、新しい記録の数。
-    public static let progressCalibrationSamples = 5
+    package static let progressCalibrationSamples = 5
     /// 補正に使う記録の、見込みに対する比の範囲。外れるものは、別のモデルの記録やメモリの逼迫による遅れとみなして除く
     /// （この Mac の 12-14 の記録は前のモデルで、文字起こしが見込みの 9〜27 倍だった）。
-    public static let progressCalibrationRange = 0.2...5.0
-    /// 終わる前の割合の上限（%）。見込みより長引いても、終わる前に 100% にしない。
-    public static let progressPercentCap = 95
-    /// 処理中に、表示の割合と残りの時間を進める間隔。
-    public static let progressRefreshInterval: Duration = .seconds(2)
+    package static let progressCalibrationRange = 0.2...5.0
+    /// 処理中に、表示の残りの時間を進める間隔。
+    package static let progressRefreshInterval: Duration = .seconds(2)
 
     // MARK: 文字起こしの行
 
     /// 単語と単語の間がこれを超えたら行を切る（秒）。句点の無い話者の切り替わりで、2 人の発言が 1 行になるのを防ぐ。
-    public static let lineMaxGap = 0.35
+    package static let lineMaxGap = 0.35
     /// 1 行がこれを超えて長くならないようにする（秒）。
-    public static let lineMaxDuration = 20.0
+    package static let lineMaxDuration = 20.0
     /// 単語を全文の中で探す幅（文字数）。
-    public static let wordSearchLookahead = 40
+    package static let wordSearchLookahead = 40
     /// ここで行を切る文字（句点）。
-    public static let sentenceEnds: Set<Character> = ["。", "？", "！", "?", "!"]
+    package static let sentenceEnds: Set<Character> = ["。", "？", "！", "?", "!"]
 
     // MARK: 話者
 
     /// 同じ話者の続く行を 1 行にまとめる、行と行の間の上限（秒）。
-    public static let mergeSameSpeakerGap = 2.0
+    package static let mergeSameSpeakerGap = 2.0
     /// 名前を当てる距離（1−cos）の上限。補正後の CAM++ と WeSpeaker を 7 対 3 で合わせた声に使う。
-    public static let speakerMatchThreshold: Float = 0.545
+    package static let speakerMatchThreshold: Float = 0.545
     /// 1 番目と 2 番目の候補の距離の差の下限。
-    public static let speakerMatchMargin: Float = 0.15
+    package static let speakerMatchMargin: Float = 0.15
     /// 1 人あたり覚えておく声の数（新しいものから）。
-    public static let maxRecentVoiceSamples = 3
+    package static let maxRecentVoiceSamples = 3
     /// 声の平均を更新するのに要る、その会議で話した時間（秒）。
-    public static let voiceAverageMinSeconds = 3.0
+    package static let voiceAverageMinSeconds = 3.0
     /// 名前付けの画面の候補に出す、会話で「〜さん」と呼ばれた名前の数の上限。架空の会議 7 本で呼ばれた名前は多くて 3 人
     /// （2026-12-17）。誤変換の分を足し、ラベルが 2 行に収まる数にした。
-    public static let maxMentionedNames = 5
+    package static let maxMentionedNames = 5
     /// 呼ばれた名前とみなす、続いた漢字の長さの上限（文字）。名字はほぼ 3 文字までで、まれに 4 文字。
     /// それより長いものは、前の語とつながった見込み（「営業部田中さん」）。
-    public static let maxMentionedKanjiName = 4
+    package static let maxMentionedKanjiName = 4
     /// 同じく、続いたカタカナの長さの上限（文字）。名前の 7 文字（クリストファー）が入る長さ。
-    public static let maxMentionedKatakanaName = 8
+    package static let maxMentionedKatakanaName = 8
 
     // MARK: 2 本の録音
 
     /// 文字起こしに渡すのに要る最短の長さ（標本の数。16kHz で 0.1 秒）。
-    public static let minimumTranscribableFrames = ModelAudio.sampleRate / 10
+    package static let minimumTranscribableFrames = ModelAudio.sampleRate / 10
 
     /// マイク側の行を、回り込んだ相手の声とみなす条件（`EchoedLines`）。架空会議 01〜04 に、実機のスピーカーと内蔵マイクで
     /// 測った響き・遅れ・雑音を加えた 8 本（半分は同時に話す）の 223 行で決めた。
@@ -146,11 +144,11 @@ public enum Tuning {
     // MARK: 議事録
 
     /// 出力の上限（トークン）。
-    public static let maxOutputTokens = 16_000
+    package static let maxOutputTokens = 16_000
     /// 何も届かない状態がこれだけ続いたら打ち切る。
-    public static let llmIdleTimeout: Duration = .seconds(600)
+    package static let llmIdleTimeout: Duration = .seconds(600)
     /// 合計でこれだけたったら打ち切る。
-    public static let llmTotalTimeout: Duration = .seconds(1_800)
+    package static let llmTotalTimeout: Duration = .seconds(1_800)
     /// サーバーに終了の合図（SIGTERM）を送ってから、強制終了するまで待つ時間（12-16 までの 0.1 秒 × 30 回と同じ）。
     package static let llmServerTerminateGrace: Duration = .seconds(3)
     /// 議事録サーバーの起動を試す回数の上限。ほかのプログラムが使っているポートを引いたときだけ、別のポートで起動し直す。
@@ -193,5 +191,5 @@ public enum Tuning {
     // MARK: 名前付け
 
     /// 名前付けを待つ時間。過ぎたら照合の結果で確定する。起動したときだけでなく、時計に合わせて確定する。
-    public static let namingAutoConfirmAfter: Duration = .seconds(24 * 60 * 60)
+    package static let namingAutoConfirmAfter: Duration = .seconds(24 * 60 * 60)
 }

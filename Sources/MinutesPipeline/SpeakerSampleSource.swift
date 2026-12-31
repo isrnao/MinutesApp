@@ -23,10 +23,13 @@ extension AnalyzedJob {
             return source(
                 label: label, turns: combined.turns, url: side == .local ? mic : app, offset: side == .local ? delay : 0
             )
+        // 片側だけの区間は、前置きなしのラベルで持つ。
         case (.dual(let app, _, _), .remoteOnly(let diarization)):
-            return source(label: label, turns: diarization.turns, url: app, offset: 0)
+            return source(label: SpeakerKey(encoded: label).id, turns: diarization.turns, url: app, offset: 0)
         case (.dual(_, let mic, let rawDelay), .localOnly(let diarization)):
-            return source(label: label, turns: diarization.turns, url: mic, offset: MicDelay.clamped(rawDelay))
+            return source(
+                label: SpeakerKey(encoded: label).id, turns: diarization.turns, url: mic,
+                offset: MicDelay.clamped(rawDelay))
         default:
             return nil
         }

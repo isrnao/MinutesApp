@@ -25,7 +25,7 @@ struct JobQueueStore {
             status = entry.state == .done ? .done : .failed
             let warnings = entry.report?.warnings ?? []
             warning =
-                warnings.contains(JobRunner.minutesFailedWarning)
+                warnings.contains(.minutesFailed)
                 ? .generationFailed : (warnings.isEmpty ? nil : .other)
             processingSeconds = entry.report?.stages["processingElapsed"]
             fingerprint = try Self.fingerprint(entry.spec)

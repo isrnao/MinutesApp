@@ -1,5 +1,5 @@
 /// 2 本の録音のうち、文字起こしに使える音声。`jobs.json` に名前のまま保存する。
-public enum UsableTracks: String, Sendable, Equatable, Codable {
+package enum UsableTracks: String, Sendable, Equatable, Codable {
     case bothSides
     /// 設定でマイクを除外。ファイルの有無や長さは確認しない。
     case microphoneExcluded
@@ -8,14 +8,14 @@ public enum UsableTracks: String, Sendable, Equatable, Codable {
     case unusable
 
     /// 認識できる最短の長さちょうどの音声も使う。
-    public init(appFrames: Int, micFrames: Int) {
+    package init(appFrames: Int, micFrames: Int) {
         let app = appFrames >= Tuning.minimumTranscribableFrames
         let mic = micFrames >= Tuning.minimumTranscribableFrames
         self = app && mic ? .bothSides : app ? .otherSideOnly : mic ? .microphoneOnly : .unusable
     }
 
     /// 前の版で保存した名前も読めるようにする。
-    public init(from decoder: any Decoder) throws {
+    package init(from decoder: any Decoder) throws {
         let container = try decoder.singleValueContainer()
         let name = try container.decode(String.self)
         let former: [String: Self] = [
@@ -27,8 +27,8 @@ public enum UsableTracks: String, Sendable, Equatable, Codable {
         self = value
     }
 
-    public var carriesApp: Bool { self != .microphoneOnly && self != .unusable }
-    public var carriesMic: Bool { self == .bothSides || self == .microphoneOnly }
+    package var carriesApp: Bool { self != .microphoneOnly && self != .unusable }
+    package var carriesMic: Bool { self == .bothSides || self == .microphoneOnly }
 
     /// 使えなかった側と、使った側。
     private var gap: (missing: String, used: String)? {
@@ -39,13 +39,16 @@ public enum UsableTracks: String, Sendable, Equatable, Codable {
         }
     }
 
-    /// 処理の記録に残す警告。
-    public var warning: String? {
-        gap.map { "\($0.missing)の音声が無いか短すぎるため、\($0.used)だけを文字起こししました。" }
+    package var warning: MeetingWarning? {
+        switch self {
+        case .otherSideOnly: .microphoneUnusable
+        case .microphoneOnly: .otherSideUnusable
+        case .bothSides, .unusable, .microphoneExcluded: nil
+        }
     }
 
     /// 文字起こしの先頭に置く注記。
-    public var transcriptNote: String? {
+    package var transcriptNote: String? {
         gap.map { "※ 録音の注記: \($0.missing)の音声が無いか短すぎたため、\($0.used)の音声だけの文字起こしです。" }
     }
 }

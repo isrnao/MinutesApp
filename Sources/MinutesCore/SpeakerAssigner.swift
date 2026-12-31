@@ -1,10 +1,10 @@
 import Foundation
 
 /// 文字起こしの行に話者を当てる。
-public enum SpeakerAssigner {
+package enum SpeakerAssigner {
     /// 2 本の行を 1 本にまとめる。
     /// 相手側は `SpeakerLabel.otherSide`、マイク側は `micLabel`。マイク側は `micDelay` だけ後ろへずらしてから、開始の順に並べる。
-    public static func mergeTracks(
+    package static func mergeTracks(
         remote: [TranscriptSegment],
         local: [TranscriptSegment],
         micDelay: Double,
@@ -25,7 +25,7 @@ public enum SpeakerAssigner {
 
     /// 行ごとに、時刻の重なりが最も長い区間の話者を当てる（同じ長さなら先の区間）。
     /// 重なりが無ければ、最も近い区間の話者。名前は `names[ラベル] ?? ラベル`。
-    public static func assign(
+    package static func assign(
         _ segments: [TranscriptSegment],
         diarization: Diarization,
         names: [String: String]
@@ -88,7 +88,7 @@ public enum SpeakerAssigner {
     }
 
     /// 同じ話者で、間が `maxGap` 以下の続く行を、半角スペースでつないで 1 行にする。
-    public static func mergeConsecutive(
+    package static func mergeConsecutive(
         _ segments: [TranscriptSegment],
         maxGap: Double = Tuning.mergeSameSpeakerGap
     ) -> [TranscriptSegment] {
@@ -121,7 +121,7 @@ public enum SpeakerAssigner {
     static let excludedMarker = "\u{1}excluded"
 
     /// 話者分離の結果の形。2 本の録音では、片方の話者分離が失敗しても、もう片方の行には話者を当てる。
-    public enum Topology: Sendable {
+    package enum Topology: Sendable {
         case single(Diarization)
         /// 2 本とも話者分離できた。どちらもラベルに前置きが無い（どちらの音声かを付ける前）もの。
         case bothSides(remote: Diarization, local: Diarization)
@@ -133,11 +133,10 @@ public enum SpeakerAssigner {
     ///
     /// - Parameters:
     ///   - segments: `.single` なら話者の無い行。2 本なら `mergeTracks` の結果（話者が `SpeakerLabel.otherSide`・`micLabel`）。
-    ///   - names: ラベルから名前へ。2 本とも話者分離できたときは、キーにどちらの音声かの前置きが付いたもの。
-    ///     片方だけのときと 1 本のときは、前置きの無いもの。
+    ///   - names: ラベルから名前へ。2 本の録音では、キーにどちらの音声かの前置きが付いたもの。1 本のときは前置きの無いもの。
     ///   - excluded: 議事録から外すラベル（`names` と同じキー）。その話者の行は、同じ人の行をまとめる前に除く
     ///     （外した行が、ほかの人の話の途中に割り込まなくなる）。
-    public static func label(
+    package static func label(
         _ segments: [TranscriptSegment],
         topology: Topology,
         names rawNames: [String: String],
@@ -172,10 +171,12 @@ public enum SpeakerAssigner {
             labeled = stableSortedByStart(app + mic + input.unknown)
         case .remoteOnly(let remote):
             let (app, mic, unknown) = splitTracks()
-            labeled = stableSortedByStart(assign(app, diarization: remote, names: names) + mic + unknown)
+            labeled = stableSortedByStart(
+                assign(app, diarization: remote, names: unprefixed(names, .remote)) + mic + unknown)
         case .localOnly(let local):
             let (app, mic, unknown) = splitTracks()
-            labeled = stableSortedByStart(assign(mic, diarization: local, names: names) + app + unknown)
+            labeled = stableSortedByStart(
+                assign(mic, diarization: local, names: unprefixed(names, .local)) + app + unknown)
         case .single(let diarization): labeled = assign(segments, diarization: diarization, names: names)
         }
         return mergeConsecutive(labeled.filter { $0.speaker != excludedMarker })

@@ -32,18 +32,10 @@ package enum MinutesFacts {
     /// 行頭の話者ラベル（最初に出た順）。ラベルの付いた行が半分に満たなければ、発言の中の「:」とみなして空を返す。
     /// `PromptContext` が「話者ラベルがない」とみなす文字起こしは、必ずここに含まれる。
     static func speakerLabels(in transcript: String) -> [String] {
-        var lines = 0
-        var labeled = 0
-        var labels: [String] = []
-        for line in transcript.split(whereSeparator: \.isNewline) {
-            guard let match = line.prefixMatch(of: /^\[(?:\d+:)?\d{1,2}:\d{2}\]\s*(.*)$/) else { continue }
-            lines += 1
-            guard let label = match.1.prefixMatch(of: /^([^:：\s][^:：\n]{0,40}?):\s/) else { continue }
-            labeled += 1
-            let name = trimmed(label.1)
-            if !labels.contains(name) { labels.append(name) }
-        }
-        return labeled * 2 >= lines ? labels : []
+        let lines = TranscriptLine.all(in: transcript)
+        let names = lines.compactMap(\.label).map(trimmed)
+        guard names.count * 2 >= lines.count else { return [] }
+        return names.reduce(into: []) { labels, name in if !labels.contains(name) { labels.append(name) } }
     }
 
     /// ラベルごとの、併記つきの書き方。1 つに決まらないものは入れない。

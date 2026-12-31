@@ -23,8 +23,8 @@ package struct JobSpec: Sendable, Codable, Equatable {
     package var recordings: RecordingFiles?
     /// 旧形式では nil。名前確認中に設定を変えても同じ場所に書き戻す。
     package var settings: JobSettings?
-    /// 録音時の定型の警告。以前の保存形式では nil。
-    package var recordingWarnings: [String]?
+    /// 録音時の警告。以前の保存形式では nil。
+    package var recordingWarnings: [MeetingWarning]?
 
     package init(
         id: UUID = UUID(), title: String, meetingStart: Date?, enqueuedAt: Date, audio: Audio,
@@ -106,19 +106,31 @@ package enum LabelingPlan: Sendable, Codable, Equatable {
 
     func microphoneLabels(_ labels: some Sequence<String>) -> Set<String> {
         switch self {
-        case .bothSides: Set(labels.filter { SpeakerKey(encoded: $0).side == .local })
-        case .localOnly: Set(labels)
+        case .bothSides, .localOnly: Set(labels.filter { SpeakerKey(encoded: $0).side == .local })
         case .single, .remoteOnly, .none: []
         }
     }
 
-    /// 照合と名前付けに使う、まとめた結果。片方だけのときは前置きの無いもの。
+    /// 照合と名前付けに使う、まとめた結果。2 本の録音では、片側だけ成功しても前置きを付ける。
     var combined: Diarization? {
         switch self {
-        case .single(let diarization), .remoteOnly(let diarization), .localOnly(let diarization): diarization
+        case .single(let diarization): diarization
+        case .remoteOnly(let diarization): diarization.prefixed(.remote)
+        case .localOnly(let diarization): diarization.prefixed(.local)
         case .bothSides(let remote, let local): Diarization.mergingTracks(remote: remote, local: local)
         case .none: nil
         }
+    }
+
+    /// 前の版は、2 本の録音で片側だけ話者を分けられた会議のラベルを、前置きなしで保存した。その側の前置きを補う。
+    func currentLabel(_ saved: String) -> String {
+        let side: SpeakerKey.Side
+        switch self {
+        case .remoteOnly: side = .remote
+        case .localOnly: side = .local
+        case .single, .bothSides, .none: return saved
+        }
+        return SpeakerKey(encoded: saved).side == .single ? SpeakerKey(side: side, id: saved).encoded : saved
     }
 }
 
@@ -132,20 +144,27 @@ package struct AnalyzedJob: Sendable, Codable, Equatable {
     package var segments: [TranscriptSegment]
     package var plan: LabelingPlan
     package var naming: NamingRequest?
-    package var warnings: [String]
+    package var warnings: [MeetingWarning]
     package var stageSeconds: [String: Double]
     package var transcriptPath: String
     package var workerPeakBytes: UInt64? = nil
+    /// 文字起こしの先頭に置く注記。無いか、以前の保存形式なら nil。
+    package var transcriptNote: String? = nil
 }
 
 /// 終わったジョブの記録（会議名は入れない）。
 package struct JobReport: Sendable, Codable, Equatable {
+    package enum Status: String, Sendable, Codable {
+        case done, error
+    }
+
     package var jobID: UUID
     package var name: String
-    /// `done` か `error`。
-    package var state: String
+    package var state: Status
+    /// 失敗の内部の種類（調べるため）。利用者には `failureMessage` を出す。
     package var error: String?
-    package var warnings: [String]
+    package var failureMessage: String? = nil
+    package var warnings: [MeetingWarning]
     package var transcriptPath: String?
     package var protocolPath: String?
     package var echo: EchoReport

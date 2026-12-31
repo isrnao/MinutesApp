@@ -169,6 +169,32 @@ import Testing
         #expect(try String(contentsOf: url, encoding: .utf8) == input)
     }
 
+    /// 会議日が分からない取り込みで、利用者のテンプレートに日付が書いてあるときだけ、早見表を付ける。
+    /// 会議日が分かれば、日付はアプリが確定するので付けない。
+    @Test(
+        arguments: [
+            ("Date: 2026-12-31\n議事録を書く。", nil, "日付の早見表（会議日 2026-12-31 は木曜日。"),
+            ("Date: {会議日}\n議事録を書く。", nil, nil), ("議事録を書く。", nil, nil),
+            ("Date: 2026-12-31\n議事録を書く。", Date(timeIntervalSince1970: 0), nil),
+        ] as [(String, Date?, String?)])
+    func dateTableOnlyForDatedTemplates(template: String, meetingStart: Date?, table: String?) async throws {
+        let writer = FakeWriter(result: .success("# 会議"))
+        let generator = MinutesGenerator(writer: writer, template: template, gate: HeavyWorkGate())
+        _ = try await generator.generateReviewed(transcript: "[00:03] 甲: 来週金曜まで。", meetingStart: meetingStart)
+        let prompt = try #require(await writer.seen.prompt)
+        // 早見表は、サーバーへ送る直前に付ける。
+        let sent = PromptContext.augment(prompt)
+        #expect(sent.user == prompt.user)
+        #expect(sent.system.hasSuffix(prompt.system))
+        if let table {
+            #expect(prompt.system == template)
+            #expect(sent.system.hasPrefix(table))
+            #expect(sent.system.contains("来週金曜=2027-01-08"))
+        } else {
+            #expect(sent == prompt)
+        }
+    }
+
     @Test func dateTagsAreAddedAfterGlossaryReview() async throws {
         let writer = Reviewing(reply: "1: B")
         var generator = MinutesGenerator(writer: writer, template: "template", gate: HeavyWorkGate())

@@ -156,7 +156,7 @@ struct MenuContent: View {
     }
 }
 
-extension AppModel.Phase {
+extension MeetingRecorder.Phase {
     var isRecording: Bool {
         if case .recording = self { return true }
         return false

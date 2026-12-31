@@ -95,7 +95,7 @@ package enum MenuBarIcon: String, Sendable, CaseIterable {
         }
     }
 
-    /// 読み上げの文。割合は読まない。印は 1 つでも、重なっている状態と要る操作はすべて伝える。
+    /// 読み上げの文。印は 1 つでも、重なっている状態と要る操作はすべて伝える。
     package static func accessibilityLabel(
         recording: Bool, permissionProblem: String?, watching: Bool, summary: ProcessingSummary
     ) -> String {

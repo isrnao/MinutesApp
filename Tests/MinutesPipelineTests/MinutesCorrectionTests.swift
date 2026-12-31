@@ -45,8 +45,16 @@ import Testing
         #expect(try String(contentsOf: url, encoding: .utf8) == "別の編集")
     }
 
-    @Test func rejectsAmbiguousOriginal() async throws {
-        let url = try temporaryFile("本文\n## 文字起こし全文\n例\n\n---\n\n## 文字起こし全文\n\n全文")
+    /// 見出しが 2 つあるか、アプリの書いた区切りの形でなければ、本文の終わりを推測しない。
+    @Test(arguments: [
+        "本文\n## 文字起こし全文\n例\n\n---\n\n## 文字起こし全文\n\n全文",
+        "本文\n\n---\n\n## Full Transcript\n\n例\n\n---\n\n## 文字起こし全文\n\n全文",
+        "本文\n\n---\n\n## Full Transcript\n\n[00:00] A: ## Full Transcript",
+        "本文\n\n## 文字起こし全文\n\n全文", "本文\n\n---\n\n### 文字起こし全文\n\n全文",
+        "本文\n\n---\n\n## 文字起こし全文\n全文", "本文\n---\n\n## Full Transcript\n\n全文",
+    ])
+    func rejectsAmbiguousOriginal(text: String) async throws {
+        let url = try temporaryFile(text)
         defer { try? FileManager.default.removeItem(at: url) }
         await #expect(throws: MinutesCorrection.Failure.invalid) {
             _ = try await MinutesCorrection.open(url)

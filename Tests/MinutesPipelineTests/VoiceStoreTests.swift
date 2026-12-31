@@ -4,13 +4,13 @@ import Testing
 
 @testable import MinutesPipeline
 
-@Suite struct SpeakerStoreTests {
+@Suite struct VoiceStoreTests {
     @Test func resumingAfterSavingVoicesDoesNotLearnTwice() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appendingPathComponent("voices.json")
         func apply(_ id: UUID) async throws {
-            _ = try await SpeakerStore(url: url).learn(
+            _ = try await VoiceStore(url: url).learn(
                 jobID: id, mapping: ["A": "甲", "B": "甲", "C": "乙"],
                 embeddings: ["A": [1, 0], "B": [0, 1], "C": [1, 0]],
                 speakingTimes: ["A": 90, "B": 90], excludedLabels: ["C"], now: Date())
@@ -22,7 +22,7 @@ import Testing
         #expect(try Data(contentsOf: url) == original)
         try await apply(UUID())
         try await apply(first)
-        let speakers = try await SpeakerStore(url: url).load()
+        let speakers = try await VoiceStore(url: url).load()
         #expect(speakers.count == 1)
         let speaker = try #require(speakers.first)
         #expect(speaker.learningJobIDs.count == 2)
@@ -32,13 +32,13 @@ import Testing
     @Test func editsPreserveVoiceUntilExplicitlyCleared() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let store = SpeakerStore(url: directory.appendingPathComponent("voices.json"))
+        let store = VoiceStore(url: directory.appendingPathComponent("voices.json"))
         let added = try await store.edit(.add(" 甲 "), snapshot: [])
         #expect(added == [KnownVoice(name: "甲", embeddings: [])])
         _ = try await store.learn(
             jobID: UUID(), mapping: ["A": "甲"], embeddings: ["A": [1, 0]], speakingTimes: ["A": 90],
             excludedLabels: [], now: Date())
-        await #expect(throws: SpeakerStore.EditError.changed) {
+        await #expect(throws: VoiceStore.EditError.changed) {
             try await store.edit(.delete(0), snapshot: added)
         }
         let learned = try await store.load()
@@ -60,13 +60,13 @@ import Testing
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appendingPathComponent("voices.json")
-        let store = SpeakerStore(url: url)
+        let store = VoiceStore(url: url)
         let first = try await store.edit(.add("甲"), snapshot: [])
         let both = try await store.edit(.add("乙"), snapshot: first)
-        await #expect(throws: SpeakerStore.EditError.duplicate) {
+        await #expect(throws: VoiceStore.EditError.duplicate) {
             try await store.edit(.rename(1, " 甲 "), snapshot: both)
         }
-        await #expect(throws: SpeakerStore.EditError.invalidName) {
+        await #expect(throws: VoiceStore.EditError.invalidName) {
             try await store.edit(.add(" "), snapshot: both)
         }
         #expect(try await store.load() == both)

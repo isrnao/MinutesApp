@@ -4,37 +4,30 @@ import MinutesPipeline
 import MinutesRuntime
 
 func regenerate(_ arguments: [String]) async {
-    let keys: Set<String> = [
-        "--transcript", "--out", "--date", "--template", "--models", "--glossary",
-    ]
-    var values: [String: String] = [:]
-    let json = arguments.contains("--json")
-    var remaining = arguments.filter { $0 != "--json" }[...]
-    while let key = remaining.popFirst() {
-        guard keys.contains(key), values[key] == nil, let value = remaining.popFirst(), !value.isEmpty,
-            !value.hasPrefix("--")
-        else { fail(RunOptions.usage, code: 64) }
-        values[key] = value
+    let values: CommandArguments
+    let transcript: URL
+    let output: URL
+    let start: Date?
+    do {
+        values = try CommandArguments(
+            arguments, keys: ["--transcript", "--out", "--date", "--template", "--models", "--glossary"],
+            flags: ["--json"])
+        transcript = try values.required("--transcript")
+        output = try values.required("--out")
+        start = try values.date("--date")
+    } catch {
+        fail("\(error)\n\n\(RunOptions.usage)", code: 64)
     }
-    func url(_ key: String) -> URL? {
-        values[key].map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath) }
-    }
-    guard let transcript = url("--transcript"), let output = url("--out") else { fail(RunOptions.usage, code: 64) }
-    var start: Date?
-    if let date = values["--date"] {
-        guard let parsed = ISO8601DateFormatter().date(from: date) else { fail("会議日の形式を確認してください", code: 64) }
-        start = parsed
-    }
-    let pack = url("--models").map { ModelPack(root: $0) } ?? .installed
+    let pack = values.url("--models").map { ModelPack(root: $0) } ?? .installed
     var config = PipelineConfiguration(pack: pack, outputRoot: output)
-    if let template = url("--template") { config.templateURL = template }
+    if let template = values.url("--template") { config.templateURL = template }
     // 指定が無ければアプリの用語集を使う。評価では none か専用のファイルを指定する。
     var glossary: [GlossaryEntry] = []
     if values["--glossary"] != "none" {
-        if let file = url("--glossary"), !FileManager.default.isReadableFile(atPath: file.path) {
+        if let file = values.url("--glossary"), !FileManager.default.isReadableFile(atPath: file.path) {
             fail("用語集のファイルを読めません", code: 64)
         }
-        let store = url("--glossary").map { GlossaryStore(url: $0) } ?? config.glossary
+        let store = values.url("--glossary").map { GlossaryStore(url: $0) } ?? config.glossary
         do { glossary = try await store.load() } catch { fail("用語集の形式を確認してください", code: 64) }
     }
     do {
@@ -47,7 +40,7 @@ func regenerate(_ arguments: [String]) async {
             let list = result.corrections.map { "\($0.surface)→\($0.term) ×\($0.count)" }.joined(separator: "、")
             FileHandle.standardError.write(Data(("用語の補正: " + (list.isEmpty ? "なし" : list) + "\n").utf8))
         }
-        if json {
+        if values.has("--json") {
             let data = try JSONEncoder().encode(result.seconds)
             print(String(decoding: data, as: UTF8.self))
         } else {

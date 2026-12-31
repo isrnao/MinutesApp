@@ -41,9 +41,9 @@ import Testing
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".txt")
         defer { try? FileManager.default.removeItem(at: url) }
         try Data(transcript.utf8).write(to: url)
-        let preview = try #require(await MinutesPreview.read(url, as: .transcript))
-        #expect(preview.render().string.hasSuffix(transcript))
-        #expect(preview.document().timestamps.count == 3)
+        let document = try #require(await MinutesPreview.read(url, as: .transcript))
+        #expect(document.text.string.hasSuffix(transcript))
+        #expect(document.timestamps.count == 3)
     }
 
     private func window(_ document: PreviewDocument, width: CGFloat = 600) -> (NSWindow, PreviewScrollView) {
@@ -140,7 +140,7 @@ import Testing
             #expect(document.timestamp(onLineAt: first)?.seconds == 200)
         }
         // 別の文書は先頭から。同じ会議の読み直しは、その位置のまま。
-        scroll.show(MinutesPreview(transcript: long).document(keepsPosition: true))
+        scroll.show(MinutesPreview(transcript: long).document().keepingPosition(true))
         #expect(document.timestamp(onLineAt: scroll.textView.firstVisibleCharacter)?.seconds == 200)
         scroll.show(MinutesPreview(transcript: long).document())
         #expect(scroll.textView.firstVisibleCharacter == 0)
