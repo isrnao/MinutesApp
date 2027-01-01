@@ -156,20 +156,15 @@ import Testing
         #expect(RecordingRecovery.recover(in: directory).isEmpty)
     }
 
-    @Test func micStartingFirstPadsTheAppTrack() throws {
+    /// 落ちた録音も、始めた時刻で残す（日付をまたいだ会議の日付と、ファイルの名前に使う）。
+    @Test func recoveredRecordingKeepsItsStart() throws {
         defer { try? FileManager.default.removeItem(at: directory) }
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let url = directory.appendingPathComponent("x_相手側.wav")
-        let writer = try StreamingWAVWriter(url: url)
-        try [Float](repeating: 0.5, count: 1_600).withUnsafeBufferPointer { try writer.append($0) }
-        try writer.close()
-        if #available(macOS 14.2, *) {
-            #expect(try RecordingSession.prependSilence(to: url, seconds: 0.25))
-            let samples = try AudioFileReader.readModelAudio(url)
-            #expect(samples.count == 1_600 + 4_000)
-            #expect(samples[3_999] == 0)
-            #expect(samples[4_000] > 0.4)
-        }
+        let files = try crashedRecording("long")
+        let start = Date(timeIntervalSinceReferenceDate: 820_000_000)
+        try FileManager.default.setAttributes([.creationDate: start], ofItemAtPath: files.marker.path)
+        let recovered = try #require(RecordingRecovery.recover(in: directory).first)
+        #expect(recovered.metadata.startedAt == start)
+        #expect(recovered.metadata.stoppedAt > start)
     }
 
     @Test func finishedRecordingSurvivesQueueFailureAndAcknowledgesSuccessfulSave() async throws {

@@ -31,7 +31,6 @@ final class CaptureOutput: @unchecked Sendable {
     private(set) var hasSound = false
     /// いま、ディスクに書けていないか。
     var isFailingToSave: Bool { saving.withLock { $0.isFailing } }
-    var firstBufferTime: Double? { gapFiller.startTime }
     var longestSilenceSeconds: Double { Double(maxSilentFrames) / Double(ModelAudio.sampleRate) }
 
     init(
@@ -85,7 +84,6 @@ final class CaptureOutput: @unchecked Sendable {
     /// 変換に失敗したバッファー。正常な出力待ちとは分け、落ちた分は穴埋めに任せる。
     func receiveDropped(frames: Int, at time: Double) {
         guard frames > 0 else { return }
-        gapFiller.noteStartIfNeeded(time)
         lostAudio = true
         pendingDropEnd = time + Double(frames) / Double(ModelAudio.sampleRate)
     }

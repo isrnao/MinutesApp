@@ -77,10 +77,10 @@ import os
         let writer = try StreamingWAVWriter(url: url)
         let output = CaptureOutput(writer: writer)
         let tone = [Float](repeating: 0.4, count: 1_600)
-        output.receive(tone, at: 10)
+        output.receive(tone, at: 0)
         // 20ms の欠損は、既存の 50ms 規則どおり埋めない。欠けたことは、長さによらず記録に残す。
-        output.receiveDropped(frames: 320, at: 10.1)
-        output.receive(tone, at: 10.12)
+        output.receiveDropped(frames: 320, at: 0.1)
+        output.receive(tone, at: 0.12)
         #expect(!output.drain())
         try writer.close()
         #expect(try AudioFileReader.readModelAudio(url).count == 3_200)
@@ -110,9 +110,8 @@ import os
         defer { try? FileManager.default.removeItem(at: url) }
         let writer = try StreamingWAVWriter(url: url)
         let output = CaptureOutput(writer: writer)
-        output.receiveDropped(frames: 1_600, at: 5)
-        #expect(output.firstBufferTime == 5)
-        output.receive([Float](repeating: 0.5, count: 1_600), at: 5.1)
+        output.receiveDropped(frames: 1_600, at: 0)
+        output.receive([Float](repeating: 0.5, count: 1_600), at: 0.1)
         #expect(!output.drain())
         try writer.close()
         let samples = try AudioFileReader.readModelAudio(url)
@@ -230,16 +229,64 @@ import os
         #expect(mixed[1_100] == 0.4)
     }
 
-    @Test func gapFillerPadsRestartsButNotJitterOrHugeGaps() {
+    @Test func gapFillerPlacesSoundOnTheRecordingTimeline() {
         var filler = TimelineGapFiller(sampleRate: 16_000)
-        #expect(filler.framesToPad(beforeBufferAt: 100.0, frames: 16_000) == 0)
-        #expect(filler.framesToPad(beforeBufferAt: 101.02, frames: 16_000) == 0)  // 20ms の揺れは埋めない
+        // 最初の音は、短い遅れでも正確に置く（2 本の音のそろい方が決まる）。
+        #expect(filler.framesToPad(beforeBufferAt: 0.02, frames: 16_000) == 320)
+        #expect(filler.framesToPad(beforeBufferAt: 1.04, frames: 16_000) == 0)  // 20ms の揺れは埋めない
         // 3 秒の空白のあと。先の 20ms の揺れの分も、ここでまとめて埋まる（3.02 秒 = 48,320 標本）。
-        #expect(filler.framesToPad(beforeBufferAt: 105.02, frames: 16_000) == 48_320)
-        #expect(filler.framesToPad(beforeBufferAt: 2_000.0, frames: 16_000) == 0)  // 600 秒を超える空白は埋めない
-        #expect(filler.framesToPad(beforeBufferAt: 2_001.0, frames: 16_000) == 0)
-        #expect(filler.framesToPad(beforeBufferAt: 2_003.0, frames: 16_000) == 16_000)
-        #expect(filler.startTime == 100.0)
+        #expect(filler.framesToPad(beforeBufferAt: 5.04, frames: 16_000) == 48_320)
+        // 起きている間の空白は、長くても埋める。
+        #expect(filler.framesToPad(beforeBufferAt: 3_606.04, frames: 16_000) == 3_600 * 16_000)
+        #expect(filler.framesToPad(beforeBufferAt: 3_607.04, frames: 16_000) == 0)
+    }
+
+    /// 相手が何分あとに話し始めても、作り直しに何分かかっても、2 本の同じ時刻の音は同じ位置に入る。
+    @Test func bothTracksStayAlignedAcrossLongSilences() throws {
+        let time = OSAllocatedUnfairLock(initialState: RecordingClock.Reading(elapsed: 5_000, awake: 900))
+        let clock = RecordingClock(read: { time.withLock { $0 } })
+        func advance(_ seconds: Double, asleep: Bool = false) {
+            time.withLock {
+                $0.elapsed += seconds
+                if !asleep { $0.awake += seconds }
+            }
+        }
+        let urls = [temporaryURL(), temporaryURL()]
+        defer { for url in urls { try? FileManager.default.removeItem(at: url) } }
+        let writers = try urls.map { try StreamingWAVWriter(url: $0) }
+        let (remote, mic) = (CaptureOutput(writer: writers[0]), CaptureOutput(writer: writers[1]))
+        let tone = [Float](repeating: 0.5, count: 1_600)
+        advance(0.25)
+        mic.receive(tone, at: clock.now())
+        advance(119.75)
+        let heard = clock.now()
+        #expect(heard == 120)
+        for output in [remote, mic] { output.receive(tone, at: heard) }
+        // 相手側だけが 660 秒とぎれ、マイクは 590 秒とぎれる。
+        advance(70)
+        mic.receive(tone, at: clock.now())
+        advance(590)
+        for output in [remote, mic] { output.receive(tone, at: clock.now()) }
+        // 5 分のスリープは残し、8 時間のスリープは両方から省く。
+        advance(300, asleep: true)
+        for output in [remote, mic] { output.receive(tone, at: clock.now()) }
+        advance(8 * 3_600, asleep: true)
+        mic.receive(tone, at: clock.now())
+        advance(1)
+        for output in [remote, mic] { output.receive(tone, at: clock.now()) }
+        #expect(abs(clock.now() - 1_081) < 0.001)
+        for (output, writer) in zip([remote, mic], writers) {
+            #expect(output.drain())
+            try writer.close()
+        }
+        let samples = try urls.map { try AudioFileReader.readModelAudio($0) }
+        for read in samples {
+            #expect(read.count == 1_081 * 16_000 + 1_600)
+            for second in [120, 780, 1_080 + 1] {
+                #expect(read[second * 16_000] > 0.4 && read[second * 16_000 - 1] == 0)
+            }
+        }
+        #expect(samples[1][4_000] > 0.4 && samples[1][3_999] == 0)
     }
 
     /// 書けない間の音は無音になり、また書けるようになった後の音は元の時刻に入る。途中まで書けた音は残さない。

@@ -115,7 +115,7 @@ final class MeetingRecorder {
         }
     }
 
-    /// 復帰したら両方を作り直す。スリープの間は 0 で埋まる（600 秒まで）。
+    /// 復帰したら両方を作り直す。短いスリープの間は 0 で埋まり、長いスリープは両方から省かれる（`RecordingClock`）。
     /// 会議アプリがつなぎ直す間に止めないよう、終わりの判定もはじめからにする（音が戻るまでは 15 秒待つ）。
     func systemDidWake() {
         session?.restartCaptures()

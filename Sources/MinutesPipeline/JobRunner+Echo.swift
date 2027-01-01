@@ -31,7 +31,7 @@ extension JobRunner {
         var warning: MeetingWarning?
         do {
             let result = try canceller.cancel(
-                mic: mic.samples, reference: reference.samples, referenceLead: MicDelay.clamped(delay))
+                mic: mic.samples, reference: reference.samples, referenceLead: MicDelay.orZero(delay))
             let judged = EchoRemoval(result.windows)
             effect = judged
             if judged == .removed {

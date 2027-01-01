@@ -43,6 +43,9 @@ package enum Tuning {
     /// 録音を始めてからこれだけ相手の音が無ければ、許可の確認を促す。拒否されていると、失敗せずに無音が届くことがある。
     package static let meetingAudioCheckDelay: Duration = .seconds(60)
 
+    /// 録音中のスリープを無音で埋める長さの上限（秒）。これを超えるスリープは、2 本の音から同じ長さだけ省く。
+    /// 短いスリープは発言の時刻を実際の時刻に合わせて残し、ふたを閉じたまま一晩たっても録音を膨らませない。
+    package static let longestFilledSleep = 600.0
     /// 録音中に空き容量がこれを下回ったら知らせる。2 本の録音と仕上げのミックスで 1 時間に約 350 MB 使うので、約 3 時間分。
     package static let recordingFreeSpace: Int64 = 1_000_000_000
     /// 空き容量を見る間隔。1 分で増える録音は約 4 MB。

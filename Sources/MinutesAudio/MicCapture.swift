@@ -19,6 +19,7 @@ package final class MicCapture: @unchecked Sendable {
     private let controlQueue = DispatchQueue(label: "local.llm-minutes.app.mic.control", qos: .userInitiated)
     private let ioQueue = DispatchQueue(label: "local.llm-minutes.app.mic.io", qos: .userInteractive)
     private let output: CaptureOutput
+    private let clock: RecordingClock
     private let retry = CaptureRetry()
     private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "recording")
 
@@ -29,7 +30,6 @@ package final class MicCapture: @unchecked Sendable {
     private var observers: [any NSObjectProtocol] = []
     private var inputListener: AudioObjectPropertyListenerBlock?
 
-    package var firstBufferTime: Double? { ioQueue.sync { output.firstBufferTime } }
     package var longestSilenceSeconds: Double { ioQueue.sync { output.longestSilenceSeconds } }
     package var isFailingToSave: Bool { output.isFailingToSave }
     /// 作り直しを打ち切ったままか。
@@ -37,7 +37,8 @@ package final class MicCapture: @unchecked Sendable {
     /// 録音のあいだに、作り直しを一度でも打ち切ったか。
     package var rebuildInterrupted: Bool { retry.interrupted }
 
-    package init(writer: StreamingWAVWriter) {
+    package init(writer: StreamingWAVWriter, clock: RecordingClock) {
+        self.clock = clock
         output = CaptureOutput(writer: writer)
     }
 
@@ -97,8 +98,9 @@ package final class MicCapture: @unchecked Sendable {
         tapFormat = format
         engine.inputNode.installTap(onBus: 0, bufferSize: 4_096, format: format) { [weak self] buffer, _ in
             // 写してから非同期で渡す。ここで待つと、removeTap（止める・作り直す）と待ち合って固まりうる。
-            let time = HostTime.continuousSeconds()
-            guard let self, let copy = Self.copy(buffer) else { return }
+            guard let self else { return }
+            let time = self.clock.now()
+            guard let copy = Self.copy(buffer) else { return }
             let box = BufferBox(copy)
             self.ioQueue.async { self.receive(box.buffer, at: time) }
         }

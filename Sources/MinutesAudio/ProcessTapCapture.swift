@@ -38,6 +38,7 @@ package final class ProcessTapCapture: @unchecked Sendable {
     private let controlQueue = DispatchQueue(label: "local.llm-minutes.app.tap.control", qos: .userInitiated)
     private let ioQueue = DispatchQueue(label: "local.llm-minutes.app.tap.io", qos: .userInteractive)
     private let output: CaptureOutput
+    private let clock: RecordingClock
     private let retry = CaptureRetry()
     private let pids: [pid_t]
     private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "recording")
@@ -52,7 +53,6 @@ package final class ProcessTapCapture: @unchecked Sendable {
     private var mono: [Float] = []
     private var resampler = TapResampler()
 
-    package var firstBufferTime: Double? { ioQueue.sync { output.firstBufferTime } }
     package var longestSilenceSeconds: Double { ioQueue.sync { output.longestSilenceSeconds } }
     package var hasSound: Bool { ioQueue.sync { output.hasSound } }
     package var isFailingToSave: Bool { output.isFailingToSave }
@@ -61,8 +61,9 @@ package final class ProcessTapCapture: @unchecked Sendable {
     /// 録音のあいだに、作り直しを一度でも打ち切ったか。
     package var rebuildInterrupted: Bool { retry.interrupted }
 
-    package init(pids: [pid_t], writer: StreamingWAVWriter) {
+    package init(pids: [pid_t], writer: StreamingWAVWriter, clock: RecordingClock) {
         self.pids = pids
+        self.clock = clock
         output = CaptureOutput(writer: writer)
     }
 
@@ -193,7 +194,7 @@ package final class ProcessTapCapture: @unchecked Sendable {
         let channels = Int(max(1, buffer.mNumberChannels))
         let frames = Int(buffer.mDataByteSize) / (MemoryLayout<Float>.size * channels)
         guard frames > 0 else { return }
-        let time = HostTime.continuousSeconds()
+        let time = clock.now()
         let samples = data.assumingMemoryBound(to: Float.self)
 
         // チャンネルを平均してモノラルにする。
@@ -283,19 +284,5 @@ package final class ProcessTapCapture: @unchecked Sendable {
         address.mSelector = kAudioDevicePropertyNominalSampleRate
         if AudioObjectGetPropertyData(device, &address, 0, nil, &size, &rate) == noErr, rate > 0 { return rate }
         return nil
-    }
-}
-
-/// スリープ中も進む時計（`mach_continuous_time`）の秒。2 本のずれと、空白の埋め方に使う。
-package enum HostTime {
-    private static let timebase: mach_timebase_info_data_t = {
-        var info = mach_timebase_info_data_t()
-        mach_timebase_info(&info)
-        return info
-    }()
-
-    package static func continuousSeconds() -> Double {
-        let ticks = mach_continuous_time()
-        return Double(ticks) * Double(timebase.numer) / Double(timebase.denom) / 1e9
     }
 }

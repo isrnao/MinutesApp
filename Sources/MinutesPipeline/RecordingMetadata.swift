@@ -8,7 +8,7 @@ package struct RecordingMetadata: Sendable, Codable, Equatable {
     package let appName: String
     package let startedAt: Date
     package let stoppedAt: Date
-    /// マイク − 相手側（秒）。
+    /// マイク − 相手側（秒）。2 本の頭をそろえて録るので、今の録音では 0。前の版の録音にはずれが残る。
     package let micDelaySeconds: Double
     package private(set) var files: [String]?
 
