@@ -78,12 +78,15 @@ import os
         let output = CaptureOutput(writer: writer)
         let tone = [Float](repeating: 0.4, count: 1_600)
         output.receive(tone, at: 0)
-        // 20ms の欠損は、既存の 50ms 規則どおり埋めない。欠けたことは、長さによらず記録に残す。
+        // 20ms でも、失った分は無音にして記録に残す。次の音の前の穴埋めと、二重には足さない。
         output.receiveDropped(frames: 320, at: 0.1)
         output.receive(tone, at: 0.12)
         #expect(!output.drain())
         try writer.close()
-        #expect(try AudioFileReader.readModelAudio(url).count == 3_200)
+        let samples = try AudioFileReader.readModelAudio(url)
+        #expect(samples.count == 1_600 + 320 + 1_600)
+        #expect(samples[1_600..<1_920].allSatisfy { $0 == 0 })
+        #expect(samples[1_920] > 0.3)
     }
 
     @Test func consecutiveConversionFailuresPadOnce() throws {
@@ -229,16 +232,19 @@ import os
         #expect(mixed[1_100] == 0.4)
     }
 
-    @Test func gapFillerPlacesSoundOnTheRecordingTimeline() {
-        var filler = TimelineGapFiller(sampleRate: 16_000)
-        // 最初の音は、短い遅れでも正確に置く（2 本の音のそろい方が決まる）。
-        #expect(filler.framesToPad(beforeBufferAt: 0.02, frames: 16_000) == 320)
-        #expect(filler.framesToPad(beforeBufferAt: 1.04, frames: 16_000) == 0)  // 20ms の揺れは埋めない
-        // 3 秒の空白のあと。先の 20ms の揺れの分も、ここでまとめて埋まる（3.02 秒 = 48,320 標本）。
-        #expect(filler.framesToPad(beforeBufferAt: 5.04, frames: 16_000) == 48_320)
-        // 起きている間の空白は、長くても埋める。
-        #expect(filler.framesToPad(beforeBufferAt: 3_606.04, frames: 16_000) == 3_600 * 16_000)
-        #expect(filler.framesToPad(beforeBufferAt: 3_607.04, frames: 16_000) == 0)
+    @Test func soundIsPlacedOnTheRecordingTimeline() {
+        var timeline = TrackTimeline(sampleRate: 16_000)
+        let times = [0.02, 1.04, 5.04, 5.5, 3_606.04]
+        let positions = times.map { timeline.place(16_000, at: $0) }
+        #expect(
+            positions == [
+                320,  // 最初の音は、短い遅れでも正確に置く（2 本の音のそろい方が決まる）
+                16_320,  // 20ms の揺れは、前の音に続ける
+                80_640,  // 3 秒の空白のあと
+                96_640,  // 早く届いても、前の音に重ねない
+                57_696_640,  // 起きている間の空白は、長くても空ける
+            ])
+        #expect(timeline.end == 57_696_640 + 16_000)
     }
 
     /// 相手が何分あとに話し始めても、作り直しに何分かかっても、2 本の同じ時刻の音は同じ位置に入る。

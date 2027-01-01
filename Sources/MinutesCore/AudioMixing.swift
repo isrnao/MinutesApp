@@ -96,27 +96,28 @@ package enum AudioMixing {
     }
 }
 
-/// 届いた音を、録音の時間軸（`RecordingClock`）に並べる。音の時刻と書いた長さの差を 0 で埋める。
-package struct TimelineGapFiller: Sendable {
-    /// 期待より短いずれ（バッファーの揺れ）は埋めない（50ms）。
+/// 届いた音を、録音の時間軸（`RecordingClock`）に並べる。音ごとに、録音の頭から何標本目に置くかを決める。
+package struct TrackTimeline: Sendable {
+    /// 直前の音の終わりとのずれがこれより短ければ、バッファーの揺れとみて続けて置く（50ms）。
     private static let toleranceSeconds = 0.05
 
     private let sampleRate: Int
     private var hasStarted = false
-    private var accountedFrames = 0
+    /// 置いた音の終わり（標本）。
+    package private(set) var end = 0
 
     package init(sampleRate: Int) {
         self.sampleRate = sampleRate
     }
 
-    /// バッファーを書く前に呼ぶ。`time` はそのバッファーの時刻（録音を始めてからの秒）。返した数だけ 0 を先に書く。
-    package mutating func framesToPad(beforeBufferAt time: Double, frames: Int) -> Int {
-        let gap = Int((time * Double(sampleRate)).rounded()) - accountedFrames
-        // 最初の音の位置が 2 本の音のそろい方を決めるので、短い差も埋める。
+    /// 次の音を置く位置（標本）。`time` はその音の時刻（録音を始めてからの秒）。前の音には重ねない。
+    package mutating func place(_ frames: Int, at time: Double) -> Int {
+        let expected = Int((time * Double(sampleRate)).rounded())
+        // 最初の音の位置が 2 本の音のそろい方を決めるので、短いずれも残す。
         let tolerance = hasStarted ? Int(Self.toleranceSeconds * Double(sampleRate)) : 0
         hasStarted = true
-        let padding = gap > tolerance ? gap : 0
-        accountedFrames += padding + frames
-        return padding
+        let position = expected - end > tolerance ? expected : end
+        end = position + frames
+        return position
     }
 }

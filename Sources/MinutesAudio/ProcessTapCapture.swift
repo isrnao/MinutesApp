@@ -29,7 +29,7 @@ package enum CaptureError: Error, Sendable, Equatable {
 ///   （出力機器に入力もあると、先頭はその機器のマイクになる）。
 /// - 機器の組み立て・片付けは `controlQueue`、IOProc の変換は `ioQueue`、書き込みは `CaptureOutput` で行う。
 ///   IOProc を受けるキューの上で `AudioDeviceStop` を呼ぶと、動いている IOProc を待って固まりうるため分ける。
-/// - 既定の出力機器が変わったら、0.5 秒後に作り直す。作り直しの間の空白は 0 で埋める（`TimelineGapFiller`）。
+/// - 既定の出力機器が変わったら、0.5 秒後に作り直す。作り直しの間の空白は 0 で埋める（`TrackTimeline`）。
 ///
 /// `@unchecked Sendable`: 機器の値は `controlQueue` の上、受け取りの値は `ioQueue` の上でだけ読み書きする。
 /// `controlQueue` から `ioQueue` へは sync で入ってよいが、逆はしない（待ち合いを作らない）。
