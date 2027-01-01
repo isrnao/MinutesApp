@@ -29,7 +29,7 @@ package enum CaptureError: Error, Sendable, Equatable {
 ///   （出力機器に入力もあると、先頭はその機器のマイクになる）。
 /// - 機器の組み立て・片付けは `controlQueue`、IOProc の変換は `ioQueue`、書き込みは `CaptureOutput` で行う。
 ///   IOProc を受けるキューの上で `AudioDeviceStop` を呼ぶと、動いている IOProc を待って固まりうるため分ける。
-/// - 既定の出力機器が変わったら、0.5 秒後に作り直す。作り直しの間の空白は 0 で埋める（`TimelineGapFiller`）。
+/// - 既定の出力機器が変わったら、0.5 秒後に作り直す。作り直しの間の空白は 0 で埋める（`TrackTimeline`）。
 ///
 /// `@unchecked Sendable`: 機器の値は `controlQueue` の上、受け取りの値は `ioQueue` の上でだけ読み書きする。
 /// `controlQueue` から `ioQueue` へは sync で入ってよいが、逆はしない（待ち合いを作らない）。
@@ -38,8 +38,10 @@ package final class ProcessTapCapture: @unchecked Sendable {
     private let controlQueue = DispatchQueue(label: "local.llm-minutes.app.tap.control", qos: .userInitiated)
     private let ioQueue = DispatchQueue(label: "local.llm-minutes.app.tap.io", qos: .userInteractive)
     private let output: CaptureOutput
+    private let clock: RecordingClock
     private let retry = CaptureRetry()
-    private let pids: [pid_t]
+    /// 録るプロセス。録音の途中で増えることがある。
+    private var pids: [pid_t]
     private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "recording")
 
     private var tapID = AudioObjectID(kAudioObjectUnknown)
@@ -52,16 +54,17 @@ package final class ProcessTapCapture: @unchecked Sendable {
     private var mono: [Float] = []
     private var resampler = TapResampler()
 
-    package var firstBufferTime: Double? { ioQueue.sync { output.firstBufferTime } }
     package var longestSilenceSeconds: Double { ioQueue.sync { output.longestSilenceSeconds } }
     package var hasSound: Bool { ioQueue.sync { output.hasSound } }
+    package var isFailingToSave: Bool { output.isFailingToSave }
     /// 作り直しを打ち切ったままか。
     package var rebuildGaveUp: Bool { retry.gaveUp }
     /// 録音のあいだに、作り直しを一度でも打ち切ったか。
     package var rebuildInterrupted: Bool { retry.interrupted }
 
-    package init(pids: [pid_t], writer: StreamingWAVWriter) {
+    package init(pids: [pid_t], writer: StreamingWAVWriter, clock: RecordingClock) {
         self.pids = pids
+        self.clock = clock
         output = CaptureOutput(writer: writer)
     }
 
@@ -101,6 +104,19 @@ package final class ProcessTapCapture: @unchecked Sendable {
         }
     }
 
+    /// 録音の途中で音を出し始めたプロセスを加えて、作り直す。すでに録っているものだけなら何もしない。
+    /// 減らすことはしない（音を出していない間も、また出すことがある。終わったものは組み立てのときに外れる）。
+    package func include(_ playing: [pid_t]) {
+        controlQueue.async { [self] in
+            let added = playing.filter { !pids.contains($0) }
+            guard !added.isEmpty, ioQueue.sync(execute: { running }) else { return }
+            pids += added
+            logger.notice("tap_processes_added count=\(added.count, privacy: .public)")
+            teardown()
+            retryBuild()
+        }
+    }
+
     private func retryBuild() {
         retry.start(
             on: controlQueue, build: { [self] in try build() },
@@ -110,7 +126,7 @@ package final class ProcessTapCapture: @unchecked Sendable {
     // MARK: - 組み立て（controlQueue の上）
 
     private func build() throws(CaptureError) {
-        let objects = pids.compactMap(Self.processObject(for:))
+        let objects = pids.compactMap(ProcessSelection.processObject(for:))
         guard !objects.isEmpty else { throw .noProcess }
 
         let description = CATapDescription(stereoMixdownOfProcesses: objects)
@@ -192,7 +208,7 @@ package final class ProcessTapCapture: @unchecked Sendable {
         let channels = Int(max(1, buffer.mNumberChannels))
         let frames = Int(buffer.mDataByteSize) / (MemoryLayout<Float>.size * channels)
         guard frames > 0 else { return }
-        let time = HostTime.continuousSeconds()
+        let time = clock.now()
         let samples = data.assumingMemoryBound(to: Float.self)
 
         // チャンネルを平均してモノラルにする。
@@ -241,20 +257,6 @@ package final class ProcessTapCapture: @unchecked Sendable {
 
     // MARK: - Core Audio の値
 
-    static func processObject(for pid: pid_t) -> AudioObjectID? {
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyTranslatePIDToProcessObject, mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain)
-        var qualifier = pid
-        var object = AudioObjectID(kAudioObjectUnknown)
-        var size = UInt32(MemoryLayout<AudioObjectID>.size)
-        let status = AudioObjectGetPropertyData(
-            AudioObjectID(kAudioObjectSystemObject), &address, UInt32(MemoryLayout<pid_t>.size), &qualifier, &size,
-            &object)
-        guard status == noErr, object != kAudioObjectUnknown else { return nil }
-        return object
-    }
-
     static func defaultOutputUID() -> String? {
         var address = AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyDefaultOutputDevice, mScope: kAudioObjectPropertyScopeGlobal,
@@ -282,19 +284,5 @@ package final class ProcessTapCapture: @unchecked Sendable {
         address.mSelector = kAudioDevicePropertyNominalSampleRate
         if AudioObjectGetPropertyData(device, &address, 0, nil, &size, &rate) == noErr, rate > 0 { return rate }
         return nil
-    }
-}
-
-/// スリープ中も進む時計（`mach_continuous_time`）の秒。2 本のずれと、空白の埋め方に使う。
-package enum HostTime {
-    private static let timebase: mach_timebase_info_data_t = {
-        var info = mach_timebase_info_data_t()
-        mach_timebase_info(&info)
-        return info
-    }()
-
-    package static func continuousSeconds() -> Double {
-        let ticks = mach_continuous_time()
-        return Double(ticks) * Double(timebase.numer) / Double(timebase.denom) / 1e9
     }
 }

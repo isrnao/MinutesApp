@@ -3,7 +3,7 @@ import Foundation
 /// 2 本の録音から 1 本のミックス（`_ミックス.wav`）を作る。
 /// ミックスは音声 1 本として取り込むときに使う。2 本の経路の文字起こしには使わない。
 package enum AudioMixing {
-    /// - Parameter micDelay: マイク − 相手側（秒）。±30 秒で切り詰める。
+    /// - Parameter micDelay: マイク − 相手側（秒）。
     package static func mix(app: [Float], mic: [Float], sampleRate: Int, micDelay: Double) -> [Float] {
         let layout = Layout(appFrames: app.count, micFrames: mic.count, sampleRate: sampleRate, micDelay: micDelay)
         var micSamples = mic
@@ -30,10 +30,11 @@ package enum AudioMixing {
             self.appFrames = appFrames
             self.micFrames = micFrames
             window = max(1, sampleRate / 50)
-            let delay = Int(MicDelay.clamped(micDelay) * Double(sampleRate))
+            let delay = Int(MicDelay.orZero(micDelay) * Double(sampleRate))
             offset = delay / window
-            appPadding = delay < 0 && -delay < appFrames ? -delay : 0
-            micPadding = delay > 0 && delay < micFrames ? delay : 0
+            // 音の無い側には足さない。
+            appPadding = appFrames > 0 ? max(0, -delay) : 0
+            micPadding = micFrames > 0 ? max(0, delay) : 0
         }
     }
 
@@ -95,43 +96,28 @@ package enum AudioMixing {
     }
 }
 
-/// 録音の作り直しやスリープでできた空白を、0 で埋める量を決める。
-/// 最初のバッファーの時刻からの期待の長さと、書いた長さの差を埋める。600 秒を超える空白は壊れた時刻とみなして埋めない。
-package struct TimelineGapFiller: Sendable {
-    package static let maxFillSeconds = 600.0
-    /// 期待より短いずれ（バッファーの揺れ）は埋めない（50ms）。
-    package static let toleranceSeconds = 0.05
+/// 届いた音を、録音の時間軸（`RecordingClock`）に並べる。音ごとに、録音の頭から何標本目に置くかを決める。
+package struct TrackTimeline: Sendable {
+    /// 直前の音の終わりとのずれがこれより短ければ、バッファーの揺れとみて続けて置く（50ms）。
+    private static let toleranceSeconds = 0.05
 
     private let sampleRate: Int
-    private var anchorSeconds: Double?
-    private var accountedFrames = 0
+    private var hasStarted = false
+    /// 置いた音の終わり（標本）。
+    package private(set) var end = 0
 
     package init(sampleRate: Int) {
         self.sampleRate = sampleRate
     }
 
-    /// 変換に失敗した最初のバッファーなど、まだ書いていない時刻を起点にする。
-    package mutating func noteStartIfNeeded(_ time: Double) {
-        if anchorSeconds == nil { anchorSeconds = time }
+    /// 次の音を置く位置（標本）。`time` はその音の時刻（録音を始めてからの秒）。前の音には重ねない。
+    package mutating func place(_ frames: Int, at time: Double) -> Int {
+        let expected = Int((time * Double(sampleRate)).rounded())
+        // 最初の音の位置が 2 本の音のそろい方を決めるので、短いずれも残す。
+        let tolerance = hasStarted ? Int(Self.toleranceSeconds * Double(sampleRate)) : 0
+        hasStarted = true
+        let position = expected - end > tolerance ? expected : end
+        end = position + frames
+        return position
     }
-
-    /// バッファーを書く前に呼ぶ。`time` はそのバッファーの頭の時刻（スリープ中も進む時計の秒）。
-    /// 返した数だけ 0 を先に書く。
-    package mutating func framesToPad(beforeBufferAt time: Double, frames: Int) -> Int {
-        guard let anchor = anchorSeconds else {
-            anchorSeconds = time
-            accountedFrames += frames
-            return 0
-        }
-        let expected = Int(((time - anchor) * Double(sampleRate)).rounded())
-        let gap = expected - accountedFrames
-        accountedFrames += frames
-        guard Double(gap) > Self.toleranceSeconds * Double(sampleRate) else { return 0 }
-        // 長すぎて書かない空白も時刻の計算には反映し、次の空白を独立して扱う。
-        accountedFrames += gap
-        return Double(gap) <= Self.maxFillSeconds * Double(sampleRate) ? gap : 0
-    }
-
-    /// 最初のバッファーの時刻（2 本のずれの計算に使う）。
-    package var startTime: Double? { anchorSeconds }
 }

@@ -20,7 +20,7 @@ package struct PlaybackTimeline: Sendable, Equatable {
         // アプリ音声は時刻の基準そのものなので、ずれが分からなくても決まる。
         var offsets: [RecordingTrack: Double] = [.app: 0]
         if let micDelay, micDelay.isFinite {
-            let delay = MicDelay.clamped(micDelay)
+            let delay = MicDelay.orZero(micDelay)
             offsets[.mic] = -delay
             if delay >= 0 {
                 offsets[.mix] = 0

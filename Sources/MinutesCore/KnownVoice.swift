@@ -12,14 +12,6 @@ package struct KnownVoice: Sendable, Equatable {
             self.count = count
         }
 
-        /// 覚えている声の平均。声が無いか、次元がそろわなければ nil。
-        init?(of samples: [[Float]]) {
-            guard let first = samples.first, !first.isEmpty, samples.allSatisfy({ $0.count == first.count })
-            else { return nil }
-            let sum = samples.dropFirst().reduce(first) { zip($0, $1).map(+) }
-            self.init(sum.map { $0 / Float(samples.count) }, count: samples.count)
-        }
-
         /// 声を 1 件足す。次元の違う声は平均に混ぜない。
         mutating func add(_ sample: [Float]) {
             guard sample.count == vector.count else { return }
@@ -57,13 +49,12 @@ package struct KnownVoice: Sendable, Equatable {
         (self.lastUsed, self.useCount, self.isSynthetic) = (lastUsed, useCount, isSynthetic)
     }
 
-    /// 確かめた声を覚える。平均は、`seconds` が短い声では動かさない。
+    /// 確かめた声を覚える。平均は、`seconds` が短い声では始めも動かしもしない。
     mutating func remember(_ sample: [Float], seconds: Double, at date: Date) {
         // 旧モデルの声は新しい声と混ぜない。名前と利用履歴は残す。
         embeddings.removeAll { $0.count != sample.count }
         if let old = average, old.vector.count != sample.count { average = nil }
-        // 平均の無い古い項目は、覚えている声の平均から始める。
-        average = average ?? Average(of: embeddings)
+        // 平均が無いのは、話した時間の短い声しか覚えていないとき。その声は平均に混ぜない。
         if seconds >= Tuning.voiceAverageMinSeconds, !sample.isEmpty {
             if average == nil { average = Average(sample) } else { average?.add(sample) }
         }

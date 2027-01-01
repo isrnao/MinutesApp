@@ -62,10 +62,42 @@ import Testing
         #expect(MicrophoneLeak(remote: Array(app.prefix(16_000 * 9)), mic: app, sampleRate: 16_000) == nil)
     }
 
-    @Test func clampsMicDelay() {
-        #expect(MicDelay.clamped(45) == 30)
-        #expect(MicDelay.clamped(-31) == -30)
-        #expect(MicDelay.clamped(0.12) == 0.12)
+    @Test func onlyBrokenDelaysAreIgnored() {
+        #expect(MicDelay.orZero(-1_800) == -1_800)
+        #expect(MicDelay.orZero(0.12) == 0.12)
+        #expect(MicDelay.orZero(1e12) == 0)
+        #expect(MicDelay.orZero(.nan) == 0)
+    }
+
+    /// マイクに 0.3 倍で回り込んだ相手の声。マイクは `delay` 秒だけ遅れて始まった。
+    private func leaking(_ app: [Float], delay: Int) -> [Float] {
+        let start = delay * 16_000
+        let bleed = noise(seconds: Double(app.count) / 16_000, level: 0.01, seed: 2)
+        return app.indices.map { index in
+            (app.indices.contains(index + start) ? app[index + start] * 0.3 : 0) + bleed[index]
+        }
+    }
+
+    @Test(arguments: [45, -45])
+    func longDelaysAreAlignedBeforeComparing(delay: Int) throws {
+        let app = speechLike(seconds: 120, seed: 6)
+        let mic = leaking(app, delay: delay)
+        let result = try #require(
+            MicrophoneLeak(remote: app, mic: mic, sampleRate: 16_000, micDelay: Double(delay)))
+        #expect(result.windowsScored == 7)
+        #expect(result.isAffected)
+        // ずれを知らなければ、同じ声だと分からない。
+        #expect(MicrophoneLeak(remote: app, mic: mic, sampleRate: 16_000)?.isAffected == false)
+    }
+
+    /// 相手が遅れて入った会議では、話し始めてからの区切りを調べる。
+    @Test func waitingForTheOtherSideIsSkipped() throws {
+        let app = [Float](repeating: 0, count: 65 * 16_000) + speechLike(seconds: 60, seed: 7)
+        let mic = leaking(app, delay: 0)
+        let result = try #require(
+            MicrophoneLeak(remote: app, mic: mic, sampleRate: 16_000, maxSamples: 40 * 16_000))
+        #expect(result.windowsScored == 4)
+        #expect(result.isAffected)
     }
 
     @Test func boundedComparisonMatchesCopyIncludingFractionalWindow() throws {

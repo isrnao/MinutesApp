@@ -37,7 +37,7 @@ extension JobRunner {
                 tracks: viable ? [TrackAudio(track: .single, samples: samples)] : [],
                 viability: viable ? .bothSides : .unusable, micDelay: 0, originalInputs: nil)
         case .dual(let appURL, let micURL, let rawDelay):
-            let delay = MicDelay.clamped(rawDelay)
+            let delay = MicDelay.orZero(rawDelay)
             let app = try readTrack(appURL)
             guard includeMicrophone else {
                 let viable = app.samples.count >= Tuning.minimumTranscribableFrames
@@ -56,7 +56,7 @@ extension JobRunner {
         }
     }
 
-    /// エコーの判定（先頭 10 分、最初のチャンネル、ファイルの周波数のまま）。
+    /// エコーの判定（10 分間、最初のチャンネル、ファイルの周波数のまま）。
     func measureEcho(_ loaded: LoadedAudio) -> EchoReport {
         guard loaded.tracks.count == 2 else { return .notMeasured }
         let leak: MicrophoneLeak?

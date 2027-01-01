@@ -6,8 +6,11 @@ import Foundation
 ///
 /// 1. 音を扱うプロセスのうち、会議アプリの bundle の中の実行ファイルを持つものを全部集める
 ///    （Electron 系は親だけをタップすると無音）。
-/// 2. Chromium の音声サービス（`--utility-sub-type=audio.mojom.AudioService`）があれば、ほかの `--type=` の子を外す
-///    （音声サービスと video_capture を一緒にタップすると、集約デバイスが IO を回さない。macOS 14.6.1）。
+/// 2. Chromium の音声サービス（`--utility-sub-type=audio.mojom.AudioService`）があれば、ほかの `--type=` の子は、
+///    今音を出しているものだけを残す。通話の音を自前の部品で鳴らすアプリ（Discord など）は、音声サービスがあっても、
+///    相手の声を別の子から出す。カメラを扱う子（video_capture）は、音を出していても外す
+///    （音声サービスと一緒にタップすると、集約デバイスが IO を回さない。macOS 14.6.1）。
+/// 3. 録音の途中で音を出し始めたプロセスは、あとから加える（`playing(in:)`）。
 package enum ProcessSelection {
     /// 手動で再生中の音源を選んだときは、Core Audio が示す出力プロセスを直接使う。
     package enum Target: Sendable, Equatable {
@@ -17,9 +20,23 @@ package enum ProcessSelection {
         package var pids: [pid_t] {
             switch self {
             case .application(let root): ProcessSelection.tapTargets(rootPID: root)
-            case .outputs(let pids): ProcessSelection.audioRelevant(pids, arguments: ProcessSelection.arguments(of:))
+            case .outputs(let pids): ProcessSelection.audioRelevant(pids)
             }
         }
+
+        /// 録る相手のアプリ。アプリに属さない共用のプロセス（WebKit の音声など）なら nil。
+        package var app: URL? {
+            switch self {
+            case .application(let root): ProcessSelection.owningApp(of: root)
+            case .outputs(let pids): pids.lazy.compactMap(ProcessSelection.owningApp).first
+            }
+        }
+    }
+
+    /// `app` のうち、今音を出していて、タップしてよいプロセス。
+    package static func playing(in app: URL) -> [pid_t] {
+        let found = pids(inBundle: app)
+        return audioRelevant(found).filter(isPlaying)
     }
 
     package static func executableName(of pid: pid_t) -> String? {
@@ -31,7 +48,7 @@ package enum ProcessSelection {
         guard let app = owningApp(of: rootPID) else { return [rootPID] }
         let inBundle = pids(inBundle: app)
         let all = [rootPID] + inBundle.filter { $0 != rootPID }
-        return audioRelevant(all, arguments: arguments(of:))
+        return audioRelevant(all)
     }
 
     /// プロセスが属するいちばん外側のアプリ。補助のプロセス（アプリの中の別のアプリ）も、元のアプリにまとめる。
@@ -59,15 +76,50 @@ package enum ProcessSelection {
         path.hasPrefix(bundlePrefix)
     }
 
+    private static func audioRelevant(_ pids: [pid_t]) -> [pid_t] {
+        audioRelevant(pids, arguments: arguments(of:), isPlaying: isPlaying)
+    }
+
     /// Chromium の子プロセスの絞り込み。
-    static func audioRelevant(_ pids: [pid_t], arguments: (pid_t) -> [String]?) -> [pid_t] {
+    static func audioRelevant(
+        _ pids: [pid_t], arguments: (pid_t) -> [String]?, isPlaying: (pid_t) -> Bool
+    ) -> [pid_t] {
         let args = pids.map { (pid: $0, args: arguments($0) ?? []) }
-        let hasAudioService = args.contains { $0.args.contains("--utility-sub-type=audio.mojom.AudioService") }
-        guard hasAudioService else { return pids }
+        let audioService = "--utility-sub-type=audio.mojom.AudioService"
+        guard args.contains(where: { $0.args.contains(audioService) }) else { return pids }
         return args.filter { entry in
-            let isChild = entry.args.contains { $0.hasPrefix("--type=") }
-            return !isChild || entry.args.contains("--utility-sub-type=audio.mojom.AudioService")
+            guard entry.args.contains(where: { $0.hasPrefix("--type=") }), !entry.args.contains(audioService) else {
+                return true
+            }
+            let handlesCamera = entry.args.contains { $0.hasPrefix("--utility-sub-type=video_capture.") }
+            return !handlesCamera && isPlaying(entry.pid)
         }.map(\.pid)
+    }
+
+    /// 音の出力を動かしているか（流している音が無音でも true）。
+    private static func isPlaying(_ pid: pid_t) -> Bool {
+        guard let object = processObject(for: pid) else { return false }
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioProcessPropertyIsRunningOutput, mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain)
+        var running: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        return AudioObjectGetPropertyData(object, &address, 0, nil, &size, &running) == noErr && running != 0
+    }
+
+    /// プロセスの Core Audio のオブジェクト。音につながっていないか、終わっていれば nil。
+    static func processObject(for pid: pid_t) -> AudioObjectID? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyTranslatePIDToProcessObject, mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain)
+        var qualifier = pid
+        var object = AudioObjectID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioObjectID>.size)
+        let status = AudioObjectGetPropertyData(
+            AudioObjectID(kAudioObjectSystemObject), &address, UInt32(MemoryLayout<pid_t>.size), &qualifier, &size,
+            &object)
+        guard status == noErr, object != kAudioObjectUnknown else { return nil }
+        return object
     }
 
     /// Core Audio につながっているプロセス。タップできるのは、この一覧にあるものだけ。

@@ -86,14 +86,9 @@ import Testing
         #expect(line.fileTime(atMeetingTime: 10, in: .app) == 10)
         #expect(line.fileTime(atMeetingTime: 10, in: .mic) == 11.5)
         #expect(line.fileTime(atMeetingTime: 10, in: .mix) == 11.5)
-        // アプリ音声がずれより短いと、ミックスは無音を足さずに作られる。
-        let short = PlaybackTimeline(micDelay: -1.5, appFrames: rate, micFrames: 60 * rate)
-        #expect(short.fileTime(atMeetingTime: 0.5, in: .mix) == 0.5)
-    }
-
-    @Test func extremeDelayIsClampedLikeTheRecorder() {
-        let line = PlaybackTimeline(micDelay: 500, appFrames: nil, micFrames: nil)
-        #expect(line.fileTime(atMeetingTime: 100, in: .mic) == 100 - MicDelay.maxMagnitude)
+        // アプリ音声がずれより短くても、同じだけ後ろにある。
+        let short = PlaybackTimeline(micDelay: -90, appFrames: rate, micFrames: 60 * rate)
+        #expect(short.fileTime(atMeetingTime: 0.5, in: .mix) == 90.5)
     }
 
     @Test func unknownInformationIsNotGuessed() {

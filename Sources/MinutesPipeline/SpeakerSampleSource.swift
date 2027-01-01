@@ -19,7 +19,7 @@ extension AnalyzedJob {
         case (.dual(let app, let mic, let rawDelay), .bothSides(let remote, let local)):
             let combined = Diarization.mergingTracks(remote: remote, local: local)
             let side = SpeakerKey(encoded: label).side
-            let delay = MicDelay.clamped(rawDelay)
+            let delay = MicDelay.orZero(rawDelay)
             return source(
                 label: label, turns: combined.turns, url: side == .local ? mic : app, offset: side == .local ? delay : 0
             )
@@ -29,7 +29,7 @@ extension AnalyzedJob {
         case (.dual(_, let mic, let rawDelay), .localOnly(let diarization)):
             return source(
                 label: SpeakerKey(encoded: label).id, turns: diarization.turns, url: mic,
-                offset: MicDelay.clamped(rawDelay))
+                offset: MicDelay.orZero(rawDelay))
         default:
             return nil
         }

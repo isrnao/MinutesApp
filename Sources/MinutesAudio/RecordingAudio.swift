@@ -67,16 +67,6 @@ package enum RecordingAudio {
         }
     }
 
-    package static func prependSilence(to url: URL, seconds: Double) throws {
-        let track = try Track(url)
-        try write(to: url) { writer in
-            try writer.appendSilence(frames: Int((seconds * Double(ModelAudio.sampleRate)).rounded()))
-            for time in stride(from: 0, to: track.frames, by: block) {
-                try track.read(at: time).withUnsafeBufferPointer { try writer.append($0) }
-            }
-        }
-    }
-
     private static func write(to url: URL, body: (StreamingWAVWriter) throws -> Void) throws {
         let temporary = url.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).wav")
         let manager = FileManager.default

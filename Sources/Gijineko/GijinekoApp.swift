@@ -6,7 +6,19 @@ import SwiftUI
 /// メニューバーに常駐するアプリ。
 @main
 struct GijinekoApp: App {
-    @State private var model = AppModel()
+    /// アプリが終わるまで持つロック。
+    private static var launchLease: FileLease?
+    @State private var model: AppModel
+
+    init() {
+        // `AppModel` は作るだけでデータのファイルに触るので、その前に確かめる。
+        switch SingleLaunch.claim(AppIdentity.defaultDataDirectory()) {
+        case .first(let lease): Self.launchLease = lease
+        case .alreadyRunning: SingleLaunch.explainAndQuit()
+        case .unknown: break
+        }
+        _model = State(initialValue: AppModel())
+    }
 
     var body: some Scene {
         MenuBarExtra {

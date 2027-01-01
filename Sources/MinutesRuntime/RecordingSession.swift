@@ -27,9 +27,11 @@ package struct FinishedRecording: Sendable, Equatable {
 /// 相手側とマイクの 2 本を録る。
 ///
 /// - マイクを先に開き、タップは後（Bluetooth の HFP への切り替えを、集約デバイスより前に済ませる）。
-/// - マイクが開けなければ、マイク無しで続ける。タップが開けなければ失敗（相手の声が録れない）。
-/// - 止めたら、2 本の時刻のずれを測り、マイクが先に始まっていれば相手側の先頭に 0 を足して 0 にそろえ、
-///   ミックスと補助ファイルを書く。目印はキューへの保存後に消す。
+/// - マイクが開けなければ、マイク無しで続ける。開くのが遅いだけなら、開けしだい加わる。
+/// - タップが開けなければ失敗（相手の声が録れない）。
+/// - 2 本は同じ時計（`RecordingClock`）で書くので、どちらも録音を始めた時刻が頭になり、ずれは 0 のまま。
+///   相手の最初の音が何分あとでも、途中で落ちても、そろえ直さなくてよい。
+/// - 止めたら、ミックスと補助ファイルを書く。目印はキューへの保存後に消す。
 @available(macOS 14.2, *)
 package final class RecordingSession: Sendable {
     private let id: UUID
@@ -39,6 +41,8 @@ package final class RecordingSession: Sendable {
     private let appName: String
     private let startedAt: Date
     private let tap: ProcessTapCapture
+    /// 録っているアプリ。中のプロセスが入れ替わっても変わらない。
+    private let recordedApp: URL?
     private let mic: MicCapture?
     private let appWriter: StreamingWAVWriter
     private let micWriter: StreamingWAVWriter
@@ -80,7 +84,8 @@ package final class RecordingSession: Sendable {
             throw abandon(.wavUnwritable)
         }
         var warnings: [MeetingWarning] = []
-        let mic = MicCapture(writer: micWriter)
+        let clock = RecordingClock()
+        let mic = MicCapture(writer: micWriter, clock: clock)
         do throws(CaptureError) {
             try mic.start()
             self.mic = mic
@@ -88,7 +93,8 @@ package final class RecordingSession: Sendable {
             warnings.append(.microphoneUnavailable)
             self.mic = nil
         }
-        tap = ProcessTapCapture(pids: target.pids, writer: appWriter)
+        recordedApp = target.app
+        tap = ProcessTapCapture(pids: target.pids, writer: appWriter, clock: clock)
         do throws(CaptureError) {
             try tap.start()
         } catch {
@@ -109,13 +115,22 @@ package final class RecordingSession: Sendable {
         mic?.rebuild()
     }
 
+    /// 録音を始めたあとで音を出し始めた、同じアプリのプロセスも録る。一覧を読むので、画面を動かすスレッドの外で呼ぶ。
+    package func includeNewSources() {
+        guard let recordedApp else { return }
+        tap.include(ProcessSelection.playing(in: recordedApp))
+    }
+
     /// 相手の音が一度でも届いたか。
     package var hasMeetingAudio: Bool { tap.hasSound }
 
     /// 相手側の作り直しを打ち切ったままか。
     package var meetingAudioCaptureLost: Bool { tap.rebuildGaveUp }
 
-    /// マイクの作り直しを打ち切ったままか。マイクを開けなかった録音では false。
+    /// 録音をディスクに書けていないか。
+    package var isFailingToSave: Bool { tap.isFailingToSave || mic?.isFailingToSave == true }
+
+    /// マイクの音を録れていないか。マイクを開けなかった録音では false（終わったあとの警告に残す）。
     package var microphoneCaptureLost: Bool { mic?.rebuildGaveUp ?? false }
 
     /// 止めて、録った音を残さない（自動で始まった録音を、利用者がすぐに断ったとき）。
@@ -135,8 +150,6 @@ package final class RecordingSession: Sendable {
         tap.stop()
         if mic?.finishWriting() == false { warnings.append(.microphoneAudioLost) }
         if !tap.finishWriting() { warnings.append(.otherSideAudioLost) }
-        let appStart = tap.firstBufferTime
-        let micStart = mic?.firstBufferTime
         for writer in [appWriter, micWriter] {
             do { try writer.close() } catch {
                 warnings.append(.recordingNotFinalized)
@@ -148,35 +161,24 @@ package final class RecordingSession: Sendable {
         if tap.rebuildInterrupted { warnings.append(.otherSideRebuildFailed) }
         if mic?.rebuildInterrupted == true { warnings.append(.microphoneRebuildFailed) }
 
-        // ずれ = マイク − 相手側。両方の最初のバッファーが取れたときだけ測る。
-        var micDelay = 0.0
-        if let appStart, let micStart { micDelay = MicDelay.clamped(micStart - appStart) }
-        if micDelay < 0 {
-            micDelay = (try? Self.prependSilence(to: files.app, seconds: -micDelay)) == true ? 0 : micDelay
-        }
         let metadata = RecordingMetadata(
-            title: title, appName: appName, startedAt: startedAt, stoppedAt: stoppedAt, micDelaySeconds: micDelay,
+            title: title, appName: appName, startedAt: startedAt, stoppedAt: stoppedAt, micDelaySeconds: 0,
             files: files)
         do {
             try metadata.write(to: files.meta)
-            try RecordingRecovery.writeMix(files: files, micDelay: micDelay)
+            try RecordingRecovery.writeMix(files: files, micDelay: 0)
         } catch {
             warnings.append(.mixNotWritten)
             logger.error("recording_finish_failed")
         }
         return FinishedRecording(id: id, files: files, metadata: metadata, warnings: warnings)
     }
-
-    /// 相手側の先頭に 0 を足す（マイクが先に始まったとき）。
-    static func prependSilence(to url: URL, seconds: Double) throws -> Bool {
-        try RecordingAudio.prependSilence(to: url, seconds: seconds)
-        return true
-    }
 }
 
 /// 落ちた録音を、次の起動で拾い直す。
 package enum RecordingRecovery {
-    /// 目印の残っている録音の見出しを直し、ミックスと補助ファイルを作って返す（ずれは 0 とみなす）。
+    /// 目印の残っている録音の見出しを直し、ミックスと補助ファイルを作って返す。2 本の頭はそろっている
+    /// （前の版の録音は、落ちるとずれが分からないので 0 とみなす）。
     /// 書き込みが 30 秒以内にあった録音は、まだ録っている途中かもしれないので飛ばす。
     package static func recover(in directory: URL, now: Date = Date()) -> [FinishedRecording] {
         scan(in: directory, now: now).recordings
@@ -203,6 +205,8 @@ package enum RecordingRecovery {
             guard let modified else { return nil }
             if let retry, retry[marker] != modified { return nil }
             let saved = RecordingMetadata(contentsOf: files.meta)
+            // 目印は録音を始めるときに作る。下で書き直すと作った時刻も変わるので、先に読む。
+            let marked = (try? fileManager.attributesOfItem(atPath: files.marker.path))?[.creationDate] as? Date
             if saved == nil && now.timeIntervalSince(modified) < 30 {
                 deferred[marker] = modified
                 return nil
@@ -225,7 +229,8 @@ package enum RecordingRecovery {
             let metadata =
                 saved
                 ?? RecordingMetadata(
-                    title: name, appName: "Recovered", startedAt: modified, stoppedAt: modified,
+                    title: name, appName: "Recovered", startedAt: min(marked ?? modified, modified),
+                    stoppedAt: modified,
                     micDelaySeconds: 0, files: files)
             do {
                 if !fileManager.fileExists(atPath: files.mix.path) {

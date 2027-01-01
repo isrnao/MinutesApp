@@ -83,8 +83,10 @@ extension JobRunner {
                 plan: plan, matches: matches, stored: stored, ownName: ownName))
     }
 
-    /// 自分の声を覚えているときだけ、マイク側で自分の声に当たらなかった話者を「議事録から外す」の案にする
+    /// 自分の声を覚えているときだけ、マイク側で自分の声ではない話者を「議事録から外す」の案にする
     /// （マイクに入るのは、ふつう自分の声だけ。それ以外はまわりの席の声の見込み）。
+    /// 名前が付いたかではなく、声の近さで見る。自分の声が 2 つのラベルに分かれたり、相手側に戻って先に名前が付いたりしても、
+    /// 自分の発言を外す案にしない（案は、画面を開いたときから選ばれている）。
     static func suggestedExclusions(
         plan: LabelingPlan, matches: [String: VoiceMatcher.Match], stored: [KnownVoice], ownName: String?
     ) -> Set<String> {
@@ -92,7 +94,7 @@ extension JobRunner {
             stored.contains(where: { $0.name == ownName && !$0.isSynthetic && $0.hasCurrentVoice })
         else { return [] }
         let micLabels = plan.microphoneLabels(matches.keys)
-        return Set(micLabels.filter { matches[$0]?.assignedName != ownName })
+        return Set(micLabels.filter { matches[$0]?.resembles(ownName) != true })
     }
 
     func learnVoices(

@@ -4,23 +4,31 @@ import os
 
 /// 受け取り側は ioQueue だけ。書き込みと WAV の同期は別の直列キューで順に行う。
 /// stop で受け取りを止めた後に drain してから、呼び出し元が WAV を閉じる。
+///
+/// 音には、受け取ったときに録音の中での位置を付ける。書くときは、書き終えた所からその位置までを無音で埋める。
+/// 空白・あふれ・変換の失敗・書き込みの失敗のどれで欠けても、後の音は正しい時刻に入る。
 final class CaptureOutput: @unchecked Sendable {
     private let queue: DispatchQueue
     private let slots: DispatchSemaphore
     private let writer: StreamingWAVWriter
-    private var writeFailed = false  // 書き込みキューだけで変更
+    /// 書き込みの様子。書き込みキューで変え、ほかのスレッドからも読む。
+    private struct Saving {
+        /// 最後の書き込みに失敗したままか。
+        var isFailing = false
+        /// 一度でも失敗したか。
+        var hasFailed = false
+    }
+    private let saving = OSAllocatedUnfairLock(initialState: Saving())
 
-    private var gapFiller = TimelineGapFiller(sampleRate: ModelAudio.sampleRate)
-    private var pendingSilence = 0
-    /// 変換に失敗した末尾。次の成功か drain で、穴埋めと同じ規則で無音にする。
-    private var pendingDropEnd: Double?
+    private var timeline = TrackTimeline(sampleRate: ModelAudio.sampleRate)
     /// あふれたか変換に失敗して、無音に替えた所がある。
     private var lostAudio = false
     private var silentFrames = 0
     private var maxSilentFrames = 0
     /// 無音でない音を一度でも受け取ったか。
     private(set) var hasSound = false
-    var firstBufferTime: Double? { gapFiller.startTime }
+    /// いま、ディスクに書けていないか。
+    var isFailingToSave: Bool { saving.withLock { $0.isFailing } }
     var longestSilenceSeconds: Double { Double(maxSilentFrames) / Double(ModelAudio.sampleRate) }
 
     init(
@@ -34,7 +42,6 @@ final class CaptureOutput: @unchecked Sendable {
 
     func receive(_ samples: [Float], at time: Double) {
         guard !samples.isEmpty else { return }
-        pendingDropEnd = nil
         if samples.allSatisfy({ $0 == 0 }) {
             silentFrames += samples.count
             maxSilentFrames = max(maxSilentFrames, silentFrames)
@@ -42,44 +49,41 @@ final class CaptureOutput: @unchecked Sendable {
             silentFrames = 0
             hasSound = true
         }
-        pendingSilence += gapFiller.framesToPad(beforeBufferAt: time, frames: samples.count)
-        // ストレージの停止時も受け取りは待たせず、失った分を無音にして時刻を保つ。
+        let position = timeline.place(samples.count, at: time)
+        // ストレージの停止時も受け取りは待たせない。失った分は、次に書く音の前の無音になる。
         guard slots.wait(timeout: .now()) == .success else {
-            pendingSilence += samples.count
             lostAudio = true
             return
         }
-        let pad = pendingSilence
-        pendingSilence = 0
         queue.async { [self] in
             defer { slots.signal() }
-            do {
-                try writer.appendSilence(frames: pad)
-                try samples.withUnsafeBufferPointer { try writer.append($0) }
-            } catch {
-                writeFailed = true
-            }
+            save(samples, at: position)
         }
     }
 
-    /// 変換に失敗したバッファー。正常な出力待ちとは分け、落ちた分は穴埋めに任せる。
+    /// 書き終えた所から `position` までの無音と、音を書く（書き込みキューの上）。
+    private func save(_ samples: [Float], at position: Int) {
+        do {
+            try writer.appendSilence(frames: position - writer.frameCount)
+            try samples.withUnsafeBufferPointer { try writer.append($0) }
+            saving.withLock { $0.isFailing = false }
+        } catch {
+            saving.withLock { $0 = Saving(isFailing: true, hasFailed: true) }
+        }
+    }
+
+    /// 変換に失敗したバッファー。正常な出力待ちとは分け、同じ長さの場所だけを取る。
     func receiveDropped(frames: Int, at time: Double) {
         guard frames > 0 else { return }
-        gapFiller.noteStartIfNeeded(time)
         lostAudio = true
-        pendingDropEnd = time + Double(frames) / Double(ModelAudio.sampleRate)
+        _ = timeline.place(frames, at: time)
     }
 
-    /// 最後のバッファーがあふれた場合も末尾の無音を書き切る。変換失敗の末尾もここで埋める。
+    /// 書き残しを待ち、末尾で失った分も無音で書き切る。欠けた音があれば false。
     func drain() -> Bool {
-        if let end = pendingDropEnd {
-            pendingSilence += gapFiller.framesToPad(beforeBufferAt: end, frames: 0)
-            pendingDropEnd = nil
-        }
-        return queue.sync {
-            do { try writer.appendSilence(frames: pendingSilence) } catch { writeFailed = true }
-            pendingSilence = 0
-            return !writeFailed && !lostAudio
+        queue.sync {
+            save([], at: timeline.end)
+            return !saving.withLock { $0.hasFailed } && !lostAudio
         }
     }
 }

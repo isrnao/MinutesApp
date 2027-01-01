@@ -43,6 +43,25 @@ package enum Tuning {
     /// 録音を始めてからこれだけ相手の音が無ければ、許可の確認を促す。拒否されていると、失敗せずに無音が届くことがある。
     package static let meetingAudioCheckDelay: Duration = .seconds(60)
 
+    /// 録音中のスリープを無音で埋める長さの上限（秒）。これを超えるスリープは、2 本の音から同じ長さだけ省く。
+    /// 短いスリープは発言の時刻を実際の時刻に合わせて残し、ふたを閉じたまま一晩たっても録音を膨らませない。
+    package static let longestFilledSleep = 600.0
+    /// マイクの音がこれだけ届かなければ、止まったとみなして作り直す。ふだんは約 0.1 秒ごとに届く。
+    /// Bluetooth のマイクは、つながってから音が届くまでに 1〜2 秒かかることがあるので、それより長くする。
+    package static let microphoneArrivalLimit: Duration = .seconds(5)
+    /// マイクの音がこれだけ届かなければ、録音中に知らせる。1 回目の作り直し（5 秒）で戻らず、次の作り直しをする時刻（5＋10 秒）。
+    package static let microphoneLostAfter: Duration = .seconds(15)
+    /// マイクの準備と片付けを待つ上限（秒）。macOS の中で止まって戻らないことがあり、待ち続けると録音の開始も停止もできなくなる。
+    /// 準備は、過ぎても続けて、開けしだい録音に加える。
+    package static let microphoneSetupLimit = 5.0
+    /// 3 チャンネル以上で届くマイクの音を上げる倍率（20 倍、26 dB）。内蔵マイクの生の音は、ふつうより 26〜53 dB 小さいと
+    /// 報告されている。小さくなり方がいちばん軽いときに割れない値にした。残りの差の 27 dB は文字起こしに響かない
+    /// （架空の会議 2 本のマイクだけを下げた誤り率: そのまま 4.6・3.8%、30 dB 下げて 5.1・3.9%、50 dB 下げて 8.1・9.5%）。
+    package static let multiChannelMicBoost: Float = 20
+    /// 録音中に空き容量がこれを下回ったら知らせる。2 本の録音と仕上げのミックスで 1 時間に約 350 MB 使うので、約 3 時間分。
+    package static let recordingFreeSpace: Int64 = 1_000_000_000
+    /// 空き容量を見る間隔。1 分で増える録音は約 4 MB。
+    package static let freeSpaceCheckInterval: Duration = .seconds(60)
     /// 相手側の音の周波数が変わったとみなさない差の割合。実機の揺れは 0.002% 以下で、よくある周波数どうしは 8% 以上離れている。
     package static let tapRateTolerance = 0.01
 

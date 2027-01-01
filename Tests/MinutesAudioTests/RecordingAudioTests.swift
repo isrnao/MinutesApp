@@ -48,14 +48,4 @@ import Testing
         #expect(try Data(contentsOf: mix) == previous)
         #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == 3)
     }
-
-    @Test func padsLongTrackWithoutChangingQuantization() throws {
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let app = directory.appendingPathComponent("app.wav")
-        let expected = directory.appendingPathComponent("expected.wav")
-        try write((0..<144_713).map { Float($0 % 71 - 35) / 36 }, to: app)
-        try write([Float](repeating: 0, count: 2001) + AudioFileReader.readModelAudio(app), to: expected)
-        try RecordingAudio.prependSilence(to: app, seconds: 2000.8 / 16_000)
-        #expect(try Data(contentsOf: app) == Data(contentsOf: expected))
-    }
 }
