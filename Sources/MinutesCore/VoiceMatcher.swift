@@ -26,30 +26,33 @@ package enum VoiceMatcher {
         }
     }
 
-    /// ラベルの順に 1 人ずつ当てる。当てた名前は、同じ会議のほかの話者には使わない。
-    /// 十分に近く、かつ次の候補より `margin` 以上近いときだけ当てる。
+    /// 話者ごとに最も近い人を選び、十分に近く、次に近い人より `margin` 以上近いときだけ当てる。
+    /// 同じ人に近い話者が何人もいれば、いちばん近い 1 人に当てる。残りの話者には、次に近い人を繰り上げて当てない
+    /// （1 人の声が 2 つのラベルに分かれていると、別の人の名前が付くため）。候補としては出す。
     package static func match(
         embeddings: [String: [Float]],
         against stored: [KnownVoice],
         threshold: Float = Tuning.speakerMatchThreshold,
         margin: Float = Tuning.speakerMatchMargin
     ) -> [String: Match] {
-        var remaining = stored.filter { !$0.isSynthetic }
+        let people = stored.filter { !$0.isSynthetic }
         var matches: [String: Match] = [:]
-        for label in embeddings.keys.sorted() {
-            guard let voice = embeddings[label] else { continue }
-            let ranking = remaining.map { candidate($0, for: voice) }
+        var closest: [String: (label: String, distance: Float)] = [:]
+        // 距離が同じなら、先のラベルに当てる。
+        for (label, voice) in embeddings.sorted(by: { $0.key < $1.key }) {
+            let ranking = people.map { candidate($0, for: voice) }
                 .filter { $0.distance < farthest }
                 .sorted { $0.distance < $1.distance }
-            var match = Match(assignedName: label, topCandidates: Array(ranking.prefix(3)), isMatched: false)
-            if let best = ranking.first, best.distance < threshold,
+            matches[label] = Match(assignedName: label, topCandidates: Array(ranking.prefix(3)), isMatched: false)
+            guard let best = ranking.first, best.distance < threshold,
                 ranking.dropFirst().allSatisfy({ $0.distance - best.distance >= margin })
-            {
-                match.assignedName = best.name
-                match.isMatched = true
-                remaining.removeAll { $0.name == best.name }
-            }
-            matches[label] = match
+            else { continue }
+            if let rival = closest[best.name], rival.distance <= best.distance { continue }
+            closest[best.name] = (label, best.distance)
+        }
+        for (name, winner) in closest {
+            matches[winner.label]?.assignedName = name
+            matches[winner.label]?.isMatched = true
         }
         return matches
     }

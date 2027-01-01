@@ -43,13 +43,27 @@ import Testing
         #expect(result["話者1"]?.isMatched == false)
     }
 
-    @Test func oneNamePerMeetingInLabelOrder() {
+    /// 1 人の名前は 1 人だけに、ラベルの順ではなく声の近い方に付ける。
+    @Test func oneNameGoesToTheClosestVoice() {
         let stored = [KnownVoice(name: "田中", embeddings: [unit(0)])]
         let result = VoiceMatcher.match(
-            embeddings: ["話者2": unit(1), "話者1": unit(2)], against: stored)
-        // ラベルの順（話者1 が先）に当てるので、話者1 が田中になり、話者2 には残らない。
+            embeddings: ["話者1": unit(40), "話者2": unit(5), "話者3": unit(5)], against: stored)
+        #expect(result["話者1"]?.isMatched == false)
+        #expect(result["話者2"]?.assignedName == "田中")
+        #expect(result["話者3"]?.isMatched == false)
+        #expect(result["話者1"]?.topCandidates.map(\.name) == ["田中"])
+    }
+
+    /// 当てた人に近い別の話者を、次に近い人だと決めつけない。
+    @Test func takenNameDoesNotPromoteTheRunnerUp() {
+        let stored = [
+            KnownVoice(name: "田中", embeddings: [unit(0)]),
+            KnownVoice(name: "佐藤", embeddings: [unit(60)]),
+        ]
+        let result = VoiceMatcher.match(embeddings: ["話者1": unit(2), "話者2": unit(10)], against: stored)
         #expect(result["話者1"]?.assignedName == "田中")
-        #expect(result["話者2"]?.assignedName == "話者2")
+        #expect(result["話者2"]?.isMatched == false)
+        #expect(result["話者2"]?.topCandidates.map(\.name) == ["田中", "佐藤"])
     }
 
     @Test func usesCloserOfSamplesAndCentroid() {
@@ -122,13 +136,18 @@ import Testing
         #expect(outcome.learned == ["田中"])
     }
 
-    @Test func legacyEntryWithoutCentroidSeedsFromSamples() {
-        let stored = [KnownVoice(name: "田中", embeddings: [[1, 0], [0, 1]])]
-        let outcome = VoiceMemory.update(
-            stored, mapping: ["A": "田中"], embeddings: ["A": [1, 1]], speakingTimes: ["A": 5], now: now)
-        // 種は [0.5, 0.5]（2 件）、そこへ [1, 1] を足して 3 件の平均。
-        #expect(outcome.speakers[0].average?.vector == [Float(2) / 3, Float(2) / 3])
-        #expect(outcome.speakers[0].average?.count == 3)
+    @Test func shortVoicesNeverEnterTheAverage() {
+        func update(_ stored: [KnownVoice], _ voice: [Float], seconds: Double) -> [KnownVoice] {
+            VoiceMemory.update(
+                stored, mapping: ["A": "田中"], embeddings: ["A": voice], speakingTimes: ["A": seconds], now: now
+            ).speakers
+        }
+        let short = update(update([], [1, 0], seconds: 1), [1, 0], seconds: 2)
+        #expect(short[0].average == nil)
+        #expect(short[0].embeddings.count == 2)
+        let long = update(short, [0, 1], seconds: 10)
+        #expect(long[0].average == .init([0, 1]))
+        #expect(update(long, [1, 0], seconds: 1)[0].average == .init([0, 1]))
     }
 
     @Test func skipsUnnamedExcludedAndBrokenVoices() {
