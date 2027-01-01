@@ -41,6 +41,8 @@ package final class RecordingSession: Sendable {
     private let startedAt: Date
     private let tap: ProcessTapCapture
     private let mic: MicCapture?
+    /// マイクの準備が終わらず、あきらめて始めたか。
+    private let microphoneUnresponsive: Bool
     private let appWriter: StreamingWAVWriter
     private let micWriter: StreamingWAVWriter
     private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "recording")
@@ -86,9 +88,11 @@ package final class RecordingSession: Sendable {
         do throws(CaptureError) {
             try mic.start()
             self.mic = mic
+            microphoneUnresponsive = false
         } catch {
             warnings.append(.microphoneUnavailable)
             self.mic = nil
+            microphoneUnresponsive = error == .deviceUnresponsive
         }
         tap = ProcessTapCapture(pids: target.pids, writer: appWriter, clock: clock)
         do throws(CaptureError) {
@@ -120,8 +124,8 @@ package final class RecordingSession: Sendable {
     /// 録音をディスクに書けていないか。
     package var isFailingToSave: Bool { tap.isFailingToSave || mic?.isFailingToSave == true }
 
-    /// マイクの作り直しを打ち切ったままか。マイクを開けなかった録音では false。
-    package var microphoneCaptureLost: Bool { mic?.rebuildGaveUp ?? false }
+    /// マイクの音を録れていないか。マイクが無いか許可が無くて開けなかった録音では false（別の案内が出る）。
+    package var microphoneCaptureLost: Bool { mic?.rebuildGaveUp ?? microphoneUnresponsive }
 
     /// 止めて、録った音を残さない（自動で始まった録音を、利用者がすぐに断ったとき）。
     package func discard() {
