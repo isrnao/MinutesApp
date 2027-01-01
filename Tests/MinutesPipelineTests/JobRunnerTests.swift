@@ -923,21 +923,32 @@ actor Counter {
         #expect(transcript == "[00:00] 相手側の話者1: クロードの話")
     }
 
+    /// 448 次元の声。角度が近いほど似ている。
+    private func voice(_ degrees: Double) -> [Float] {
+        var vector = [Float](repeating: 0, count: 448)
+        (vector[0], vector[1]) = (Float(cos(degrees * .pi / 180)), Float(sin(degrees * .pi / 180)))
+        return vector
+    }
+
     @Test func suggestsExcludingMicSpeakersThatAreNotMe() {
-        let me = KnownVoice(name: "自分", embeddings: [[Float](repeating: 1, count: 448)])
+        let me = KnownVoice(name: "自分", embeddings: [voice(0)])
         let legacy = KnownVoice(name: "自分", embeddings: [[Float](repeating: 1, count: 192)])
-        let matches: [String: VoiceMatcher.Match] = [
-            "マイク側の話者1": .init(assignedName: "自分", topCandidates: [], isMatched: true),
-            "マイク側の話者2": .init(assignedName: "マイク側の話者2", topCandidates: [], isMatched: false),
-            "相手側の話者1": .init(assignedName: "相手側の話者1", topCandidates: [], isMatched: false),
-        ]
         let plan = LabelingPlan.bothSides(remote: Diarization(turns: []), local: Diarization(turns: []))
-        #expect(
-            JobRunner.suggestedExclusions(plan: plan, matches: matches, stored: [me], ownName: "自分") == ["マイク側の話者2"])
+        func suggested(_ voices: [String: [Float]], stored: [KnownVoice], ownName: String? = "自分") -> Set<String> {
+            JobRunner.suggestedExclusions(
+                plan: plan, matches: VoiceMatcher.match(embeddings: voices, against: stored), stored: stored,
+                ownName: ownName)
+        }
+        let voices = ["マイク側の話者1": voice(5), "マイク側の話者2": voice(90), "相手側の話者1": voice(180)]
+        #expect(suggested(voices, stored: [me]) == ["マイク側の話者2"])
         // 自分の声が旧版のものしかない場合、マイク側を勝手に除外しない。
-        #expect(JobRunner.suggestedExclusions(plan: plan, matches: matches, stored: [legacy], ownName: "自分").isEmpty)
+        #expect(suggested(voices, stored: [legacy]).isEmpty)
         // 自分の声を覚えていなければ、案を出さない。
-        #expect(JobRunner.suggestedExclusions(plan: plan, matches: matches, stored: [], ownName: "自分").isEmpty)
-        #expect(JobRunner.suggestedExclusions(plan: plan, matches: matches, stored: [me], ownName: nil).isEmpty)
+        #expect(suggested(voices, stored: []).isEmpty)
+        #expect(suggested(voices, stored: [me], ownName: nil).isEmpty)
+        // 自分の声が 2 つのラベルに分かれたり、相手側に戻ったりして、名前がほかの話者に付いても、自分の発言は外さない。
+        let split = ["マイク側の話者1": voice(30), "マイク側の話者2": voice(-35), "相手側の話者1": voice(5)]
+        #expect(VoiceMatcher.match(embeddings: split, against: [me])["相手側の話者1"]?.assignedName == "自分")
+        #expect(suggested(split, stored: [me]).isEmpty)
     }
 }

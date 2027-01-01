@@ -24,6 +24,11 @@ package enum VoiceMatcher {
             self.topCandidates = topCandidates
             self.isMatched = isMatched
         }
+
+        /// `name` の人の声と言えるほど近いか。当てたのがほかの話者でも true。
+        package func resembles(_ name: String) -> Bool {
+            topCandidates.contains { $0.name == name && $0.distance < Tuning.speakerMatchThreshold }
+        }
     }
 
     /// 近い組から順に、話者に名前を当てる。十分に近く、紛らわしい人（近さの差が `margin` 未満の人）がいないときだけ当てる。
