@@ -38,8 +38,8 @@ package final class MicCapture: @unchecked Sendable {
     package var longestSilenceSeconds: Double { ioQueue.sync { output.longestSilenceSeconds } }
     package var isFailingToSave: Bool { output.isFailingToSave }
     /// 作り直しを打ち切ったままか、作り直しても音が届かないままか。
-    package var rebuildGaveUp: Bool { retry.gaveUp || arrivals.withLock { $0.isLost } }
-    /// 録音のあいだに、一度でもそうなったか。
+    package var rebuildGaveUp: Bool { retry.gaveUp || arrivals.withLock { $0.isLost(at: .now) } }
+    /// 録音のあいだに、一度でもそうなったか。止めてから読む。
     package var rebuildInterrupted: Bool { retry.interrupted || arrivals.withLock { $0.wasLost } }
 
     package init(writer: StreamingWAVWriter, clock: RecordingClock) {
@@ -47,50 +47,76 @@ package final class MicCapture: @unchecked Sendable {
         output = CaptureOutput(writer: writer)
     }
 
+    /// マイクを開く。開けなければ投げる。時間内に終わらなければ、待たずに録音を始める。開けしだい、音は正しい時刻に入る。
     package func start() throws(CaptureError) {
-        let failure = OSAllocatedUnfairLock<CaptureError?>(initialState: nil)
         ioQueue.sync { running = true }
-        let isReady = onControlQueue { [self] in
-            do throws(CaptureError) {
+        do throws(CaptureError) {
+            let isOpen = try Self.open(on: controlQueue, limit: Tuning.microphoneSetupLimit) {
+                [self] () throws(CaptureError) in
                 try build()
-                watchInputDevice()
-                watchArrivals()
-            } catch {
-                failure.withLock { $0 = error }
+                watch()
+            } failedLate: { [self] in
+                watch()
+                retryBuild()
             }
-        }
-        guard isReady else {
-            // 待つのはやめる。止まっていた操作が後から済んだら、そのまま片付ける。
+            if !isOpen { logger.error("mic_opening_late") }
+        } catch {
             ioQueue.sync { running = false }
-            controlQueue.async { [self] in close() }
-            throw .deviceUnresponsive
-        }
-        if let failure = failure.withLock({ $0 }) {
-            ioQueue.sync { running = false }
-            throw failure
+            throw error
         }
     }
 
     package func stop() {
         ioQueue.sync { running = false }
-        if !onControlQueue({ [self] in close() }) { logger.error("mic_unresponsive") }
+        arrivals.withLock { $0.stopped(at: .now) }
+        let isClosed = Self.perform(on: controlQueue, limit: Tuning.microphoneSetupLimit) { [self] in
+            retry.cancel()
+            unwatch()
+            teardown()
+        }
+        if !isClosed { logger.error("mic_closing_late") }
     }
 
-    /// 機器の操作を `controlQueue` で行い、終わるのを待つ。macOS の中で止まって戻らないことがあるので、待つ時間に上限を付ける
-    /// （録音は画面を動かすスレッドから始める）。間に合わなければ false。
-    private func onControlQueue(_ work: @escaping @Sendable () -> Void) -> Bool {
+    /// 機器の操作を `queue` で行い、`limit` 秒まで待つ。終わらなければ false を返し、操作は続ける。
+    /// macOS の中で止まって戻らないことがあり、録音の開始は画面を動かすスレッドで待つので、上限を付ける。
+    private static func perform(on queue: DispatchQueue, limit: Double, _ work: @escaping @Sendable () -> Void) -> Bool
+    {
         let done = DispatchSemaphore(value: 0)
-        controlQueue.async {
+        queue.async {
             work()
             done.signal()
         }
-        return done.wait(timeout: .now() + Tuning.microphoneSetupLimit) == .success
+        return done.wait(timeout: .now() + limit) == .success
+    }
+
+    /// 開き終わるまで `limit` 秒まで待つ。その間の失敗は投げ、待つのをやめた後の失敗は `failedLate` に渡す。
+    /// - Returns: 時間内に開けたか。
+    static func open(
+        on queue: DispatchQueue, limit: Double, _ open: @escaping @Sendable () throws(CaptureError) -> Void,
+        failedLate: @escaping @Sendable () -> Void
+    ) throws(CaptureError) -> Bool {
+        let state = OSAllocatedUnfairLock<(error: CaptureError?, isLate: Bool)>(initialState: (nil, false))
+        let isOpen = perform(on: queue, limit: limit) {
+            do throws(CaptureError) { try open() } catch {
+                let isLate = state.withLock { state in
+                    state.error = error
+                    return state.isLate
+                }
+                if isLate { failedLate() }
+            }
+        }
+        let failure = state.withLock { state in
+            state.isLate = true
+            return state.error
+        }
+        if let failure { throw failure }
+        return isOpen
     }
 
     /// 両方の取り込みを停止してから呼ぶ。欠けた音があれば false。
     package func finishWriting() -> Bool {
         let saved = output.drain()
-        return saved && !arrivals.withLock { $0.hasStopped }
+        return saved && !arrivals.withLock { $0.hasGap }
     }
 
     /// 作り直す（スリープからの復帰など）。失敗したら 0.3→0.6→1.2→2.0→2.0 秒の間隔でやり直す。
@@ -147,12 +173,6 @@ package final class MicCapture: @unchecked Sendable {
             self?.configurationChanged()
         }
         observers.append(observer)
-    }
-
-    private func close() {
-        retry.cancel()
-        unwatch()
-        teardown()
     }
 
     private func teardown() {
@@ -244,7 +264,12 @@ package final class MicCapture: @unchecked Sendable {
         return .samples(Array(UnsafeBufferPointer(start: channel, count: Int(output.frameLength))))
     }
 
-    // MARK: - 音が届かなくなったとき
+    // MARK: - 見張り（controlQueue の上）
+
+    private func watch() {
+        watchInputDevice()
+        watchArrivals()
+    }
 
     private func watchArrivals() {
         let timer = DispatchSource.makeTimerSource(queue: controlQueue)

@@ -5,35 +5,42 @@ import MinutesCore
 /// マイクは、だれも話していなくても、消音にしていても音が届き続ける。届かないのは、エンジンが動いているつもりのまま
 /// 止まったとき（相手側は、会議アプリが音を出すまで何も届かないのが正常なので、同じ見方はできない）。
 struct MicArrivals {
-    private var last: SuspendingClock.Instant
+    /// 最後に音が届いた時刻。初めは録音を始めた時刻。
+    private var lastSound: SuspendingClock.Instant
+    /// 音を待ち始めた時刻。音が届くか、機器を組み立てるたびに数え直す。
+    private var waitingSince: SuspendingClock.Instant
     /// 作り直しても音が届かないまま、続けて作り直した回数。
     private var attempts = 0
-    /// 一度でも止まったか。作り直せても、間の音は欠けている。
-    private(set) var hasStopped = false
-    /// 一度でも、作り直しても届かなかったか。
-    private(set) var wasLost = false
+    private var longestGap: Duration = .zero
 
-    init(at now: SuspendingClock.Instant) { last = now }
+    init(at now: SuspendingClock.Instant) { (lastSound, waitingSince) = (now, now) }
 
-    /// 作り直しても届かないままか。
-    var isLost: Bool { attempts > 1 }
+    /// 音が届かないままか。時刻だけで決めるので、機器の操作が戻ってこないときも分かる。
+    func isLost(at now: SuspendingClock.Instant) -> Bool { now - lastSound >= Tuning.microphoneLostAfter }
+
+    /// 途切れて、音が欠けた所があるか。録音を止めてから読む。
+    var hasGap: Bool { longestGap >= Tuning.microphoneArrivalLimit }
+    /// 録音のあいだに、一度でも `isLost` になったか。録音を止めてから読む。
+    var wasLost: Bool { longestGap >= Tuning.microphoneLostAfter }
 
     /// 音が届いた。
     mutating func arrived(at now: SuspendingClock.Instant) {
-        last = now
+        stopped(at: now)
+        (lastSound, waitingSince) = (now, now)
         attempts = 0
     }
 
-    /// 機器を組み立てた。最初の音が届くまでの時間は、ここから数える。
-    mutating func built(at now: SuspendingClock.Instant) { last = now }
+    /// 機器を組み立てた。
+    mutating func built(at now: SuspendingClock.Instant) { waitingSince = now }
+
+    /// 録音を止めた。最後に音が届いてからの長さも、途切れに数える。
+    mutating func stopped(at now: SuspendingClock.Instant) { longestGap = max(longestGap, now - lastSound) }
 
     /// 止まっていて、作り直すときか。届かないままなら、次に作り直すまでの間を倍ずつ空ける。
     mutating func shouldRebuild(at now: SuspendingClock.Instant) -> Bool {
-        guard now - last >= Tuning.microphoneArrivalLimit * (1 << min(attempts, 4)) else { return false }
-        last = now
+        guard now - waitingSince >= Tuning.microphoneArrivalLimit * (1 << min(attempts, 4)) else { return false }
+        waitingSince = now
         attempts += 1
-        hasStopped = true
-        wasLost = wasLost || isLost
         return true
     }
 }

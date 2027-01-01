@@ -49,7 +49,10 @@ package enum Tuning {
     /// マイクの音がこれだけ届かなければ、止まったとみなして作り直す。ふだんは約 0.1 秒ごとに届く。
     /// Bluetooth のマイクは、つながってから音が届くまでに 1〜2 秒かかることがあるので、それより長くする。
     package static let microphoneArrivalLimit: Duration = .seconds(5)
+    /// マイクの音がこれだけ届かなければ、録音中に知らせる。1 回目の作り直し（5 秒）で戻らず、次の作り直しをする時刻（5＋10 秒）。
+    package static let microphoneLostAfter: Duration = .seconds(15)
     /// マイクの準備と片付けを待つ上限（秒）。macOS の中で止まって戻らないことがあり、待ち続けると録音の開始も停止もできなくなる。
+    /// 準備は、過ぎても続けて、開けしだい録音に加える。
     package static let microphoneSetupLimit = 5.0
     /// 3 チャンネル以上で届くマイクの音を上げる倍率（20 倍、26 dB）。内蔵マイクの生の音は、ふつうより 26〜53 dB 小さいと
     /// 報告されている。小さくなり方がいちばん軽いときに割れない値にした。残りの差の 27 dB は文字起こしに響かない

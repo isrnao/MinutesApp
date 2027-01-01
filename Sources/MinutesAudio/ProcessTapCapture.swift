@@ -11,8 +11,6 @@ package enum CaptureError: Error, Sendable, Equatable {
     case permissionDenied
     case coreAudio(OSStatus)
     case noInputDevice
-    /// 機器の準備が時間内に終わらない。
-    case deviceUnresponsive
     case unsupportedFormat
     /// 録音の作業フォルダを作れない。
     case folderUnavailable

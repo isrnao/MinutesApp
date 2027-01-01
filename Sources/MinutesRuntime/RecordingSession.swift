@@ -27,7 +27,8 @@ package struct FinishedRecording: Sendable, Equatable {
 /// 相手側とマイクの 2 本を録る。
 ///
 /// - マイクを先に開き、タップは後（Bluetooth の HFP への切り替えを、集約デバイスより前に済ませる）。
-/// - マイクが開けなければ、マイク無しで続ける。タップが開けなければ失敗（相手の声が録れない）。
+/// - マイクが開けなければ、マイク無しで続ける。開くのが遅いだけなら、開けしだい加わる。
+/// - タップが開けなければ失敗（相手の声が録れない）。
 /// - 2 本は同じ時計（`RecordingClock`）で書くので、どちらも録音を始めた時刻が頭になり、ずれは 0 のまま。
 ///   相手の最初の音が何分あとでも、途中で落ちても、そろえ直さなくてよい。
 /// - 止めたら、ミックスと補助ファイルを書く。目印はキューへの保存後に消す。
@@ -43,8 +44,6 @@ package final class RecordingSession: Sendable {
     /// 録っているアプリ。中のプロセスが入れ替わっても変わらない。
     private let recordedApp: URL?
     private let mic: MicCapture?
-    /// マイクの準備が終わらず、あきらめて始めたか。
-    private let microphoneUnresponsive: Bool
     private let appWriter: StreamingWAVWriter
     private let micWriter: StreamingWAVWriter
     private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "recording")
@@ -90,11 +89,9 @@ package final class RecordingSession: Sendable {
         do throws(CaptureError) {
             try mic.start()
             self.mic = mic
-            microphoneUnresponsive = false
         } catch {
             warnings.append(.microphoneUnavailable)
             self.mic = nil
-            microphoneUnresponsive = error == .deviceUnresponsive
         }
         recordedApp = target.app
         tap = ProcessTapCapture(pids: target.pids, writer: appWriter, clock: clock)
@@ -133,8 +130,8 @@ package final class RecordingSession: Sendable {
     /// 録音をディスクに書けていないか。
     package var isFailingToSave: Bool { tap.isFailingToSave || mic?.isFailingToSave == true }
 
-    /// マイクの音を録れていないか。マイクが無いか許可が無くて開けなかった録音では false（別の案内が出る）。
-    package var microphoneCaptureLost: Bool { mic?.rebuildGaveUp ?? microphoneUnresponsive }
+    /// マイクの音を録れていないか。マイクを開けなかった録音では false（終わったあとの警告に残す）。
+    package var microphoneCaptureLost: Bool { mic?.rebuildGaveUp ?? false }
 
     /// 止めて、録った音を残さない（自動で始まった録音を、利用者がすぐに断ったとき）。
     package func discard() {
