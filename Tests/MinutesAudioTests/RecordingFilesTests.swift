@@ -241,4 +241,42 @@ import os
         #expect(filler.framesToPad(beforeBufferAt: 2_003.0, frames: 16_000) == 16_000)
         #expect(filler.startTime == 100.0)
     }
+
+    /// 書けない間の音は無音になり、また書けるようになった後の音は元の時刻に入る。途中まで書けた音は残さない。
+    @Test func soundAfterAFailedWriteKeepsItsTime() throws {
+        let url = temporaryURL()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let isFull = OSAllocatedUnfairLock(initialState: false)
+        let writer = try StreamingWAVWriter(url: url) { handle, data in
+            guard isFull.withLock({ $0 }) else { return try handle.write(contentsOf: data) }
+            try handle.write(contentsOf: data.prefix(1_001))
+            throw CocoaError(.fileWriteOutOfSpace)
+        }
+        let queue = DispatchQueue(label: "test.full.disk")
+        let output = CaptureOutput(writer: writer, queue: queue)
+        func second(_ index: Int) {
+            output.receive([Float](repeating: 0.5, count: 16_000), at: Double(index))
+        }
+        for index in 0..<4 { second(index) }
+        queue.sync {}
+        #expect(!output.isFailingToSave)
+        isFull.withLock { $0 = true }
+        for index in 4..<8 { second(index) }
+        queue.sync {}
+        #expect(output.isFailingToSave)
+        isFull.withLock { $0 = false }
+        for index in 8..<12 { second(index) }
+        queue.sync {}
+        #expect(!output.isFailingToSave)
+        isFull.withLock { $0 = true }
+        second(12)
+        #expect(!output.drain())
+        try writer.close()
+        let samples = try AudioFileReader.readModelAudio(url)
+        #expect(samples.count == 13 * 16_000)
+        #expect(samples[..<(4 * 16_000)].allSatisfy { $0 > 0.49 })
+        #expect(samples[(4 * 16_000)..<(8 * 16_000)].allSatisfy { $0 == 0 })
+        #expect(samples[(8 * 16_000)..<(12 * 16_000)].allSatisfy { $0 > 0.49 })
+        #expect(samples[(12 * 16_000)...].allSatisfy { $0 == 0 })
+    }
 }

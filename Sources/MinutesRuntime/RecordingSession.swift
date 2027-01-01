@@ -115,6 +115,9 @@ package final class RecordingSession: Sendable {
     /// 相手側の作り直しを打ち切ったままか。
     package var meetingAudioCaptureLost: Bool { tap.rebuildGaveUp }
 
+    /// 録音をディスクに書けていないか。
+    package var isFailingToSave: Bool { tap.isFailingToSave || mic?.isFailingToSave == true }
+
     /// マイクの作り直しを打ち切ったままか。マイクを開けなかった録音では false。
     package var microphoneCaptureLost: Bool { mic?.rebuildGaveUp ?? false }
 

@@ -19,6 +19,7 @@ import os
         var hasMeetingAudio = true
         var meetingAudioCaptureLost = false
         var microphoneCaptureLost = false
+        var isFailingToSave = false
         var interruptedMeetingAudio = false
         var interruptedMicrophone = false
         init(_ new: AppModel.NewRecording) { self.new = (new.id, new.directory, new.name, new.startedAt) }
@@ -240,6 +241,31 @@ import os
         #expect(!rig.model.problems.contains(.meetingAudioRebuildFailed))
         #expect(!rig.model.problems.contains(.microphoneRebuildFailed))
         #expect(made.interruptedMeetingAudio)
+    }
+
+    /// 書けない間と、空きが少ない間だけ知らせる。録音が終われば消す。
+    @Test func storageProblemsAreShownWhileRecording() async throws {
+        var recording: FakeRecording?
+        let recorder = MeetingRecorder(
+            directory: FileManager.default.temporaryDirectory, notifier: RecordingNotifier()
+        ) { new in
+            let made = FakeRecording(new)
+            recording = made
+            return .success(made)
+        }
+        recorder.readFreeSpace = { _ in Tuning.recordingFreeSpace - 1 }
+        recorder.startRecording(.init(audio: .outputs([1]), appID: "架空", appName: "架空", meeting: nil))
+        let made = try #require(recording)
+        try await waitUntil { recorder.problems == [.storageLow] }
+        made.isFailingToSave = true
+        recorder.checkCaptures()
+        #expect(recorder.problems == [.storageLow, .recordingNotSaved])
+        made.isFailingToSave = false
+        recorder.checkCaptures()
+        #expect(recorder.problems == [.storageLow])
+        made.finishing.signal()
+        await recorder.stopRecording()
+        #expect(recorder.problems.isEmpty)
     }
 
     /// 3 秒ごとの見守りは、値が変わらなければ知らせを出さない（開いているメニューを作り直さないため）。

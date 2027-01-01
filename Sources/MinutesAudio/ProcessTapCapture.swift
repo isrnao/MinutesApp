@@ -55,6 +55,7 @@ package final class ProcessTapCapture: @unchecked Sendable {
     package var firstBufferTime: Double? { ioQueue.sync { output.firstBufferTime } }
     package var longestSilenceSeconds: Double { ioQueue.sync { output.longestSilenceSeconds } }
     package var hasSound: Bool { ioQueue.sync { output.hasSound } }
+    package var isFailingToSave: Bool { output.isFailingToSave }
     /// 作り直しを打ち切ったままか。
     package var rebuildGaveUp: Bool { retry.gaveUp }
     /// 録音のあいだに、作り直しを一度でも打ち切ったか。

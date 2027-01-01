@@ -53,6 +53,16 @@ final class MeetingRecorder {
     @ObservationIgnored var readCandidates: @concurrent @Sendable () async -> [SystemSnapshotProvider.Candidate] = {
         SystemSnapshotProvider.recordingCandidates()
     }
+    /// 作業フォルダのあるディスクの空き容量。読めなければ nil。テストで差し替える。
+    @ObservationIgnored var readFreeSpace: @concurrent @Sendable (URL) async -> Int64? = { folder in
+        guard
+            let volume = try? folder.resourceValues(
+                forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
+        else { return nil }
+        // 空きを作るために macOS が消せる分も数える。数えられないディスクでは 0 になるので、ただの空きを使う。
+        if let usable = volume.volumeAvailableCapacityForImportantUsage, usable > 0 { return usable }
+        return volume.volumeAvailableCapacity.map(Int64.init)
+    }
 
     // MARK: 録音の状態
 
@@ -246,7 +256,7 @@ final class MeetingRecorder {
             "recording_started app=\(target.appID, privacy: .public) automatic=\(automatic, privacy: .public)")
     }
 
-    /// 取り消しの期限、相手の音、作り直しの打ち切りを見る。録音が終わったら `clearRecording()` が止める。
+    /// 取り消しの期限、相手の音、取り込みと書き込みの失敗、空き容量を見る。録音が終わったら `clearRecording()` が止める。
     private func watchRecording(_ id: UUID) {
         let deadline = Task { [weak self] in
             do { try await Task.sleep(for: Tuning.recordingDeclineWindow) } catch { return }
@@ -273,14 +283,29 @@ final class MeetingRecorder {
                 }
             } catch { return }
         }
-        recordingChecks = [deadline, sound, capture]
+        let storage = Task { [weak self] in
+            do {
+                while let self, self.session != nil {
+                    await self.checkFreeSpace()
+                    try await Task.sleep(for: Tuning.freeSpaceCheckInterval, tolerance: .seconds(5))
+                }
+            } catch { return }
+        }
+        recordingChecks = [deadline, sound, capture, storage]
     }
 
-    /// 作り直しを打ち切ったままかを、メニューの案内に合わせる。
+    /// 取り込みと書き込みの今の様子を、メニューの案内に合わせる。
     func checkCaptures() {
         guard let session else { return }
         setProblem(.meetingAudioRebuildFailed, session.meetingAudioCaptureLost)
         setProblem(.microphoneRebuildFailed, session.microphoneCaptureLost)
+        setProblem(.recordingNotSaved, session.isFailingToSave)
+    }
+
+    private func checkFreeSpace() async {
+        let free = await readFreeSpace(directory)
+        guard !Task.isCancelled else { return }
+        setProblem(.storageLow, free.map { $0 < Tuning.recordingFreeSpace } ?? false)
     }
 
     /// 変わるときだけ書く。同じ中身でも書くと変更の知らせが出て、開いているメニューが作り直される。
@@ -307,7 +332,7 @@ final class MeetingRecorder {
         activeMeeting = nil
         signalLostAt = nil
         // 相手の音が届かなかった案内は、録音が終わっても許可を直すまで要るので残す。
-        problems.subtract([.meetingAudioRebuildFailed, .microphoneRebuildFailed])
+        problems.subtract([.meetingAudioRebuildFailed, .microphoneRebuildFailed, .recordingNotSaved, .storageLow])
         phase = watcher == nil ? .idle : .watching
     }
 
@@ -401,6 +426,8 @@ nonisolated protocol RecordingControl: Sendable {
     var meetingAudioCaptureLost: Bool { get }
     /// マイクの作り直しを打ち切ったままか。
     var microphoneCaptureLost: Bool { get }
+    /// 録音をディスクに書けていないか。
+    var isFailingToSave: Bool { get }
     func restartCaptures()
     func finish(at date: Date) -> FinishedRecording
     /// 止めて、録った音を残さない。
@@ -427,5 +454,6 @@ nonisolated struct RecordingSessionControl: RecordingControl {
     var hasMeetingAudio: Bool { session.hasMeetingAudio }
     var meetingAudioCaptureLost: Bool { session.meetingAudioCaptureLost }
     var microphoneCaptureLost: Bool { session.microphoneCaptureLost }
+    var isFailingToSave: Bool { session.isFailingToSave }
     func discard() { session.discard() }
 }

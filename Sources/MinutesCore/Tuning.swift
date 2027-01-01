@@ -43,6 +43,10 @@ package enum Tuning {
     /// 録音を始めてからこれだけ相手の音が無ければ、許可の確認を促す。拒否されていると、失敗せずに無音が届くことがある。
     package static let meetingAudioCheckDelay: Duration = .seconds(60)
 
+    /// 録音中に空き容量がこれを下回ったら知らせる。2 本の録音と仕上げのミックスで 1 時間に約 350 MB 使うので、約 3 時間分。
+    package static let recordingFreeSpace: Int64 = 1_000_000_000
+    /// 空き容量を見る間隔。1 分で増える録音は約 4 MB。
+    package static let freeSpaceCheckInterval: Duration = .seconds(60)
     /// 相手側の音の周波数が変わったとみなさない差の割合。実機の揺れは 0.002% 以下で、よくある周波数どうしは 8% 以上離れている。
     package static let tapRateTolerance = 0.01
 

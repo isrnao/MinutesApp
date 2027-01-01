@@ -10,8 +10,12 @@ import MinutesCore
 /// 止めたあとは `RecordingSession`）。取り込みの部品の `finishWriting()` は書き込みキューの書き残しを待ってから戻るので、重ならない。
 package final class StreamingWAVWriter: @unchecked Sendable {
     package static let headerSize = 44
+    package typealias WriteData = (FileHandle, Data) throws -> Void
+
     private let handle: FileHandle
+    private let writeData: WriteData
     private let sampleRate: Int
+    /// 書き終えた音の長さ。書くときは、いつもこの続きから書く。途中で失敗した分は、次に書く音で上書きされる。
     private var dataBytes = 0
     private var bytesSinceHeader = 0
     /// これだけ書いたら見出しを直す（5 秒分）。
@@ -20,8 +24,13 @@ package final class StreamingWAVWriter: @unchecked Sendable {
 
     package let url: URL
 
-    package init(url: URL, sampleRate: Int = ModelAudio.sampleRate, checkpoint: Bool = true) throws {
+    /// - Parameter writeData: 音を書く操作。書き込みの失敗を試すテストで差し替える。
+    package init(
+        url: URL, sampleRate: Int = ModelAudio.sampleRate, checkpoint: Bool = true,
+        writeData: @escaping WriteData = { try $0.write(contentsOf: $1) }
+    ) throws {
         self.url = url
+        self.writeData = writeData
         self.sampleRate = sampleRate
         // 作成後に置き換える一時ファイルは、閉じるときだけ同期する。
         self.headerInterval = checkpoint ? sampleRate * 2 * 5 : .max
@@ -40,37 +49,44 @@ package final class StreamingWAVWriter: @unchecked Sendable {
         for value in samples {
             scratch.append(Int16((max(-1, min(1, value)) * 32_767).rounded()))
         }
-        try scratch.withUnsafeBytes { try handle.write(contentsOf: Data($0)) }
-        dataBytes += samples.count * 2
-        bytesSinceHeader += samples.count * 2
-        if bytesSinceHeader >= headerInterval { try rewriteHeader() }
+        try handle.seek(toOffset: end)
+        try scratch.withUnsafeBytes { try writeData(handle, Data($0)) }
+        advance(by: samples.count * 2)
     }
 
-    /// 無音を書く（作り直しやスリープの空白）。
+    /// 無音を足す（作り直しやスリープの空白）。ファイルを伸ばすだけで、伸びた所は 0 として読める。
+    /// 何時間分でもすぐに終わり、APFS では容量も使わない。
     package func appendSilence(frames: Int) throws {
         guard frames > 0 else { return }
-        let zeros = [Float](repeating: 0, count: min(frames, sampleRate))
-        var remaining = frames
-        while remaining > 0 {
-            let count = min(remaining, zeros.count)
-            try zeros.withUnsafeBufferPointer { try append(UnsafeBufferPointer(rebasing: $0[0..<count])) }
-            remaining -= count
-        }
+        let bytes = frames * 2
+        // 書きかけで失敗した音が残っていると、無音の所に混ざるので、先に除く。
+        try handle.truncate(atOffset: end)
+        try handle.truncate(atOffset: end + UInt64(bytes))
+        advance(by: bytes)
+    }
+
+    private var end: UInt64 { UInt64(Self.headerSize + dataBytes) }
+
+    private func advance(by bytes: Int) {
+        dataBytes += bytes
+        bytesSinceHeader += bytes
+        guard bytesSinceHeader >= headerInterval else { return }
+        // 見出しを直せなくても、音は書けている。次に音を書いたときに、もう一度直す。
+        try? rewriteHeader()
     }
 
     package var frameCount: Int { dataBytes / 2 }
 
-    /// 見出しを直して閉じる。
+    /// 書きかけで失敗した音が残っていれば除き、見出しを直して閉じる。
     package func close() throws {
+        defer { try? handle.close() }
+        try handle.truncate(atOffset: end)
         try rewriteHeader()
-        try handle.close()
     }
 
     private func rewriteHeader() throws {
-        let position = try handle.offset()
         try handle.seek(toOffset: 0)
         try handle.write(contentsOf: Self.header(dataBytes: dataBytes, sampleRate: sampleRate))
-        try handle.seek(toOffset: position)
         try handle.synchronize()
         bytesSinceHeader = 0
     }
@@ -80,7 +96,7 @@ package final class StreamingWAVWriter: @unchecked Sendable {
         func append32(_ value: UInt32) { withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) } }
         func append16(_ value: UInt16) { withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) } }
         data.append(contentsOf: Array("RIFF".utf8))
-        append32(UInt32(36 + dataBytes))
+        append32(UInt32(clamping: 36 + dataBytes))
         data.append(contentsOf: Array("WAVE".utf8))
         data.append(contentsOf: Array("fmt ".utf8))
         append32(16)
@@ -91,7 +107,7 @@ package final class StreamingWAVWriter: @unchecked Sendable {
         append16(2)
         append16(16)
         data.append(contentsOf: Array("data".utf8))
-        append32(UInt32(dataBytes))
+        append32(UInt32(clamping: dataBytes))
         return data
     }
 }

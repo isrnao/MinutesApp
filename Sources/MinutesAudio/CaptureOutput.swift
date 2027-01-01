@@ -8,7 +8,16 @@ final class CaptureOutput: @unchecked Sendable {
     private let queue: DispatchQueue
     private let slots: DispatchSemaphore
     private let writer: StreamingWAVWriter
-    private var writeFailed = false  // 書き込みキューだけで変更
+    /// 書けなかった音の長さ。次に書けたときに、同じ長さの無音を先に足す。書き込みキューだけで使う。
+    private var unsavedFrames = 0
+    /// 書き込みの様子。書き込みキューで変え、ほかのスレッドからも読む。
+    private struct Saving {
+        /// 最後の書き込みに失敗したままか。
+        var isFailing = false
+        /// 一度でも失敗したか。
+        var hasFailed = false
+    }
+    private let saving = OSAllocatedUnfairLock(initialState: Saving())
 
     private var gapFiller = TimelineGapFiller(sampleRate: ModelAudio.sampleRate)
     private var pendingSilence = 0
@@ -20,6 +29,8 @@ final class CaptureOutput: @unchecked Sendable {
     private var maxSilentFrames = 0
     /// 無音でない音を一度でも受け取ったか。
     private(set) var hasSound = false
+    /// いま、ディスクに書けていないか。
+    var isFailingToSave: Bool { saving.withLock { $0.isFailing } }
     var firstBufferTime: Double? { gapFiller.startTime }
     var longestSilenceSeconds: Double { Double(maxSilentFrames) / Double(ModelAudio.sampleRate) }
 
@@ -53,12 +64,21 @@ final class CaptureOutput: @unchecked Sendable {
         pendingSilence = 0
         queue.async { [self] in
             defer { slots.signal() }
-            do {
-                try writer.appendSilence(frames: pad)
-                try samples.withUnsafeBufferPointer { try writer.append($0) }
-            } catch {
-                writeFailed = true
-            }
+            save(samples, after: pad)
+        }
+    }
+
+    /// 無音と音を書く（書き込みキューの上）。空き容量が戻るなどしてまた書けるようになったら、音は元の時刻の続きに入る。
+    private func save(_ samples: [Float], after silence: Int) {
+        unsavedFrames += silence
+        do {
+            try writer.appendSilence(frames: unsavedFrames)
+            unsavedFrames = 0
+            try samples.withUnsafeBufferPointer { try writer.append($0) }
+            saving.withLock { $0.isFailing = false }
+        } catch {
+            unsavedFrames += samples.count
+            saving.withLock { $0 = Saving(isFailing: true, hasFailed: true) }
         }
     }
 
@@ -77,9 +97,9 @@ final class CaptureOutput: @unchecked Sendable {
             pendingDropEnd = nil
         }
         return queue.sync {
-            do { try writer.appendSilence(frames: pendingSilence) } catch { writeFailed = true }
+            save([], after: pendingSilence)
             pendingSilence = 0
-            return !writeFailed && !lostAudio
+            return !saving.withLock { $0.hasFailed } && !lostAudio
         }
     }
 }
