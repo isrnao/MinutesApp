@@ -26,9 +26,11 @@ package enum VoiceMatcher {
         }
     }
 
-    /// 話者ごとに最も近い人を選び、十分に近く、次に近い人より `margin` 以上近いときだけ当てる。
-    /// 同じ人に近い話者が何人もいれば、いちばん近い 1 人に当てる。残りの話者には、次に近い人を繰り上げて当てない
-    /// （1 人の声が 2 つのラベルに分かれていると、別の人の名前が付くため）。候補としては出す。
+    /// 近い組から順に、話者に名前を当てる。十分に近く、紛らわしい人（近さの差が `margin` 未満の人）がいないときだけ当てる。
+    ///
+    /// - 当て終えた人は、残りの話者にとって紛らわしい人に数えない。声の似た 2 人が出席していても、片方が決まればもう片方も決まる。
+    /// - いちばん近い人がほかの話者に決まったら、次に近い人を繰り上げて当てない。1 人の声が 2 つのラベルに分かれていると、
+    ///   別の人の名前が付くため。候補としては出す。
     package static func match(
         embeddings: [String: [Float]],
         against stored: [KnownVoice],
@@ -37,22 +39,28 @@ package enum VoiceMatcher {
     ) -> [String: Match] {
         let people = stored.filter { !$0.isSynthetic }
         var matches: [String: Match] = [:]
-        var closest: [String: (label: String, distance: Float)] = [:]
-        // 距離が同じなら、先のラベルに当てる。
-        for (label, voice) in embeddings.sorted(by: { $0.key < $1.key }) {
+        var undecided: [(label: String, best: Candidate, others: ArraySlice<Candidate>)] = []
+        for (label, voice) in embeddings {
             let ranking = people.map { candidate($0, for: voice) }
                 .filter { $0.distance < farthest }
                 .sorted { $0.distance < $1.distance }
             matches[label] = Match(assignedName: label, topCandidates: Array(ranking.prefix(3)), isMatched: false)
-            guard let best = ranking.first, best.distance < threshold,
-                ranking.dropFirst().allSatisfy({ $0.distance - best.distance >= margin })
-            else { continue }
-            if let rival = closest[best.name], rival.distance <= best.distance { continue }
-            closest[best.name] = (label, best.distance)
+            if let best = ranking.first, best.distance < threshold {
+                undecided.append((label, best, ranking.dropFirst()))
+            }
         }
-        for (name, winner) in closest {
-            matches[winner.label]?.assignedName = name
-            matches[winner.label]?.isMatched = true
+        // 近い順。距離が同じなら、先のラベルから。
+        undecided.sort { ($0.best.distance, $0.label) < ($1.best.distance, $1.label) }
+        var taken: Set<String> = []
+        // 1 人決まるたびに紛らわしい人が減るので、近い組から見直す。
+        while let next = undecided.firstIndex(where: { _, best, others in
+            others.allSatisfy { taken.contains($0.name) || $0.distance - best.distance >= margin }
+        }) {
+            let (label, best, _) = undecided.remove(at: next)
+            matches[label]?.assignedName = best.name
+            matches[label]?.isMatched = true
+            taken.insert(best.name)
+            undecided.removeAll { $0.best.name == best.name }
         }
         return matches
     }

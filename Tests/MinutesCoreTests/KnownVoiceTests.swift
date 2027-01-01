@@ -66,6 +66,23 @@ import Testing
         #expect(result["話者2"]?.topCandidates.map(\.name) == ["田中", "佐藤"])
     }
 
+    /// 声の似た 2 人がどちらも出席していれば、はっきりした方が決まったあとで、もう片方も決まる。
+    @Test func settledPersonNoLongerConfusesTheRest() {
+        let stored = [
+            KnownVoice(name: "田中", embeddings: [unit(0)]),
+            KnownVoice(name: "佐藤", embeddings: [unit(50)]),
+        ]
+        // 話者1 は佐藤に近いが、田中とも紛らわしい。
+        let alone = VoiceMatcher.match(embeddings: ["話者1": unit(30)], against: stored)
+        #expect(alone["話者1"]?.isMatched == false)
+        let both = VoiceMatcher.match(embeddings: ["話者1": unit(30), "話者2": unit(-10)], against: stored)
+        #expect(both["話者2"]?.assignedName == "田中")
+        #expect(both["話者1"]?.assignedName == "佐藤")
+        // どちらも紛らわしければ、どちらにも当てない。
+        let unclear = VoiceMatcher.match(embeddings: ["話者1": unit(26), "話者2": unit(24)], against: stored)
+        #expect(unclear.values.allSatisfy { !$0.isMatched })
+    }
+
     @Test func usesCloserOfSamplesAndCentroid() {
         let stored = [KnownVoice(name: "田中", embeddings: [unit(80)], average: .init(unit(5)))]
         let result = VoiceMatcher.match(embeddings: ["話者1": unit(0)], against: stored)
