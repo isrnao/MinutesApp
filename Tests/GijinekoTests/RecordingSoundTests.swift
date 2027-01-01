@@ -20,10 +20,12 @@ import os
         var meetingAudioCaptureLost = false
         var microphoneCaptureLost = false
         var isFailingToSave = false
+        let sourceChecks = OSAllocatedUnfairLock(initialState: 0)
         var interruptedMeetingAudio = false
         var interruptedMicrophone = false
         init(_ new: AppModel.NewRecording) { self.new = (new.id, new.directory, new.name, new.startedAt) }
         func restartCaptures() {}
+        func includeNewSources() { sourceChecks.withLock { $0 += 1 } }
         func discard() { finishing.wait() }
         func finish(at date: Date) -> FinishedRecording {
             finishing.wait()
@@ -257,6 +259,8 @@ import os
         recorder.startRecording(.init(audio: .outputs([1]), appID: "架空", appName: "架空", meeting: nil))
         let made = try #require(recording)
         try await waitUntil { recorder.problems == [.storageLow] }
+        // 途中で増えた音のプロセスも、始めてすぐから見る。
+        try await waitUntil { made.sourceChecks.withLock { $0 } > 0 }
         made.isFailingToSave = true
         recorder.checkCaptures()
         #expect(recorder.problems == [.storageLow, .recordingNotSaved])

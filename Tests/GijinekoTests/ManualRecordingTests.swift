@@ -31,36 +31,32 @@ import Testing
         #expect(browser.target.pids == [21, 23])
     }
 
+    private let audioService = ["--type=utility", "--utility-sub-type=audio.mojom.AudioService"]
+
+    /// 渡したプロセスのうち、タップするもの。引数を読めないプロセスは `unreadable` に入れる。
+    private func tapped(_ arguments: [pid_t: [String]], unreadable: [pid_t] = [], playing: Set<pid_t>) -> [pid_t] {
+        ProcessSelection.audioRelevant(
+            (arguments.keys + unreadable).sorted(), arguments: { arguments[$0] }, isPlaying: playing.contains)
+    }
+
     @Test func outputTargetsKeepEveryProcessWhenNoAudioServiceIsPresent() {
-        let kept = ProcessSelection.audioRelevant([21, 23, 24]) { pid in
-            switch pid {
-            case 21: ["--type=renderer"]
-            case 23: ["--type=gpu-process"]
-            default: ["Chromium"]
-            }
-        }
-        #expect(kept == [21, 23, 24])
+        #expect(
+            tapped([21: ["--type=renderer"], 23: ["--type=gpu-process"], 24: ["App"]], playing: []) == [21, 23, 24])
     }
 
     @Test func unreadableArgumentsAreNotTreatedAsChromiumChildren() {
-        let kept = ProcessSelection.audioRelevant([1, 2, 3]) { pid in
-            if pid == 1 { return ["--utility-sub-type=audio.mojom.AudioService"] }
-            if pid == 2 { return nil }
-            return ["--type=renderer"]
-        }
-        #expect(kept == [1, 2])
+        #expect(tapped([1: audioService, 3: ["--type=renderer"]], unreadable: [2], playing: []) == [1, 2])
     }
 
-    @Test func legitimateOutputsRemainAfterChromiumFiltering() {
-        let kept = ProcessSelection.audioRelevant([10, 11, 12, 13]) { pid in
-            switch pid {
-            case 10: ["Chromium"]
-            case 11: ["--type=utility", "--utility-sub-type=audio.mojom.AudioService"]
-            case 12: ["--type=utility", "--utility-sub-type=audio.mojom.AudioService"]
-            default: ["--type=renderer"]
-            }
-        }
-        #expect(kept == [10, 11, 12])
+    /// 音声サービスがあっても、別の子から相手の声を出すアプリがある。カメラの子は、音を出していても外す。
+    @Test func playingChildrenRemainAfterChromiumFiltering() {
+        let camera = ["--type=utility", "--utility-sub-type=video_capture.mojom.VideoCaptureService"]
+        let app: [pid_t: [String]] = [
+            10: ["App"], 11: audioService, 12: audioService, 13: ["--type=renderer"], 14: ["--type=renderer"],
+            15: camera,
+        ]
+        #expect(tapped(app, playing: [13, 15]) == [10, 11, 12, 13])
+        #expect(tapped(app, playing: []) == [10, 11, 12])
         #expect(ProcessSelection.Target.outputs([21, 23]).pids == [21, 23])
     }
 

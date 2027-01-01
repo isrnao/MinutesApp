@@ -40,6 +40,8 @@ package final class RecordingSession: Sendable {
     private let appName: String
     private let startedAt: Date
     private let tap: ProcessTapCapture
+    /// 録っているアプリ。中のプロセスが入れ替わっても変わらない。
+    private let recordedApp: URL?
     private let mic: MicCapture?
     /// マイクの準備が終わらず、あきらめて始めたか。
     private let microphoneUnresponsive: Bool
@@ -94,6 +96,7 @@ package final class RecordingSession: Sendable {
             self.mic = nil
             microphoneUnresponsive = error == .deviceUnresponsive
         }
+        recordedApp = target.app
         tap = ProcessTapCapture(pids: target.pids, writer: appWriter, clock: clock)
         do throws(CaptureError) {
             try tap.start()
@@ -113,6 +116,12 @@ package final class RecordingSession: Sendable {
     package func restartCaptures() {
         tap.rebuild()
         mic?.rebuild()
+    }
+
+    /// 録音を始めたあとで音を出し始めた、同じアプリのプロセスも録る。一覧を読むので、画面を動かすスレッドの外で呼ぶ。
+    package func includeNewSources() {
+        guard let recordedApp else { return }
+        tap.include(ProcessSelection.playing(in: recordedApp))
     }
 
     /// 相手の音が一度でも届いたか。

@@ -277,8 +277,9 @@ final class MeetingRecorder {
         // 一度音が届いても、会議の途中の作り直し失敗は別に見る。
         let capture = Task { [weak self] in
             do {
-                while let self, self.session != nil {
+                while let self, let session = self.session {
                     self.checkCaptures()
+                    await Self.includeNewSources(in: session)
                     try await Task.sleep(for: Tuning.meetingPollInterval, tolerance: .seconds(1))
                 }
             } catch { return }
@@ -300,6 +301,10 @@ final class MeetingRecorder {
         setProblem(.meetingAudioRebuildFailed, session.meetingAudioCaptureLost)
         setProblem(.microphoneRebuildFailed, session.microphoneCaptureLost)
         setProblem(.recordingNotSaved, session.isFailingToSave)
+    }
+
+    @concurrent private static func includeNewSources(in session: any RecordingControl) async {
+        session.includeNewSources()
     }
 
     private func checkFreeSpace() async {
@@ -429,6 +434,8 @@ nonisolated protocol RecordingControl: Sendable {
     /// 録音をディスクに書けていないか。
     var isFailingToSave: Bool { get }
     func restartCaptures()
+    /// 途中で音を出し始めたプロセスも録る。
+    func includeNewSources()
     func finish(at date: Date) -> FinishedRecording
     /// 止めて、録った音を残さない。
     func discard()
@@ -455,5 +462,6 @@ nonisolated struct RecordingSessionControl: RecordingControl {
     var meetingAudioCaptureLost: Bool { session.meetingAudioCaptureLost }
     var microphoneCaptureLost: Bool { session.microphoneCaptureLost }
     var isFailingToSave: Bool { session.isFailingToSave }
+    func includeNewSources() { session.includeNewSources() }
     func discard() { session.discard() }
 }

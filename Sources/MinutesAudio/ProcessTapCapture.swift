@@ -42,7 +42,8 @@ package final class ProcessTapCapture: @unchecked Sendable {
     private let output: CaptureOutput
     private let clock: RecordingClock
     private let retry = CaptureRetry()
-    private let pids: [pid_t]
+    /// 録るプロセス。録音の途中で増えることがある。
+    private var pids: [pid_t]
     private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "recording")
 
     private var tapID = AudioObjectID(kAudioObjectUnknown)
@@ -105,6 +106,19 @@ package final class ProcessTapCapture: @unchecked Sendable {
         }
     }
 
+    /// 録音の途中で音を出し始めたプロセスを加えて、作り直す。すでに録っているものだけなら何もしない。
+    /// 減らすことはしない（音を出していない間も、また出すことがある。終わったものは組み立てのときに外れる）。
+    package func include(_ playing: [pid_t]) {
+        controlQueue.async { [self] in
+            let added = playing.filter { !pids.contains($0) }
+            guard !added.isEmpty, ioQueue.sync(execute: { running }) else { return }
+            pids += added
+            logger.notice("tap_processes_added count=\(added.count, privacy: .public)")
+            teardown()
+            retryBuild()
+        }
+    }
+
     private func retryBuild() {
         retry.start(
             on: controlQueue, build: { [self] in try build() },
@@ -114,7 +128,7 @@ package final class ProcessTapCapture: @unchecked Sendable {
     // MARK: - 組み立て（controlQueue の上）
 
     private func build() throws(CaptureError) {
-        let objects = pids.compactMap(Self.processObject(for:))
+        let objects = pids.compactMap(ProcessSelection.processObject(for:))
         guard !objects.isEmpty else { throw .noProcess }
 
         let description = CATapDescription(stereoMixdownOfProcesses: objects)
@@ -244,20 +258,6 @@ package final class ProcessTapCapture: @unchecked Sendable {
     }
 
     // MARK: - Core Audio の値
-
-    static func processObject(for pid: pid_t) -> AudioObjectID? {
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyTranslatePIDToProcessObject, mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain)
-        var qualifier = pid
-        var object = AudioObjectID(kAudioObjectUnknown)
-        var size = UInt32(MemoryLayout<AudioObjectID>.size)
-        let status = AudioObjectGetPropertyData(
-            AudioObjectID(kAudioObjectSystemObject), &address, UInt32(MemoryLayout<pid_t>.size), &qualifier, &size,
-            &object)
-        guard status == noErr, object != kAudioObjectUnknown else { return nil }
-        return object
-    }
 
     static func defaultOutputUID() -> String? {
         var address = AudioObjectPropertyAddress(
