@@ -55,6 +55,9 @@ final class MeetingRecorder {
     }
     /// 作業フォルダのあるディスクの空き容量。読めなければ nil。テストで差し替える。
     @ObservationIgnored var readFreeSpace: @concurrent @Sendable (URL) async -> Int64? = { folder in
+        // URL は一度読んだ値を覚えていて、録音の途中で減っても初めの値を返す。毎回忘れさせてから読む。
+        var folder = folder
+        folder.removeAllCachedResourceValues()
         guard
             let volume = try? folder.resourceValues(
                 forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
