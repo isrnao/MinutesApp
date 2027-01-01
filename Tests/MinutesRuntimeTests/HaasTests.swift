@@ -142,16 +142,18 @@ import Testing
             """
         try Data(script.utf8).write(to: helper)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: helper.path)
+        // 期限は子の起動にもかかる。全体を同時に流すと起動だけで 0.3 秒を超えたので、余裕を持たせる。
+        let limit = Duration.seconds(2)
         let process = Process()
         let worker = try HaasWorker(
             process: process, assets: .init(executable: helper, model: helper),
-            timeout: .milliseconds(300))
+            timeout: limit)
         defer { worker.stop() }
         try worker.ready()
-        try await Task.sleep(for: .milliseconds(450))
+        try await Task.sleep(for: limit * 1.25)
         try #require(process.isRunning)
         _ = try worker.recognize([100], id: "first", offset: 0)
-        try await Task.sleep(for: .milliseconds(450))
+        try await Task.sleep(for: limit * 1.25)
         try #require(process.isRunning)
         let start = ContinuousClock.now
         #expect(throws: (any Error).self) { try worker.recognize([100], id: "second", offset: 0) }
